@@ -16,6 +16,8 @@ The initial database foundation is ready for domain models and `WorkoutStore`:
 - [Schema and contract verification tests](tests/test_schema.py)
 - [MVP issue drafts, hierarchy and dependency order](docs/mvp-issues-draft.md)
 - [Published phase plan and five-person allocation](docs/mvp-delivery-plan.md)
+- [MVP acceptance contract](docs/product/mvp-acceptance.md)
+- [Test and pilot protocol](docs/testing/pilot-protocol.md)
 
 See the data model for setup and schema tests. Auth, sync, STT providers, runtime
 models and application code are not implemented yet.
