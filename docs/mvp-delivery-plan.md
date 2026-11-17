@@ -152,4 +152,3 @@ Schema artifacts are published in the repo/README, not reference issues. The sch
 ## MVP scope and exclusions
 
 Strength and cardio; optional/custom measurements; combined dumbbell weight; routines/supersets; correction/undo/restore; all specified voice commands; read-only selected-user sharing; bounded AI coach; opt-in STT metadata/raw clips, expiry/erasure and reviewed exports. AI coach/advanced/export boundaries can be trimmed only through an explicit scope decision reflected in blockers/tests. No web/PWA delivery, human coach/team accounts, wearables, billing or model-training platform.
-
