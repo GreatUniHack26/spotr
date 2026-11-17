@@ -1,6 +1,6 @@
 # Spotr MVP issue drafts
 
-Local review draft · updated 2026-11-17 · **Nothing published to GitHub.**
+Planning baseline · published 2026-11-17. **Use the [GitHub roadmap](https://github.com/AvalancheTech/spotr/issues/5) for phase milestones, current blockers, ownership lanes and expanded implementation details.**
 
 This backlog contains **12 parent tasks and 68 subtasks**. The MVP is a **React Native app for iOS and Android with continuous workout-scoped listening, including screen lock and background operation**. This user-confirmed direction supersedes the PWA/push-to-talk assumptions in the supplied plan. Stable local IDs are not GitHub issue numbers.
 
@@ -1218,12 +1218,12 @@ Close the MVP with an evidence-based release decision.
 - [ ] Create and close release-blocking follow-up issues, rerun affected verification and repeat the pilot if acceptance evidence is insufficient.
 - [ ] Record the go/no-go decision, accepted scope and operating procedures; keep later features in a separate post-MVP backlog.
 
-## Review checklist before publication
+## Original review checklist and publication status
 
 - [x] Confirm React Native, iOS and Android, automatic listening from workout start, and screen-locked/background operation (confirmed by the user in this chat).
 - [ ] Review remaining advanced-command, AI-coach and restricted-export scope, plus the native audio spike and release gates.
 - [ ] Review hierarchy/dependencies and existing schema work; assign owners and numerical budgets without treating draft items as completed.
-- [ ] Publish to GitHub only after an explicit request; convert local IDs to issue/dependency links at that point. No GitHub issues, projects, milestones or notifications have been created.
+- [x] Published at the user’s request with phase milestones, labels and native relationships. Schema/contracts are in the repository README, not reference issues. See `github-publication.json` for the live issue-number mapping.
 
 ## References and platform constraints
 

@@ -1,0 +1,2253 @@
+{
+  "repository": "AvalancheTech/spotr",
+  "phases": {
+    "1": {
+      "title": "Foundations",
+      "items": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    "2": {
+      "title": "Feasibility and contracts",
+      "items": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        65
+      ]
+    },
+    "3": {
+      "title": "Domain engine and platform base",
+      "items": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        23,
+        24,
+        25,
+        26,
+        37
+      ]
+    },
+    "4": {
+      "title": "Offline sync and speech integration",
+      "items": [
+        22,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        38,
+        66
+      ]
+    },
+    "5": {
+      "title": "Complete workout experience",
+      "items": [
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        53,
+        54,
+        55,
+        56,
+        57,
+        67
+      ]
+    },
+    "6": {
+      "title": "Release validation",
+      "items": [
+        52,
+        58,
+        59,
+        60,
+        61,
+        68
+      ]
+    },
+    "7": {
+      "title": "Gym pilot and MVP acceptance",
+      "items": [
+        62,
+        63,
+        64
+      ]
+    }
+  },
+  "parents": [
+    [
+      "EP01",
+      "Foundations and product decisions",
+      "Establish the build, reviewed schema and measurable MVP scope."
+    ],
+    [
+      "EP02",
+      "Resolve platform and voice unknowns",
+      "Select viable sync/auth and STT approaches using device evidence."
+    ],
+    [
+      "EP03",
+      "Domain models and event behaviour",
+      "Make the schema executable through shared models, validation and deterministic replay."
+    ],
+    [
+      "EP04",
+      "Local storage and offline catalogue",
+      "Persist usable workouts safely on the React Native app."
+    ],
+    [
+      "EP05",
+      "Backend, identity and sync",
+      "Connect authenticated local-first clients to isolated server data."
+    ],
+    [
+      "EP06",
+      "Voice command pipeline",
+      "Convert speech into validated commands with calibrated confidence and feedback."
+    ],
+    [
+      "EP07",
+      "React Native workout experience",
+      "Deliver strength/cardio logging, history, routines and customization on phones."
+    ],
+    [
+      "EP08",
+      "Read-only sharing",
+      "Let owners share workouts/routines with selected existing users."
+    ],
+    [
+      "EP09",
+      "Consent and STT contributions",
+      "Collect optional metadata/audio and enforce retention, withdrawal and erasure."
+    ],
+    [
+      "EP10",
+      "AI workout coach",
+      "Deliver the bounded AI coach included in the original plan, without human coach accounts."
+    ],
+    [
+      "EP11",
+      "Operations and release verification",
+      "Deploy a recoverable tester environment and verify the complete product."
+    ],
+    [
+      "EP12",
+      "Gym pilot and MVP acceptance",
+      "Run the agreed pilot and decide against measured release criteria."
+    ]
+  ],
+  "issues": [
+    {
+      "n": 1,
+      "id": "MVP-001",
+      "parent": "EP01",
+      "title": "Define the MVP acceptance contract and pilot measures",
+      "deps": [],
+      "scope": "Write the product acceptance contract before choosing numerical performance or accuracy targets.",
+      "checks": [
+        "Agree correct-log rate, false commands per listening hour, duplicate/missed-command rate, confirmation/logging latency, full-session battery/thermal budgets and their measurement methods.",
+        "Confirm iOS and Android minimum OS/device coverage, pilot size/duration, supported language(s), expected workout length, and continuous listening while screen-locked/backgrounded.",
+        "Review the remaining scope choices: AI coach, advanced voice commands, read-only sharing and contribution export. React Native and automatic workout-scoped listening are already confirmed MVP requirements."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 1,
+      "lane": "A",
+      "weight": 2,
+      "area": "product",
+      "files": [
+        "docs/product/mvp-acceptance.md",
+        "docs/testing/pilot-protocol.md"
+      ],
+      "wiring": "Specify denominators, datasets and target budgets consumed by confidence calibration, instrumentation and final release checks. Include false commands/hour and background listening on both platforms."
+    },
+    {
+      "n": 2,
+      "id": "MVP-002",
+      "parent": "EP01",
+      "title": "Create the React Native/Python monorepo and native build setup",
+      "deps": [],
+      "scope": "Create one React Native app for iOS and Android, the shared TypeScript domain package and FastAPI service.",
+      "checks": [
+        "Document runtime versions, package management and local iOS/Android setup; provide a reproducible native development build for each platform.",
+        "Keep domain/parser/store interfaces shared in TypeScript; allow Swift/Kotlin modules and background audio services. Create a provisional native-capable build using Expo development builds/prebuild or bare React Native, then let the audio spike confirm or refine that choice; do not rely on Expo Go to validate native behaviour.",
+        "Provide lint/typecheck/test/build commands, isolated Python dependencies and environment examples without secrets; preserve schema/contracts/tests."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 1,
+      "lane": "E",
+      "weight": 3,
+      "area": "platform",
+      "files": [
+        "package.json",
+        "pnpm-workspace.yaml",
+        "apps/mobile/package.json",
+        "apps/mobile/src/App.tsx",
+        "packages/domain/package.json",
+        "services/api/pyproject.toml",
+        "docs/development.md"
+      ],
+      "wiring": "Make mobile import @spotr/domain through a workspace dependency. Provide a provisional native-capable iOS/Android build and a separate Python environment; do not finalize the audio library before the spike."
+    },
+    {
+      "n": 3,
+      "id": "MVP-003",
+      "parent": "EP01",
+      "title": "Add continuous integration for contracts, models and applications",
+      "deps": [
+        2
+      ],
+      "scope": "Run the project checks automatically on changes.",
+      "checks": [
+        "Run TypeScript lint/typecheck/tests, Python checks and the schema suite against isolated SQLite and Postgres databases.",
+        "Require all optional contract/Postgres checks in CI rather than silently accepting skips; failures produce useful artifacts.",
+        "Use least-privilege CI credentials and verify no database credentials or test audio enter logs.",
+        "Build the native app for both platforms in CI where credentials/runners permit; run native-module checks and fail on incompatible native configuration. Keep signing secrets out of logs."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 1,
+      "lane": "C",
+      "weight": 2,
+      "area": "testing",
+      "files": [
+        ".github/workflows/ci.yml",
+        "scripts/check-contracts.py",
+        "docs/development.md"
+      ],
+      "wiring": "Run schema checks in disposable Postgres/SQLite, shared fixtures in both languages, TS/Python checks and native compile checks. Use commands introduced by MVP-002, never production resources."
+    },
+    {
+      "n": 4,
+      "id": "MVP-004",
+      "parent": "EP01",
+      "title": "Review and accept the initial database migrations and contracts",
+      "deps": [],
+      "scope": "Review the schema foundation already present in this checkout; this is review work, not a request to recreate it.",
+      "checks": [
+        "Approve or amend both migrations, event/voice contracts and docs/data-model.md against the agreed product scope.",
+        "Reproduce the existing 55 schema/contract checks on clean databases and review row-level security and erasure behaviour.",
+        "Resolve review findings and record the first accepted schema version before building dependent models."
+      ],
+      "status": "Implemented locally; awaiting review",
+      "gate": "Required",
+      "phase": 1,
+      "lane": "B",
+      "weight": 3,
+      "area": "database",
+      "files": [
+        "database/sqlite/001_initial.sql",
+        "database/postgres/001_initial.sql",
+        "database/contracts/event-v1.schema.json",
+        "database/contracts/voice-metadata-v1.schema.json",
+        "tests/test_schema.py",
+        "docs/data-model.md"
+      ],
+      "wiring": "Restore/review the local baseline supplied in this issue and its reference child before deriving domain types. SQL validates envelopes and ownership; application validation and replay remain separate tasks."
+    },
+    {
+      "n": 5,
+      "id": "MVP-005",
+      "parent": "EP01",
+      "title": "Define privacy, consent and data-handling requirements",
+      "deps": [
+        1
+      ],
+      "scope": "Prepare versioned notices and an implementation checklist for workouts, sharing, STT contributions and AI processing.",
+      "checks": [
+        "Document the data inventory, DPIA assessment, access/deletion paths and notices appropriate to the intended tester audience.",
+        "Keep workout operation separate from optional STT improvement consent; define metadata/raw choices, 90-day audio and 12-month metadata ceilings, and withdrawal behaviour.",
+        "Explain complete-history sharing, provider data terms, local/offline limitations and training withdrawal limits; record review findings before external testing.",
+        "Separate microphone/recognition permission from contribution consent. Describe active/background/locked-screen listening, visible indicators, pause/end behaviour, and how bounded command clips avoid retaining bystander conversations."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 1,
+      "lane": "D",
+      "weight": 3,
+      "area": "privacy",
+      "files": [
+        "docs/privacy/data-inventory.md",
+        "docs/privacy/dpia.md",
+        "docs/privacy/consent-notices/v1.md",
+        "docs/privacy/retention-and-erasure.md"
+      ],
+      "wiring": "Define notices consumed by consent screens/API and provider processing choices. Keep microphone permission distinct from contribution consent and prevent bystander/ambient recordings entering training storage."
+    },
+    {
+      "n": 6,
+      "id": "MVP-006",
+      "parent": "EP02",
+      "title": "Inventory iOS/Android devices and native audio requirements",
+      "deps": [
+        1
+      ],
+      "scope": "Define the physical iPhone/Android and Bluetooth-earbud matrix for a background-listening MVP.",
+      "checks": [
+        "Collect OS/device/headset versions and test microphone/recognition permissions, audio routing, music coexistence, local persistence, background execution and screen lock.",
+        "Identify required native audio modes, Android microphone foreground-service declarations/notification controls, permission flows and current store distribution requirements.",
+        "Publish the supported-device matrix and minimum OS targets. Initial online sign-in is permitted; foreground-only listening is not an acceptable substitute for the confirmed MVP."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 1,
+      "lane": "A",
+      "weight": 2,
+      "area": "mobile",
+      "files": [
+        "docs/mobile/device-matrix.md",
+        "docs/mobile/permissions-and-background.md"
+      ],
+      "wiring": "List exact physical devices/OS/earbuds and required audio/background permissions for the native spike, benchmark and release tests. Both platforms and locked-screen operation are mandatory."
+    },
+    {
+      "n": 65,
+      "id": "MVP-065",
+      "parent": "EP02",
+      "title": "Prove workout-long native background audio on iOS and Android",
+      "deps": [
+        2,
+        5,
+        6
+      ],
+      "scope": "Prototype the native audio path before treating background recognition or an off-the-shelf wrapper as viable.",
+      "checks": [
+        "On physical devices, start capture while the app is visible, then lock the screen/background it for the agreed workout duration; verify meaningful live audio, lifecycle events and battery/thermal impact.",
+        "Validate appropriate iOS audio-session/background configuration and Android microphone foreground-service permissions/notification; test phone calls, music, earbuds, OS interruptions and process termination honestly.",
+        "Record minimum OS versions, native modules/build workflow and a pass/fail gate. Both platforms and locked/background operation are required; report blockers instead of quietly downgrading to foreground-only."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 2,
+      "lane": "D",
+      "weight": 5,
+      "area": "mobile",
+      "files": [
+        "spikes/native-audio/ios/",
+        "spikes/native-audio/android/",
+        "docs/decisions/003-native-audio.md"
+      ],
+      "wiring": "Build an early physical-device proof of foreground-started capture surviving background/lock with correct declarations. Capture and STT are separate; document interruption/force-stop behaviour and what requires native Swift/Kotlin."
+    },
+    {
+      "n": 7,
+      "id": "MVP-007",
+      "parent": "EP02",
+      "title": "Spike native SQLite, sync engine and auth together",
+      "deps": [
+        2,
+        4,
+        6
+      ],
+      "scope": "Test React Native SQLite, persistence, sync and auth combinations on both platforms before production integration.",
+      "checks": [
+        "Demonstrate 100 real sets created offline in a native development build surviving app restart and arriving correctly in isolated Postgres after reconnect, including a correction and retry.",
+        "Check native SDK/module compatibility, local database threading, write-path support, append-only restrictions, authorization, device revocation, hosting, maturity and expected cost.",
+        "Record the chosen stack, native build workflow and pass/fail decision; identify schema adaptations and whether a custom ingest path is required."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 2,
+      "lane": "C",
+      "weight": 5,
+      "area": "sync",
+      "files": [
+        "spikes/native-data-sync/",
+        "docs/decisions/001-data-sync-auth.md",
+        "docs/mobile/native-build-workflow.md"
+      ],
+      "wiring": "Prototype on isolated data, then publish adapter/auth/write-path decisions for SQLite bootstrap and FastAPI. Keep disposable spike code outside production packages; include actual 100-set convergence evidence."
+    },
+    {
+      "n": 8,
+      "id": "MVP-008",
+      "parent": "EP02",
+      "title": "Select and license the initial exercise catalogue",
+      "deps": [
+        4,
+        5
+      ],
+      "scope": "Choose an importable dataset covering the MVP strength/cardio scope.",
+      "checks": [
+        "Record exact dataset version, licence, attribution and redistribution obligations, with source URLs and stable source keys.",
+        "Check strength, bodyweight, assisted and cardio coverage; list gaps requiring a curated supplement.",
+        "Prepare a small reproducible import fixture and a mapping to exercises, aliases and measurement defaults."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 2,
+      "lane": "D",
+      "weight": 2,
+      "area": "data",
+      "files": [
+        "scripts/catalogue/import.py",
+        "tests/fixtures/catalogue/",
+        "docs/data/catalogue-license.md"
+      ],
+      "wiring": "Normalize source IDs, attribution and measurement defaults into the schema; importer must be deterministic and safe to rerun. Production catalogue storage is built in MVP-023/028."
+    },
+    {
+      "n": 9,
+      "id": "MVP-009",
+      "parent": "EP02",
+      "title": "Build a consented gym-audio benchmark corpus",
+      "deps": [
+        5,
+        6,
+        8
+      ],
+      "scope": "Prepare test speech with trusted ground truth for choosing and calibrating recognition.",
+      "checks": [
+        "Include noisy gyms, supported accents/devices/earbuds, exercise aliases, decimal numbers, units, strength commands and cardio duration/distance.",
+        "Obtain explicit contribution permission or use purpose-recorded fixtures; keep audio private and separate training/calibration/held-out test samples.",
+        "Label transcripts and numeric tokens, track provenance and retention, and document reproducible scoring inputs.",
+        "Include long silences, conversations, music, other speakers, overlapping feedback, pocketed/locked phones and Bluetooth route changes; label negative audio that must never create a command."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 2,
+      "lane": "E",
+      "weight": 3,
+      "area": "speech",
+      "files": [
+        "tools/stt-benchmark/corpus-manifest.schema.json",
+        "docs/testing/stt-corpus.md",
+        "tools/stt-benchmark/fixtures/negative-manifest.json"
+      ],
+      "wiring": "Keep real recordings in authorized private storage, not Git. Manifests record ground truth, numeric labels, device/noise, consent and expiry and feed the bake-off; synthetic/public fixtures must carry provenance."
+    },
+    {
+      "n": 10,
+      "id": "MVP-010",
+      "parent": "EP02",
+      "title": "Run the STT bake-off and select the recognition path",
+      "deps": [
+        2,
+        9,
+        65
+      ],
+      "scope": "Compare viable on-device approaches on the supported phones and evaluate cloud only if justified.",
+      "checks": [
+        "Measure numeric/token accuracy, confidently-wrong rate, latency, unavailable/low-confidence share and battery/network impact.",
+        "If a cloud option is tested, measure recovery and cost, review provider terms, and document separate processing permissions and network failure behaviour.",
+        "Choose on-device-only or a gated fallback; preserve a manual logging path and document devices where voice is unavailable.",
+        "Evaluate bounded speech segments from continuous native capture, recognition/task limits and restart gaps on both platforms. Never infer background recognition support from a foreground dictation demo."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 2,
+      "lane": "B",
+      "weight": 5,
+      "area": "speech",
+      "files": [
+        "tools/stt-benchmark/run.ts",
+        "tools/stt-benchmark/score.ts",
+        "docs/decisions/002-recognition.md"
+      ],
+      "wiring": "Consume corpus manifests and native audio proof; compare numeric error, false triggers, latency and full-session energy. Specify segment recognition limitations, supported platforms and cloud-fallback decision explicitly."
+    },
+    {
+      "n": 11,
+      "id": "MVP-011",
+      "parent": "EP02",
+      "title": "Specify command grammar and ambiguity handling",
+      "deps": [
+        1,
+        8
+      ],
+      "scope": "Define supported utterances and the state required to interpret them before implementing the parser.",
+      "checks": [
+        "Specify start, log, undo, correct and same again, including current exercise/set selection, missing values, units and combined dumbbell weight.",
+        "Specify cardio, rest timers, add-weight and superset commands; define ambiguity prompts, unsupported requests and safe cancellation.",
+        "Publish accepted/rejected examples and command-to-event mappings; never guess an exercise or numeric value when context is ambiguous.",
+        "Starting a workout enables hands-free listening without a per-command button. Define command boundaries and false-trigger handling; any mandatory wake phrase or speaker-enrollment step needs a separate product decision rather than being silently introduced."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 2,
+      "lane": "B",
+      "weight": 2,
+      "area": "speech",
+      "files": [
+        "docs/voice/grammar.md",
+        "packages/domain/fixtures/commands.json"
+      ],
+      "wiring": "Define parser inputs/outputs, active context, utterance boundaries and ambiguity responses. Map every accepted intention to a domain handler; do not assume the microphone is listening before Start workout."
+    },
+    {
+      "n": 12,
+      "id": "MVP-012",
+      "parent": "EP02",
+      "title": "Calibrate confidence thresholds and plausibility policy",
+      "deps": [
+        1,
+        10,
+        11
+      ],
+      "scope": "Turn the draft bands into a complete, versioned policy based on the benchmark.",
+      "checks": [
+        "Define every boundary, including exactly 70/80/90/95, missing confidence and below/above-range provider values.",
+        "Score critical numeric/unit tokens separately; define confirmation, re-ask, check-me and silent-success behaviour with plausibility overrides.",
+        "Validate plate increments, rep/weight jumps and cardio-specific checks using the held-out corpus; record configuration and selected budgets.",
+        "Calibrate false activations and accidental writes on negative audio and speech endpoints, not just confidence on expected phrases; set a release threshold using MVP-001."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 2,
+      "lane": "A",
+      "weight": 3,
+      "area": "speech",
+      "files": [
+        "packages/domain/src/voice/confidence-policy.ts",
+        "docs/voice/confidence-calibration.md",
+        "packages/domain/fixtures/confidence-cases.json"
+      ],
+      "wiring": "Define a versioned data configuration with exhaustive thresholds, critical-token scoring and plausibility policies. Runtime execution lives in MVP-034; no unreviewed threshold magic numbers in UI."
+    },
+    {
+      "n": 13,
+      "id": "MVP-013",
+      "parent": "EP03",
+      "title": "Implement shared TypeScript domain types and codecs",
+      "deps": [
+        2,
+        4
+      ],
+      "scope": "Create the shared domain model from the accepted event and measurement contracts.",
+      "checks": [
+        "Type every operation, routine snapshot, set, block, group, timer, preference and identifier with exhaustive event handling.",
+        "Provide strict runtime codecs with UUID/date-time formats and explicit version rejection; do not trust TypeScript types as input validation.",
+        "Round-trip representative strength, cardio, superset, routine, undo and restore fixtures without changing IDs, units or timestamps."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 2,
+      "lane": "E",
+      "weight": 3,
+      "area": "domain",
+      "files": [
+        "packages/domain/src/models/",
+        "packages/domain/src/codecs/",
+        "packages/domain/src/index.ts",
+        "packages/domain/tests/contracts.test.ts"
+      ],
+      "wiring": "Export strict schema-derived models/codecs and format validation. Mobile, parser, store and API fixture tests consume the same versioned envelope; do not weaken schemas to make fixtures pass."
+    },
+    {
+      "n": 14,
+      "id": "MVP-014",
+      "parent": "EP03",
+      "title": "Implement Python dataclasses and API boundary models",
+      "deps": [
+        2,
+        4
+      ],
+      "scope": "Create Python domain dataclasses and validated FastAPI request/response models matching the same contracts.",
+      "checks": [
+        "Cover event variants, snapshots, measurements, identity, shares, consent and voice metadata without accepting unknown contract fields.",
+        "Keep serialization compatible with TypeScript IDs, nullable fields, timestamps, numbers and schema versions.",
+        "Run shared valid/invalid fixtures through both languages to catch drift."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 2,
+      "lane": "A",
+      "weight": 3,
+      "area": "backend",
+      "files": [
+        "services/api/src/spotr/domain/models.py",
+        "services/api/src/spotr/api/schemas.py",
+        "services/api/tests/test_contracts.py"
+      ],
+      "wiring": "Use dataclasses for internal domain data and validated boundary models for HTTP. Match TS serialization via shared fixtures and reject extra fields/version mismatches before service calls."
+    },
+    {
+      "n": 15,
+      "id": "MVP-015",
+      "parent": "EP03",
+      "title": "Implement measurement rules and built-in unit conversion",
+      "deps": [
+        13
+      ],
+      "scope": "Implement shared measurement validation and conversion while preserving entered values.",
+      "checks": [
+        "Support seeded strength/cardio quantities, kg/lb and km/miles; enforce finite numbers, integer counts, range limits and one value per measurement ID.",
+        "Validate units against accessible definitions and treat custom units as nonconvertible unless a conversion is explicitly defined.",
+        "Test combined dumbbell weight, assistance, bodyweight, decimal weights, duration/distance and historical snapshots after catalogue edits."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 2,
+      "lane": "C",
+      "weight": 3,
+      "area": "domain",
+      "files": [
+        "packages/domain/src/measurements/units.ts",
+        "packages/domain/src/measurements/validate.ts",
+        "packages/domain/tests/measurements.test.ts"
+      ],
+      "wiring": "Keep entered value/unit and immutable label snapshots. Share conversion/limits with parser, command handlers and PR logic; custom units compare only when compatible and explicitly defined."
+    },
+    {
+      "n": 16,
+      "id": "MVP-016",
+      "parent": "EP03",
+      "title": "Validate complete commands and domain references",
+      "deps": [
+        11,
+        13,
+        15
+      ],
+      "scope": "Validate complete atomic operation lists against stream state before persistence.",
+      "checks": [
+        "Check stream kind/creation, accessible exercise/measurement IDs, parent-child links, groups, set statuses and timestamps.",
+        "Validate correction lineage, undo/restore targets, request size/operation limits and Lamport advancement; reject the whole command on failure.",
+        "Cover template ID remapping, missing parents, archived definitions and attempts to reference another user\u2019s private data."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "B",
+      "weight": 3,
+      "area": "domain",
+      "files": [
+        "packages/domain/src/validation/commands.ts",
+        "packages/domain/tests/command-validation.test.ts"
+      ],
+      "wiring": "Validate an atomic list against projected stream state and authorized catalogue lookup. Return structured field/reference failures used by manual and voice paths; never partially apply a command."
+    },
+    {
+      "n": 17,
+      "id": "MVP-017",
+      "parent": "EP03",
+      "title": "Implement server validation parity",
+      "deps": [
+        14,
+        16
+      ],
+      "scope": "Enforce the same domain rules at the trusted server boundary.",
+      "checks": [
+        "Use shared cross-language cases for measurement semantics, event versioning, references, correction lineage and malformed payloads.",
+        "Resolve ownership and device state from authenticated context rather than accepting client claims.",
+        "Return stable validation errors without storing rejected events or leaking private reference data."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "C",
+      "weight": 3,
+      "area": "backend",
+      "files": [
+        "services/api/src/spotr/domain/validation.py",
+        "services/api/tests/test_validation_parity.py",
+        "tests/fixtures/contracts/"
+      ],
+      "wiring": "Run identical valid/invalid cross-language fixtures, then add authenticated ownership/device checks in the server boundary. Error codes must match mobile recovery/confirmation needs."
+    },
+    {
+      "n": 18,
+      "id": "MVP-018",
+      "parent": "EP03",
+      "title": "Implement deterministic replay, undo and conflict projections",
+      "deps": [
+        13,
+        16
+      ],
+      "scope": "Build the pure event projector that computes current state from immutable history.",
+      "checks": [
+        "Replay by the documented total order with atomic commands, latest undo/restore toggles, correction lineage, hidden descendants and archive/restore.",
+        "Preserve distinct offline sets, deterministic equal-position ordering and routine snapshots; surface competing versions with a review flag.",
+        "Test shuffled delivery, duplicates, delayed dependencies, correction/undo/restore sequences, concurrent edits and full rebuild equivalence."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "E",
+      "weight": 5,
+      "area": "domain",
+      "files": [
+        "packages/domain/src/replay/project.ts",
+        "packages/domain/src/replay/conflicts.ts",
+        "packages/domain/tests/replay.test.ts"
+      ],
+      "wiring": "Implement pure replay ordered by Lamport/device/sequence/id and latest original-command toggle state. Output workout/routine projections, competing versions and review flags; keep all event history intact."
+    },
+    {
+      "n": 19,
+      "id": "MVP-019",
+      "parent": "EP03",
+      "title": "Compile user actions into atomic event commands",
+      "deps": [
+        11,
+        15,
+        16,
+        18
+      ],
+      "scope": "Create command handlers shared by manual and voice input.",
+      "checks": [
+        "Implement core start/log/correct/undo/same-again actions without mutable updates to event history.",
+        "Create fresh IDs for repeated sets and snapshot-derived entities; persist complete resolved measurements rather than replay-dependent increments.",
+        "Keep conflict resolution explicit and verify that an invalid multi-operation command produces no partial state change."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "A",
+      "weight": 3,
+      "area": "domain",
+      "files": [
+        "packages/domain/src/commands/handlers.ts",
+        "packages/domain/src/commands/context.ts",
+        "packages/domain/tests/handlers.test.ts"
+      ],
+      "wiring": "Resolve user intent to complete operations using validated current state. Return an event candidate to WorkoutStore; inject IDs/clock so retries are stable and tests deterministic."
+    },
+    {
+      "n": 20,
+      "id": "MVP-020",
+      "parent": "EP03",
+      "title": "Define the WorkoutStore repository interface",
+      "deps": [
+        13,
+        18,
+        19
+      ],
+      "scope": "Expose the domain through an engine-independent storage boundary.",
+      "checks": [
+        "Define append/idempotent retry, reads/subscriptions, stream history, conflict review, local readiness and sync state.",
+        "Separate authoritative events from disposable projections and expose catalogue/preferences through explicit interfaces.",
+        "Provide a small fake implementation and contract tests usable by client UI without importing sync-vendor code."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "E",
+      "weight": 2,
+      "area": "domain",
+      "files": [
+        "packages/domain/src/store/WorkoutStore.ts",
+        "packages/domain/src/store/ReferenceStore.ts",
+        "packages/domain/tests/store-contract.ts"
+      ],
+      "wiring": "Expose append/read/subscribe/history/conflicts/sync status without a vendor type. Handlers, UI and native background handoff depend on this interface; fake store must run the same contract suite as SQLite."
+    },
+    {
+      "n": 21,
+      "id": "MVP-021",
+      "parent": "EP04",
+      "title": "Bootstrap durable SQLite and local migration handling",
+      "deps": [
+        2,
+        4,
+        7
+      ],
+      "scope": "Implement the selected native SQLite adapter and versioned migrations.",
+      "checks": [
+        "Enable foreign keys on every connection, track migration versions and recover from interrupted upgrades.",
+        "Prove persistence across background/foreground transitions, process termination and app upgrades; handle full storage, device protection and failed writes without pretending data is safe.",
+        "Serialize JavaScript/native/background database access and protect against incompatible app versions; provide recovery without silent deletion."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "D",
+      "weight": 3,
+      "area": "database",
+      "files": [
+        "apps/mobile/src/data/sqlite/database.ts",
+        "apps/mobile/src/data/sqlite/migrations.ts",
+        "apps/mobile/tests/migrations.test.ts"
+      ],
+      "wiring": "Wrap the selected native adapter, apply accepted migrations once, enable foreign keys per connection and serialize writers. Surface protected-device/full-disk/upgrade errors without silently resetting data."
+    },
+    {
+      "n": 23,
+      "id": "MVP-023",
+      "parent": "EP04",
+      "title": "Import and cache catalogue, aliases and custom measurements",
+      "deps": [
+        8,
+        15,
+        21
+      ],
+      "scope": "Make the exercise catalogue and user customizations available offline.",
+      "checks": [
+        "Import the licensed dataset reproducibly with provenance, aliases and default measurements; apply updates without changing IDs.",
+        "Support personal exercise/alias/measurement creation and archival, and personal copies of global exercise defaults.",
+        "Keep snapshots valid after edits; search by supported aliases without exposing another account\u2019s catalogue."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "D",
+      "weight": 3,
+      "area": "data",
+      "files": [
+        "apps/mobile/src/data/SQLiteReferenceStore.ts",
+        "scripts/catalogue/import.py",
+        "apps/mobile/tests/reference-store.test.ts"
+      ],
+      "wiring": "Consume the licensed import format, seed built-in measures and cache catalogue/aliases offline. User edits archive/copy definitions rather than changing history snapshots; server synchronization follows MVP-028."
+    },
+    {
+      "n": 24,
+      "id": "MVP-024",
+      "parent": "EP05",
+      "title": "Build the FastAPI application and service configuration",
+      "deps": [
+        2,
+        7,
+        14
+      ],
+      "scope": "Create the deployable API skeleton around the selected infrastructure.",
+      "checks": [
+        "Provide configuration validation, dependency wiring, health/readiness endpoints, stable error responses and request correlation.",
+        "Configure development origins, production transport and bounded requests; redact credentials and voice content from logs.",
+        "Run a local service with isolated integration-test configuration and no production secrets."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "C",
+      "weight": 2,
+      "area": "backend",
+      "files": [
+        "services/api/src/spotr/main.py",
+        "services/api/src/spotr/config.py",
+        "services/api/src/spotr/api/errors.py",
+        "services/api/tests/test_health.py"
+      ],
+      "wiring": "Wire configuration, health/readiness and bounded/redacted errors. Services are injected into routers; no provider/DB secrets in mobile configuration or response bodies."
+    },
+    {
+      "n": 25,
+      "id": "MVP-025",
+      "parent": "EP05",
+      "title": "Apply server migrations and least-privilege database roles",
+      "deps": [
+        3,
+        4,
+        7,
+        24
+      ],
+      "scope": "Run migrations through a versioned deployment path and provision runtime/service privileges.",
+      "checks": [
+        "Apply accepted schema adaptations from the sync spike to a clean Postgres database and verify upgrade/version handling.",
+        "Use non-owner runtime roles without BYPASSRLS; set verified user identity transaction-locally and test connection-pool identity reset.",
+        "Keep migration, background-service and client permissions separate; test owner, recipient, stranger and unauthenticated access."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "B",
+      "weight": 3,
+      "area": "database",
+      "files": [
+        "services/api/src/spotr/db/migrate.py",
+        "services/api/src/spotr/db/session.py",
+        "infrastructure/postgres/roles.sql",
+        "services/api/tests/test_rls.py"
+      ],
+      "wiring": "Use version tracking and non-owner runtime roles. Set verified user identity transaction-locally on checked-out pooled connections; cover pool reuse and prohibit client-selected user context."
+    },
+    {
+      "n": 26,
+      "id": "MVP-026",
+      "parent": "EP05",
+      "title": "Implement sign-in, identity mapping and device sessions",
+      "deps": [
+        5,
+        7,
+        25
+      ],
+      "scope": "Connect the selected auth provider to internal users and installation identities.",
+      "checks": [
+        "Validate issuer/audience/expiry, map provider subject to users and register/revoke devices using trusted context.",
+        "Support initial online sign-in, session refresh, offline session policy and safe sign-out/account switching without data leakage.",
+        "Block revoked devices and unauthorized writes; document how unsynced edits are handled when a session expires or a device is revoked."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "C",
+      "weight": 3,
+      "area": "auth",
+      "files": [
+        "services/api/src/spotr/auth/identity.py",
+        "services/api/src/spotr/api/routers/auth.py",
+        "services/api/src/spotr/api/routers/devices.py",
+        "services/api/tests/test_auth.py"
+      ],
+      "wiring": "Map verified issuer/subject to internal UUID and issue/register owned installation identity. Define refresh/offline/revocation contract for mobile secure session store and event ingest."
+    },
+    {
+      "n": 37,
+      "id": "MVP-037",
+      "parent": "EP07",
+      "title": "Build the React Native app shell and offline navigation",
+      "deps": [
+        2,
+        6,
+        21
+      ],
+      "scope": "Create the native iOS/Android app shell, lifecycle integration and first-run experience.",
+      "checks": [
+        "Provide native navigation, icons/splash, offline startup after first sign-in, deep-link/auth-return handling and accessible layouts on both platforms.",
+        "Integrate microphone/speech permission explanations and a truthful listening/paused/interrupted state. Keep UI lifecycle separate from the native audio session so backgrounding need not stop a workout.",
+        "Handle app upgrades, safe areas, keyboards, Android Back and OS permission changes without corrupting or deleting unsynced data."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 3,
+      "lane": "A",
+      "weight": 3,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/App.tsx",
+        "apps/mobile/src/navigation/",
+        "apps/mobile/src/platform/permissions.ts",
+        "apps/mobile/src/platform/lifecycle.ts"
+      ],
+      "wiring": "Compose providers/navigation without owning microphone capture in a screen effect. Native audio lifetime is controlled by the listening service; UI subscribes to its truthful state across navigation/backgrounding."
+    },
+    {
+      "n": 22,
+      "id": "MVP-022",
+      "parent": "EP04",
+      "title": "Implement the local WorkoutStore and projection queries",
+      "deps": [
+        18,
+        19,
+        20,
+        21
+      ],
+      "scope": "Persist commands and derived views atomically in SQLite.",
+      "checks": [
+        "Provide current workout, history, routine and conflict queries/subscriptions and rebuild projections from immutable events.",
+        "Persist device identity, sequence and Lamport clock atomically with accepted writes; serialize UI/audio/background writers and make retries idempotent.",
+        "Run repository contract tests against actual SQLite with crashes/restarts, failed writes and 100 offline sets."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "B",
+      "weight": 5,
+      "area": "database",
+      "files": [
+        "apps/mobile/src/data/SQLiteWorkoutStore.ts",
+        "apps/mobile/src/data/projections.ts",
+        "apps/mobile/tests/workout-store.test.ts"
+      ],
+      "wiring": "Implement the shared store contract using one transaction for events, IDs/clocks and projection updates. Native audio handoff and UI must use the same serialization boundary; rebuild reads from events."
+    },
+    {
+      "n": 27,
+      "id": "MVP-027",
+      "parent": "EP05",
+      "title": "Implement authenticated event ingest or engine write adapter",
+      "deps": [
+        17,
+        25,
+        26
+      ],
+      "scope": "Enforce accepted command semantics on the chosen server write path.",
+      "checks": [
+        "Accept identical retries and reject changed duplicates; validate actor, device, owner, event version and domain rules before insert.",
+        "Store commands atomically and handle out-of-order dependencies explicitly without accepting half a command.",
+        "If the sync engine supplies writes, integrate these checks there instead of building a redundant public endpoint; test rejection paths end to end."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "A",
+      "weight": 5,
+      "area": "sync",
+      "files": [
+        "services/api/src/spotr/services/event_ingest.py",
+        "services/api/src/spotr/api/routers/events.py",
+        "services/api/tests/test_ingest.py"
+      ],
+      "wiring": "Integrate strict server validation with the chosen write path. If the engine supplies transport, put validation in its trusted adapter and omit a redundant public router; identical ID/content retries succeed, mismatches fail."
+    },
+    {
+      "n": 28,
+      "id": "MVP-028",
+      "parent": "EP05",
+      "title": "Implement account bootstrap and reference-data sync",
+      "deps": [
+        23,
+        26
+      ],
+      "scope": "Synchronize device/user bootstrap, catalogue versions, custom data and preferences.",
+      "checks": [
+        "Download only authorized reference data before offline use and upload custom definitions before dependent events.",
+        "Define conflicts for mutable personal catalogue/preferences, archive propagation and stale-version recovery.",
+        "Namespace local caches by account; store session credentials using platform-backed secure storage and prevent an account switch from reusing private data."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "A",
+      "weight": 3,
+      "area": "sync",
+      "files": [
+        "services/api/src/spotr/api/routers/bootstrap.py",
+        "apps/mobile/src/data/sync/reference-sync.ts",
+        "apps/mobile/tests/reference-sync.test.ts"
+      ],
+      "wiring": "Download authorized reference/bootstrap versions and upload private definitions before dependent events. Resolve mutable-row conflicts explicitly and clear per-account cache/session material on switch."
+    },
+    {
+      "n": 29,
+      "id": "MVP-029",
+      "parent": "EP05",
+      "title": "Implement event replication and client sync state",
+      "deps": [
+        7,
+        22,
+        27,
+        28
+      ],
+      "scope": "Connect local events to Postgres through the chosen engine.",
+      "checks": [
+        "Retry with stable IDs, scope pulls to the authorized account and fetch dependencies before dependent operations.",
+        "Handle reconnect, partial delivery, pagination/cursors, token refresh, exponential backoff and stalled queues without discarding local work.",
+        "Expose pending/synced/error state and rebuild projections after incoming events; support archive propagation and schema compatibility checks.",
+        "Treat background event persistence as independent of network availability: capture/log locally and sync when the OS/network permit. Do not depend on JavaScript timers staying active while backgrounded."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "D",
+      "weight": 5,
+      "area": "sync",
+      "files": [
+        "apps/mobile/src/data/sync/event-sync.ts",
+        "apps/mobile/src/data/sync/status.ts",
+        "services/api/src/spotr/services/sync.py",
+        "apps/mobile/tests/event-sync.test.ts"
+      ],
+      "wiring": "Use the selected engine/cursors and auth; transport events, not authoritative projection writes. Persist offline immediately, resolve dependencies/retries, subscribe projections after incoming events, and expose accurate sync state."
+    },
+    {
+      "n": 30,
+      "id": "MVP-030",
+      "parent": "EP05",
+      "title": "Verify real offline and multi-device convergence",
+      "deps": [
+        29
+      ],
+      "scope": "Prove the production integration passes the spike\u2019s acceptance test.",
+      "checks": [
+        "Create 100 real sets offline in native iOS/Android builds, terminate/reopen the app, reconnect and verify exactly those sets/history in Postgres and on a second device.",
+        "Cover duplicate sends, interrupted batches, clock skew, delayed corrections/undo, concurrent edits and reconnect after device revocation.",
+        "Compare rebuilt projections, preserve conflicting values for review and prove account isolation; cover writes arriving from background listening while the UI is suspended."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "E",
+      "weight": 3,
+      "area": "testing",
+      "files": [
+        "tests/e2e/offline-convergence/",
+        "docs/testing/offline-sync-evidence.md"
+      ],
+      "wiring": "Drive real native builds through reconnect/process death/second-device scenarios against isolated backend. Compare event IDs and rebuilt projections, not only row counts; include concurrent correction review."
+    },
+    {
+      "n": 31,
+      "id": "MVP-031",
+      "parent": "EP05",
+      "title": "Implement workout rules and personal-record detection",
+      "deps": [
+        15,
+        18,
+        27
+      ],
+      "scope": "Compute validated workout summaries and basic records from accepted current state.",
+      "checks": [
+        "Define supported PR comparisons for strength/cardio and avoid comparing incompatible custom units or materially different exercises.",
+        "Recompute after corrections, undo, archival and incoming sync; avoid duplicate records on retries.",
+        "Test bodyweight/assistance, tied records, unit conversion and invalid outlier measurements; defer speculative coaching metrics."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "B",
+      "weight": 3,
+      "area": "domain",
+      "files": [
+        "packages/domain/src/workouts/records.ts",
+        "services/api/src/spotr/services/workout_rules.py",
+        "tests/fixtures/records.json"
+      ],
+      "wiring": "Define comparable quantities and consume current projections rather than historical superseded sets. Server must validate or reuse tested parity rules; UI reads derived summaries, never writes records into event history."
+    },
+    {
+      "n": 66,
+      "id": "MVP-066",
+      "parent": "EP06",
+      "title": "Implement native continuous capture and speech segmentation",
+      "deps": [
+        10,
+        13,
+        65
+      ],
+      "scope": "Capture workout audio in the native layer and produce bounded utterances without a per-command tap.",
+      "checks": [
+        "Use native audio buffers with speech activity detection, endpointing and bounded in-memory pre-roll; tolerate silence/noise and define maximum segment duration.",
+        "Tag segments with session/workout IDs, preserve order, apply backpressure and discard stale/overlapping segments; avoid an unbounded audio or JavaScript event queue.",
+        "Discard ambient/silent/rejected buffers promptly; retain eligible command clips only through the separate contribution-consent path. Test segmentation, no-speech, noise and continuous-session resource use."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "C",
+      "weight": 5,
+      "area": "speech",
+      "files": [
+        "apps/mobile/modules/workout-audio/",
+        "apps/mobile/src/voice/segments.ts",
+        "apps/mobile/tests/segments.test.ts"
+      ],
+      "wiring": "Implement bounded native buffers/VAD/endpointing with session/segment IDs, backpressure and discard rules. Provide a tested handoff to recognizer and authorized contribution clips, not an unbounded JS audio stream."
+    },
+    {
+      "n": 32,
+      "id": "MVP-032",
+      "parent": "EP06",
+      "title": "Implement native recognition adapters and normalized speech results",
+      "deps": [
+        10,
+        13,
+        65
+      ],
+      "scope": "Wrap the selected recognizer behind SpeechRecognizer for bounded speech segments from a long-lived native audio session.",
+      "checks": [
+        "Expose start/stop/cancel and typed partial/final/error results with segment identity, normalized token confidence and explicit missing confidence.",
+        "Handle recognizer time/task limits, restart gaps, callback duplication and stale results across sessions; implement only behaviour proven on both target platforms.",
+        "Keep audio ephemeral without contribution consent. Implement cloud fallback only if the bake-off justifies it and processing terms/choice are satisfied; never stream an entire workout to the cloud by default."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "D",
+      "weight": 3,
+      "area": "speech",
+      "files": [
+        "apps/mobile/src/voice/SpeechRecognizer.ts",
+        "apps/mobile/src/voice/recognizers/",
+        "apps/mobile/tests/speech-adapter.test.ts"
+      ],
+      "wiring": "Wrap the selected native/on-device recognizer with normalized results, segment/session IDs and cancellation. Avoid assuming stock dictation supports workout-long recognition; results feed parser/confidence only after endpointing."
+    },
+    {
+      "n": 33,
+      "id": "MVP-033",
+      "parent": "EP06",
+      "title": "Implement the deterministic core command parser",
+      "deps": [
+        11,
+        13,
+        15,
+        23
+      ],
+      "scope": "Parse start/log/undo/correct/same-again utterances into typed intentions.",
+      "checks": [
+        "Resolve aliases and current context; parse supported units, decimals, cardio duration/distance and numeric tokens.",
+        "Return ambiguity/missing-value requests rather than inventing data; do not call an LLM to guess command values.",
+        "Run grammar fixtures and corpus regression cases across the shared TypeScript package, including unsupported language/input."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "C",
+      "weight": 3,
+      "area": "speech",
+      "files": [
+        "packages/domain/src/voice/parser.ts",
+        "packages/domain/src/voice/aliases.ts",
+        "packages/domain/tests/parser.test.ts"
+      ],
+      "wiring": "Parse grammar fixtures using authorized offline catalogue and explicit active context. Return intentions or clarification needs, then use handlers for event construction; no LLM guesses of units/numbers."
+    },
+    {
+      "n": 34,
+      "id": "MVP-034",
+      "parent": "EP06",
+      "title": "Implement confidence, plausibility and confirmation state",
+      "deps": [
+        12,
+        16,
+        19,
+        32,
+        33
+      ],
+      "scope": "Gate parsed commands before any write using the calibrated policy.",
+      "checks": [
+        "Implement all threshold boundaries, missing confidence, numeric plausibility, re-ask, confirm, check-me and silent-success paths.",
+        "Persist only after the required confirmation, cancel safely and prevent repeated recognizer callbacks from duplicating a command.",
+        "Test pending confirmation through new speech, timeout, app interruption and user correction; keep thresholds versioned and configurable.",
+        "Tie every candidate and confirmation to its workout, listening session and utterance segment; debounce overlapping partial/final results and reject late callbacks after pause, end or account change."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "E",
+      "weight": 5,
+      "area": "speech",
+      "files": [
+        "packages/domain/src/voice/confirmation.ts",
+        "packages/domain/src/voice/plausibility.ts",
+        "packages/domain/tests/confirmation.test.ts"
+      ],
+      "wiring": "Execute calibrated config and carry workout/session/segment identity through confirmation. Final acceptance invokes the command handler/store once; late callbacks, stale context and duplicate partial/final results must not write."
+    },
+    {
+      "n": 35,
+      "id": "MVP-035",
+      "parent": "EP06",
+      "title": "Implement on-device feedback and earbuds behaviour",
+      "deps": [
+        6,
+        32,
+        34
+      ],
+      "scope": "Provide spoken confirmations and short success/error cues with visual alternatives.",
+      "checks": [
+        "Use on-device TTS where supported and offer mute/volume-friendly controls and accessible text feedback.",
+        "Prevent synthesized speech/beeps from being parsed as user commands; interrupt/cancel feedback safely.",
+        "Validate earbuds routing, audio focus and confirmation latency on supported phones, with a screen fallback when routing cannot be controlled.",
+        "Test simultaneous music and Bluetooth input/output changes, TTS self-trigger prevention, phone/Siri/assistant interruptions and audible confirmation while screen-locked on each supported platform."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "A",
+      "weight": 3,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/voice/feedback.ts",
+        "apps/mobile/src/voice/audio-routing.ts",
+        "apps/mobile/tests/feedback.test.ts"
+      ],
+      "wiring": "Coordinate TTS/beeps/music with native capture to prevent self-triggering. Expose routing/interruption status to the listening controller and accessible screen alternatives; measure real-earbud behaviour."
+    },
+    {
+      "n": 36,
+      "id": "MVP-036",
+      "parent": "EP06",
+      "title": "Add rest, weight-adjustment and superset voice commands",
+      "deps": [
+        19,
+        33,
+        34
+      ],
+      "scope": "Extend the core parser/command compiler once the core five commands are stable.",
+      "checks": [
+        "Implement rest start/cancel, add a specified weight in the correct unit, and superset creation/logging with explicit exercise context.",
+        "Persist resolved full measurements and atomic multi-entity commands; handle ambiguous targets through confirmation.",
+        "Add noisy-utterance and regression fixtures proving advanced commands do not change core grammar behaviour."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "B",
+      "weight": 3,
+      "area": "speech",
+      "files": [
+        "packages/domain/src/voice/advanced-parser.ts",
+        "packages/domain/tests/advanced-commands.test.ts",
+        "docs/voice/grammar.md"
+      ],
+      "wiring": "Extend the deterministic grammar and shared handlers for rest/add-weight/supersets. Resolve increments into complete values and multi-entity atomic commands; preserve core-command fixture results."
+    },
+    {
+      "n": 38,
+      "id": "MVP-038",
+      "parent": "EP07",
+      "title": "Build sign-in, account switching and unit settings",
+      "deps": [
+        26,
+        28,
+        37
+      ],
+      "scope": "Let testers establish a private account and choose their logging units.",
+      "checks": [
+        "Implement selected-provider sign-in/out, refresh/recovery states and the documented offline session policy.",
+        "Expose kg/lb and km/miles preferences and explain combined external dumbbell weight at first use and relevant inputs.",
+        "Prevent account switching from exposing prior data; warn about unsynced work and use the approved recovery path.",
+        "Microphone permission enables workout listening; optional metadata/raw contribution consent remains independent. Permission denial keeps manual logging available and provides a clear way to enable voice later."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 4,
+      "lane": "D",
+      "weight": 3,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/features/auth/",
+        "apps/mobile/src/features/settings/UnitsScreen.tsx",
+        "apps/mobile/src/auth/secure-session.ts"
+      ],
+      "wiring": "Connect auth/bootstrap services through platform-secure storage and account-scoped DB instances. Unit settings feed entry/parser display; show combined dumbbell-weight meaning and preserve unsynced work on sign-out."
+    },
+    {
+      "n": 39,
+      "id": "MVP-039",
+      "parent": "EP07",
+      "title": "Build manual current-workout and strength/cardio logging",
+      "deps": [
+        19,
+        22,
+        23,
+        38
+      ],
+      "scope": "Deliver a complete manual path independently of recognition.",
+      "checks": [
+        "Start/end/resume/abandon a workout; add repeated exercise blocks and log relevant strength/cardio measurements and set types.",
+        "Allow targets/actuals, notes, optional RPE/RIR and timestamps; show local-save failures and sync state truthfully.",
+        "Use the same command handlers as voice, with accessible numeric entry, unit labels and offline persistence.",
+        "Starting a workout requests permission if needed and starts its native listening session; ending/abandoning stops microphone capture and pending recognition. Resuming a paused session is explicit and visible."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "E",
+      "weight": 5,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/features/workout/WorkoutScreen.tsx",
+        "apps/mobile/src/features/workout/SetEditor.tsx",
+        "apps/mobile/src/features/workout/useWorkout.ts"
+      ],
+      "wiring": "Render subscribed store projections and dispatch shared handlers for strength/cardio. Start/end routes through the listening controller contract, with implementation plugged in by MVP-067/043; no independent event-writing logic in components."
+    },
+    {
+      "n": 40,
+      "id": "MVP-040",
+      "parent": "EP07",
+      "title": "Build history, corrections, undo/restore and conflict review",
+      "deps": [
+        22,
+        29,
+        31,
+        39
+      ],
+      "scope": "Expose current results and recoverable history without rewriting events.",
+      "checks": [
+        "Browse workouts and summaries; correct sets, undo/restore complete commands and archive/restore workouts.",
+        "Review check-me entries and competing offline versions with an explicit resolution command and preserved provenance.",
+        "Test projection refresh after incoming sync and ensure an action never silently edits the wrong active workout."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "B",
+      "weight": 3,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/features/history/",
+        "apps/mobile/src/features/review/ConflictReviewScreen.tsx",
+        "apps/mobile/src/features/review/CheckMeScreen.tsx"
+      ],
+      "wiring": "Read projection/history queries and resolve through commands with lineage. Keep sync-arriving conflicts visible and allow correction/undo/restore/archive without destructive SQL updates."
+    },
+    {
+      "n": 41,
+      "id": "MVP-041",
+      "parent": "EP07",
+      "title": "Build routines, supersets and workout-from-template",
+      "deps": [
+        19,
+        22,
+        23,
+        39
+      ],
+      "scope": "Let users plan reusable workouts and execute independent copies.",
+      "checks": [
+        "Create/edit/archive routines with target sets/reps/weight/duration/distance/rest and superset/circuit grouping.",
+        "Start a workout from a frozen snapshot with remapped IDs and planned sets; later routine edits never change the workout.",
+        "Provide ordering, repeated exercises and progression through grouped sets while offline; undo a grouped command atomically."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "C",
+      "weight": 5,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/features/routines/",
+        "apps/mobile/src/features/workout/GroupEditor.tsx",
+        "packages/domain/tests/routine-snapshots.test.ts"
+      ],
+      "wiring": "Compose routines via store/handlers, use targets not actuals, and start from frozen snapshot with new IDs/remapped references. Groups are first-class objects and repeated exercises remain independent blocks."
+    },
+    {
+      "n": 42,
+      "id": "MVP-042",
+      "parent": "EP07",
+      "title": "Build custom exercise, alias and measurement settings",
+      "deps": [
+        23,
+        28,
+        39
+      ],
+      "scope": "Expose the agreed customization support in the client.",
+      "checks": [
+        "Create personal exercises, aliases and numeric measurement definitions with allowed units/ranges and default field selection.",
+        "Customize global defaults through a personal copy; support archival without rewriting historical labels or values.",
+        "Validate duplicate/invalid fields, explain unsupported custom-unit conversions and show sync outcomes."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "D",
+      "weight": 3,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/features/catalogue/",
+        "apps/mobile/src/features/settings/MeasurementEditor.tsx"
+      ],
+      "wiring": "Use ReferenceStore for aliases/custom measures and personal copies of global defaults; unit/range validation is shared with command processing. Archive rather than rewrite old snapshots."
+    },
+    {
+      "n": 67,
+      "id": "MVP-067",
+      "parent": "EP06",
+      "title": "Implement the native workout listening lifecycle",
+      "deps": [
+        19,
+        32,
+        37,
+        66
+      ],
+      "scope": "Own the microphone/session lifecycle across native background operation and React Native UI transitions.",
+      "checks": [
+        "Start after an authorized foreground workout-start action and keep native capture/processing alive through screen lock/background; implement required Android foreground service controls and iOS audio-session configuration.",
+        "Model starting/listening/processing/confirming/paused/interrupted/stopping/error with visible state. Pause/end/logout revoke the session, release resources and reject late callbacks; route/OS interruptions require honest status and safe recovery.",
+        "Persist accepted commands even when the JS UI is suspended using a proven worker/native handoff to the serialized store; test no auto-restart after explicit stop, force-quit or reboot and require explicit safe recovery after process death."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "A",
+      "weight": 5,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/voice/ListeningController.ts",
+        "apps/mobile/modules/workout-audio/ios/",
+        "apps/mobile/modules/workout-audio/android/",
+        "apps/mobile/tests/listening-lifecycle.test.ts"
+      ],
+      "wiring": "Own native session/foreground service state independently of screens and JS timers. Define native\u2192domain/store handoff so background commands persist; stop invalidates generation IDs and drains/rejects stale callbacks."
+    },
+    {
+      "n": 43,
+      "id": "MVP-043",
+      "parent": "EP07",
+      "title": "Integrate automatic workout listening, confirmation and review",
+      "deps": [
+        34,
+        35,
+        36,
+        39,
+        40,
+        41,
+        67
+      ],
+      "scope": "Make hands-free listening the default active-workout experience in the native app.",
+      "checks": [
+        "Start listening automatically after Start workout and required permission; accept subsequent spoken commands without holding/tapping a microphone button. Continue while screen-locked or backgrounded.",
+        "Show listening/processing/confirming/saved/paused/interrupted states, offer pause/resume and a manual fallback, and stop capture on workout end, sign-out or explicit stop.",
+        "Handle exercise context, core/advanced commands, spoken confirmations and check-me flags through shared command handlers; reject stale/duplicate segments and commands after the workout ends."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "A",
+      "weight": 5,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/features/workout/ListeningStatus.tsx",
+        "apps/mobile/src/features/workout/ConfirmationPanel.tsx",
+        "apps/mobile/src/voice/workout-voice.ts"
+      ],
+      "wiring": "Bind workout start/end and pause/resume UI to the native listening service. Pipe segment \u2192 recognizer \u2192 parser \u2192 confidence/confirmation \u2192 handler \u2192 store; every boundary checks active workout/session identity."
+    },
+    {
+      "n": 44,
+      "id": "MVP-044",
+      "parent": "EP07",
+      "title": "Build native rest timers and background alerts",
+      "deps": [
+        19,
+        36,
+        37,
+        39
+      ],
+      "scope": "Display and control timers using persisted instants with OS-supported notifications where needed.",
+      "checks": [
+        "Start/cancel/complete timers manually or by voice and restore remaining time after backgrounding, app restart and timezone changes.",
+        "Use native scheduling/alerts appropriate to each OS and granted notification permissions; do not rely on suspended JavaScript timers or claim guaranteed execution after force-stop.",
+        "Coordinate timer sounds/notifications with audio capture and TTS so alerts cannot create workout commands; reconcile incoming timer edits."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "B",
+      "weight": 3,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/features/timers/",
+        "apps/mobile/src/platform/notifications.ts",
+        "apps/mobile/tests/timers.test.ts"
+      ],
+      "wiring": "Persist timer commands/instants via store, calculate remaining time on resume and schedule OS-supported alerts. Audio feedback must coordinate with listening and avoid triggering commands."
+    },
+    {
+      "n": 45,
+      "id": "MVP-045",
+      "parent": "EP08",
+      "title": "Implement owner-controlled read-only share APIs",
+      "deps": [
+        5,
+        25,
+        26,
+        27
+      ],
+      "scope": "Grant and revoke access to workouts/routines for selected existing users.",
+      "checks": [
+        "Authorize every share/revoke operation as owner; locate recipients without exposing an unrestricted user directory.",
+        "Enforce read-only access to the shared stream/history and exclude voice samples, private catalogue rows and other streams.",
+        "Test recipient, stranger, revoked grant and forged owner cases through actual API/database roles."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "D",
+      "weight": 3,
+      "area": "backend",
+      "files": [
+        "services/api/src/spotr/api/routers/shares.py",
+        "services/api/src/spotr/services/shares.py",
+        "services/api/tests/test_shares.py"
+      ],
+      "wiring": "Authorize owner grant/revoke and selected-user lookup, expose only allowed stream/history. Use actual runtime RLS roles and never return voice samples or the private catalogue."
+    },
+    {
+      "n": 46,
+      "id": "MVP-046",
+      "parent": "EP08",
+      "title": "Build sharing controls and online shared views",
+      "deps": [
+        37,
+        40,
+        41,
+        45
+      ],
+      "scope": "Let users share and inspect workouts/routines with clear access boundaries.",
+      "checks": [
+        "Show the recipient list, grant/revoke actions and an explicit complete-history/notes disclosure before sharing.",
+        "Provide a read-only recipient view with snapshotted exercise/measurement names and clear online/error/revoked states.",
+        "Do not persist received shared streams in the owner database; clear in-memory views on revocation/account change and explain downloaded-copy limitations."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "E",
+      "weight": 3,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/features/sharing/ShareSheet.tsx",
+        "apps/mobile/src/features/sharing/SharedWorkoutScreen.tsx",
+        "apps/mobile/src/data/shares-api.ts"
+      ],
+      "wiring": "Wire trusted share API and read-only snapshot rendering; show full-history disclosure before grant. Keep recipients\u2019 downloads outside the owner authoritative store and evict views on logout/revocation."
+    },
+    {
+      "n": 47,
+      "id": "MVP-047",
+      "parent": "EP09",
+      "title": "Implement contribution consent API and settings UI",
+      "deps": [
+        5,
+        25,
+        26,
+        37,
+        38
+      ],
+      "scope": "Offer no contribution by default, metadata contribution, or raw-plus-metadata contribution for STT improvement.",
+      "checks": [
+        "Use versioned explicit notices, server timestamps and auditable grants; level changes withdraw the old grant and create a new one atomically.",
+        "Let users refuse/withdraw without disabling workouts or on-device recognition; show retention periods and purpose.",
+        "Expose authoritative consent status to the client and reject stale offline permission for server retention."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "C",
+      "weight": 3,
+      "area": "privacy",
+      "files": [
+        "services/api/src/spotr/api/routers/consent.py",
+        "services/api/src/spotr/services/consent.py",
+        "apps/mobile/src/features/settings/ContributionScreen.tsx"
+      ],
+      "wiring": "Version notices and use server-authoritative consent; level changes withdraw then grant atomically. Mobile checks permission separately and must not interpret a remembered offline choice as current upload authorization."
+    },
+    {
+      "n": 48,
+      "id": "MVP-048",
+      "parent": "EP09",
+      "title": "Implement private audio/metadata capture and upload",
+      "deps": [
+        14,
+        24,
+        32,
+        47
+      ],
+      "scope": "Store opted-in speech contributions with reviewed metadata contracts and private object references.",
+      "checks": [
+        "Validate consent at capture/upload and enforce metadata-only versus raw; validate timestamps, metadata shape, media type, size and digest.",
+        "Use private encrypted object storage, short-lived authorized upload/download access and unique nonreused object keys; keep identifiers out of filenames.",
+        "Handle cancellation, interrupted uploads, orphan cleanup, offline consent uncertainty and retention deadlines without collecting unconsented data.",
+        "Only bounded eligible utterance clips may be contributed after segmentation and opt-in; no default full-workout recording, rolling ambient archive or persistent pre-roll. Clip retention must not retain unrelated speech merely because listening is active."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "D",
+      "weight": 5,
+      "area": "privacy",
+      "files": [
+        "services/api/src/spotr/api/routers/voice_samples.py",
+        "services/api/src/spotr/storage/audio.py",
+        "apps/mobile/src/voice/contributions.ts",
+        "services/api/tests/test_voice_upload.py"
+      ],
+      "wiring": "Consume bounded eligible command clips from the capture path only after opt-in, verify current consent and content hash and persist private keys/expiry. Clean orphan uploads; never archive ambient/full-workout audio."
+    },
+    {
+      "n": 49,
+      "id": "MVP-049",
+      "parent": "EP09",
+      "title": "Implement retention, withdrawal and object-deletion workers",
+      "deps": [
+        25,
+        47,
+        48
+      ],
+      "scope": "Connect SQL expiry and erasure outboxes to reliable removal of external objects.",
+      "checks": [
+        "Expire raw audio by 90 days and metadata by 12 months or shorter chosen periods; clean abandoned uploads and never reset capture-based expiry on retry.",
+        "Process deletion jobs idempotently with retry/monitoring, invalidate tracked exports and persist jobs through account deletion.",
+        "Race-test withdrawal/upload/export and worker failures; enforce consent/expiry again when serving or consuming contributions."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "B",
+      "weight": 5,
+      "area": "privacy",
+      "files": [
+        "services/api/src/spotr/jobs/retention.py",
+        "services/api/src/spotr/jobs/object_deletion.py",
+        "services/api/tests/test_retention.py",
+        "infrastructure/jobs/"
+      ],
+      "wiring": "Schedule idempotent workers for expired rows/audio refs and durable deletion outbox. Retry object-store failures, invalidate exports and monitor lag; do not mistake SQL expiry columns for an executing scheduler."
+    },
+    {
+      "n": 50,
+      "id": "MVP-050",
+      "parent": "EP09",
+      "title": "Implement account erasure and device/cache revocation",
+      "deps": [
+        26,
+        28,
+        29,
+        45,
+        49
+      ],
+      "scope": "Provide a complete user-facing removal path across auth, application storage and devices.",
+      "checks": [
+        "Authorize and confirm destructive account removal; coordinate provider identity/session revocation, server data/shares and queued external object deletion.",
+        "Purge local account caches and pending contribution audio; block stale revoked devices from reuploading erased data.",
+        "Document unsynced-work consequences, remote offline-device limitations, backup expiry and an auditable erasure procedure without retaining erased content.",
+        "Stop and release the native microphone/audio service before account erasure or sign-out, cancel pending recognizer results and purge any in-memory/temporary clips."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "E",
+      "weight": 5,
+      "area": "privacy",
+      "files": [
+        "services/api/src/spotr/services/account_erasure.py",
+        "services/api/src/spotr/api/routers/account.py",
+        "apps/mobile/src/features/settings/DeleteAccountScreen.tsx",
+        "apps/mobile/src/auth/clear-account.ts"
+      ],
+      "wiring": "Coordinate verified destructive request, native microphone stop, provider revocation, stream/share deletion and durable external cleanup. Preserve deletion jobs and prevent stale devices reuploading erased data."
+    },
+    {
+      "n": 51,
+      "id": "MVP-051",
+      "parent": "EP09",
+      "title": "Prepare reviewed STT examples and consent-gated dataset exports",
+      "deps": [
+        5,
+        48,
+        49
+      ],
+      "scope": "Make contributed speech useful for later improvement without building a model-training platform.",
+      "checks": [
+        "Provide a restricted internal path to attach reviewed transcripts/number labels with provenance; separate labels from predictions.",
+        "Export only currently authorized, unexpired samples with complete sample-to-export membership, bounded expiry and private access.",
+        "Recheck consent before dataset use, invalidate/delete affected exports after withdrawal and document future model-lineage/retraining obligations."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "A",
+      "weight": 3,
+      "area": "data",
+      "files": [
+        "tools/stt-datasets/export.py",
+        "tools/stt-datasets/review.py",
+        "docs/privacy/training-lineage.md",
+        "services/api/tests/test_exports.py"
+      ],
+      "wiring": "Restrict dataset access, record reviewed labels/provenance and complete sample membership transactionally. Bound export expiry by contributing samples and recheck consent at use; model training is explicitly excluded."
+    },
+    {
+      "n": 53,
+      "id": "MVP-053",
+      "parent": "EP10",
+      "title": "Define AI coach scope, provider interface and data terms",
+      "deps": [
+        1,
+        5,
+        14,
+        24
+      ],
+      "scope": "Keep the original AI coach feature bounded and explicit about what data leaves the app.",
+      "checks": [
+        "Define supported workout questions, exclusions, failure behaviour and provider-neutral request/response models.",
+        "Review provider retention/training terms and the required processing notice/choice independently from optional STT contribution consent.",
+        "Define request budgets, timeouts and redacted telemetry; do not add human coach accounts, teams or autonomous workout edits."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "C",
+      "weight": 2,
+      "area": "coach",
+      "files": [
+        "services/api/src/spotr/coach/provider.py",
+        "services/api/src/spotr/coach/models.py",
+        "docs/privacy/coach-processing.md",
+        "docs/product/coach-scope.md"
+      ],
+      "wiring": "Define bounded provider interface/context/result schema and separate processing notice/choice. Record rate/size/time budgets and provider terms; STT contribution consent never authorizes arbitrary LLM disclosure."
+    },
+    {
+      "n": 54,
+      "id": "MVP-054",
+      "parent": "EP10",
+      "title": "Implement coach context and authenticated API",
+      "deps": [
+        17,
+        26,
+        29,
+        31,
+        53
+      ],
+      "scope": "Answer coaching requests using owned recent history plus the latest local unsynced sets.",
+      "checks": [
+        "Validate and bound client context; reconcile local event IDs with synced history without duplication or accepting foreign user data.",
+        "Use the provider interface with timeouts, rate limits, cancellation and safe unavailable/offline responses.",
+        "Return advice without mutating workout events or sending raw voice/transcripts unless separately authorized for that purpose."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "C",
+      "weight": 5,
+      "area": "coach",
+      "files": [
+        "services/api/src/spotr/coach/context.py",
+        "services/api/src/spotr/coach/service.py",
+        "services/api/src/spotr/api/routers/coach.py",
+        "services/api/tests/test_coach.py"
+      ],
+      "wiring": "Merge owned history with bounded validated local unsynced sets by event identity; no duplicate sets or foreign history. Apply limits/timeouts/cancellation and return advice without event mutations."
+    },
+    {
+      "n": 55,
+      "id": "MVP-055",
+      "parent": "EP10",
+      "title": "Evaluate coach responses and safety boundaries",
+      "deps": [
+        54
+      ],
+      "scope": "Build a small representative evaluation suite before exposing the coach to testers.",
+      "checks": [
+        "Cover inaccurate numbers, missing history, ambiguous exercises, unsafe requests, medical questions and prompt injection in workout notes.",
+        "Check grounded use of recent local/synced sets, unsupported claims and defined refusal/escalation behaviour.",
+        "Agree a pass threshold and block pilot access on evaluation failures; include provider/network error cases."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "B",
+      "weight": 3,
+      "area": "testing",
+      "files": [
+        "tools/coach-evals/cases.json",
+        "tools/coach-evals/run.py",
+        "docs/testing/coach-evaluation.md"
+      ],
+      "wiring": "Evaluate provider outputs on grounded context, malformed data, note injection, unsupported/unsafe requests and network failures. Record criteria/pass result and prevent pilot enablement on failed cases."
+    },
+    {
+      "n": 56,
+      "id": "MVP-056",
+      "parent": "EP10",
+      "title": "Build the coach UI and processing choice",
+      "deps": [
+        37,
+        39,
+        53,
+        54,
+        55
+      ],
+      "scope": "Expose bounded coaching within the workout experience.",
+      "checks": [
+        "Show the processing disclosure/choice, input, response, loading/cancel states and relevant history context.",
+        "Provide honest offline/unavailable states without blocking logging; preserve workout data if a request fails.",
+        "Keep advice distinct from recorded facts and require normal user commands for any workout changes."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "D",
+      "weight": 3,
+      "area": "mobile",
+      "files": [
+        "apps/mobile/src/features/coach/CoachScreen.tsx",
+        "apps/mobile/src/features/coach/coach-api.ts"
+      ],
+      "wiring": "Show processing choice and advice with cancel/loading/offline states. Send only authorized bounded context through the coach API, and never bypass command confirmation for workout edits."
+    },
+    {
+      "n": 57,
+      "id": "MVP-057",
+      "parent": "EP11",
+      "title": "Instrument privacy-preserving MVP metrics",
+      "deps": [
+        1,
+        5,
+        24,
+        34,
+        39
+      ],
+      "scope": "Measure the success criteria without accidentally collecting unconsented speech.",
+      "checks": [
+        "Define log/confirm/re-ask/correct outcomes, latency, sync failures and device capability buckets with stable event names.",
+        "Derive correctness from ground-truth pilot review rather than treating accepted transcripts as truth; keep optional voice contributions separate.",
+        "Redact inputs, minimize identifiers, set metric retention and verify errors never include tokens, audio or secrets."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 5,
+      "lane": "E",
+      "weight": 3,
+      "area": "testing",
+      "files": [
+        "packages/domain/src/telemetry/events.ts",
+        "apps/mobile/src/telemetry/",
+        "services/api/src/spotr/observability.py",
+        "docs/testing/metrics-dictionary.md"
+      ],
+      "wiring": "Tie anonymized/minimized outcomes and latency to MVP-001. Correctness needs pilot ground truth; telemetry must not contain raw utterances, numbers-as-free-text payloads, secrets or contribution content without consent."
+    },
+    {
+      "n": 52,
+      "id": "MVP-052",
+      "parent": "EP09",
+      "title": "Verify consent and voice-data lifecycle end to end",
+      "deps": [
+        43,
+        47,
+        48,
+        49,
+        50,
+        51
+      ],
+      "scope": "Prove the two consent levels and default-off path using the actual client/API/storage integration.",
+      "checks": [
+        "Exercise no-consent, metadata-only, raw, level downgrade and withdrawal with online/offline clients and retry races.",
+        "Confirm no forbidden transcripts/audio in logs, workout events, shares or cross-account caches, and verify physical object deletion completes.",
+        "Test sample/export expiry and account erasure with clock-controlled fixtures; record remaining backup/device limitations.",
+        "Run background/locked-screen sessions for every consent level; verify continuous listening does not imply continuous recording/upload and that pause/end immediately stop processing new audio."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 6,
+      "lane": "D",
+      "weight": 3,
+      "area": "testing",
+      "files": [
+        "tests/e2e/voice-privacy/",
+        "docs/testing/voice-lifecycle-evidence.md"
+      ],
+      "wiring": "Exercise real client/API/object storage for default-off, metadata/raw, downgrade, withdrawal, expiry and account erasure. Inspect objects and forbidden stores/logs, not only UI success notifications."
+    },
+    {
+      "n": 58,
+      "id": "MVP-058",
+      "parent": "EP11",
+      "title": "Deploy the tester backend and distribute signed native builds",
+      "deps": [
+        3,
+        7,
+        24,
+        25,
+        26,
+        37,
+        47,
+        48
+      ],
+      "scope": "Provision the isolated backend and distribute real installable iOS/Android tester builds.",
+      "checks": [
+        "Provision services/secrets and release configuration with isolated credentials, migrations, costs and backend rollback; create signed iOS/Android build profiles.",
+        "Configure native auth return URLs, TLS API/sync endpoints, private object access and microphone/background declarations; distribute through TestFlight and the selected Android tester channel.",
+        "Install release-equivalent builds on real devices and smoke-test sign-in, workout-triggered listening, locked/background local logging and sync; meet platform disclosure/review requirements for microphone use."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 6,
+      "lane": "E",
+      "weight": 5,
+      "area": "platform",
+      "files": [
+        "infrastructure/environments/test/",
+        ".github/workflows/mobile-release.yml",
+        ".github/workflows/api-release.yml",
+        "docs/operations/tester-release.md"
+      ],
+      "wiring": "Provision chosen services and native signing through secure secret stores. Distribute release-equivalent builds in TestFlight/Android tester channel, configure auth callbacks and private upload paths, and smoke-test locked-screen logging."
+    },
+    {
+      "n": 59,
+      "id": "MVP-059",
+      "parent": "EP11",
+      "title": "Verify backups, restore, app upgrades and recovery",
+      "deps": [
+        21,
+        29,
+        49,
+        50,
+        58
+      ],
+      "scope": "Prove operational recovery preserves events and privacy state.",
+      "checks": [
+        "Restore Postgres into isolation and rebuild projections; verify consent withdrawals/deletion jobs are replayed before restored data is served.",
+        "Test native app/client-server schema upgrades, interrupted migration and signed-build rollout with pending offline edits and active-workout recovery; stop microphone use when a process/session cannot be safely resumed.",
+        "Document recovery ownership, backup retention, failure alerts and procedures for unsynced local data without silent destructive resets."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 6,
+      "lane": "D",
+      "weight": 3,
+      "area": "platform",
+      "files": [
+        "docs/operations/backup-restore.md",
+        "scripts/operations/restore-check.py",
+        "tests/integration/upgrade-recovery/"
+      ],
+      "wiring": "Restore into isolation, replay withdrawal/erasure decisions before serving and rebuild projections. Exercise app/schema upgrades with pending local commands; define safe recovery without automatic microphone restart after process death."
+    },
+    {
+      "n": 68,
+      "id": "MVP-068",
+      "parent": "EP11",
+      "title": "Soak-test continuous listening and accidental-command prevention",
+      "deps": [
+        35,
+        43,
+        58
+      ],
+      "scope": "Prove that full-session hands-free operation is reliable and bounded before the pilot.",
+      "checks": [
+        "Run full workout-length signed builds on both platforms, including locked/background states, silence, music, bystanders, pocketed phones and Bluetooth transitions.",
+        "Measure false activations/writes, missed/duplicate commands, session gaps, latency, memory, battery and thermal impact against MVP-001; verify TTS/alerts cannot self-trigger logs.",
+        "Test denied/revoked permissions, network loss, recognizer/task rollover, app/OS interruption and stop/end cleanup. Keep background/locked-screen failures as release blockers."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 6,
+      "lane": "C",
+      "weight": 5,
+      "area": "testing",
+      "files": [
+        "tests/mobile/listening-soak/",
+        "tools/performance/workout-session/",
+        "docs/testing/listening-soak-results.md"
+      ],
+      "wiring": "Run signed builds for the agreed full workout duration and negative audio. Measure real accepted writes and native session gaps; compare false-command/energy budgets and prove cleanup after end/pause/logout."
+    },
+    {
+      "n": 60,
+      "id": "MVP-060",
+      "parent": "EP11",
+      "title": "Run full product and authorization integration tests",
+      "deps": [
+        30,
+        40,
+        41,
+        42,
+        43,
+        44,
+        46,
+        52,
+        56,
+        57,
+        58,
+        68
+      ],
+      "scope": "Exercise the complete MVP flows on the deployed tester stack.",
+      "checks": [
+        "Cover sign-in, offline strength/cardio logging, routines, grouped sets, all commands, correction/undo/restore, PRs, sync, sharing, coach and contribution choices.",
+        "Attempt cross-user/recipient writes, forged device/owner IDs, replayed requests and revoked-device/share access through real runtime credentials.",
+        "Include failed storage/network/provider paths and confirm no feature can erase unrelated local work or expose another account.",
+        "Verify workout-start/pause/resume/end capture ownership, locked-screen/background command logging, permission revocation, OS audio interruption and no listening outside an active authorized workout."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 6,
+      "lane": "A",
+      "weight": 5,
+      "area": "testing",
+      "files": [
+        "tests/e2e/mvp/",
+        "services/api/tests/integration/test_authorization.py",
+        "docs/testing/mvp-evidence.md"
+      ],
+      "wiring": "Run full flows through signed apps and real runtime/API/database roles. Validate both product output and storage authorization, including rejected forged requests and cleanup after background interruption."
+    },
+    {
+      "n": 61,
+      "id": "MVP-061",
+      "parent": "EP11",
+      "title": "Verify real-phone usability, accessibility and performance",
+      "deps": [
+        6,
+        35,
+        43,
+        44,
+        46,
+        56,
+        58,
+        60
+      ],
+      "scope": "Validate signed native iOS/Android builds under actual gym/device constraints.",
+      "checks": [
+        "Test the supported phone/OS/earbud matrix in noise with music, locked/background sessions, permission denial, phone/assistant interruption, route changes and weak/offline networks.",
+        "Check VoiceOver/TalkBack, focus/touch targets, text scaling, visual/spoken alternatives, decimal entry, native notification controls and visible microphone-state accuracy.",
+        "Measure latency, missed/duplicate/false commands per hour, battery, thermal/storage impact and long histories for full workout lengths; close blockers on both platforms."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 6,
+      "lane": "B",
+      "weight": 5,
+      "area": "testing",
+      "files": [
+        "docs/testing/device-release-matrix.md",
+        "tests/mobile/accessibility/",
+        "tools/performance/workout-session/"
+      ],
+      "wiring": "Run physical-device scenarios and record OS/earbud/build versions, timings, energy and accessibility outcomes. Simulator-only evidence cannot close audio/background release requirements."
+    },
+    {
+      "n": 62,
+      "id": "MVP-062",
+      "parent": "EP12",
+      "title": "Prepare pilot recruitment, onboarding and readiness review",
+      "deps": [
+        1,
+        5,
+        59,
+        60,
+        61
+      ],
+      "scope": "Prepare a controlled gym pilot against the agreed acceptance contract.",
+      "checks": [
+        "Recruit the agreed tester cohort, obtain the appropriate notices/choices and record supported devices and test duration.",
+        "Provide TestFlight/Android installation, microphone/background permission, listening pause/resume, combined-weight, correction/review, offline and feedback instructions; establish support and incident handling.",
+        "Check release gates and known limitations, freeze the pilot build and confirm no required backlog item is left without acceptance evidence."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 7,
+      "lane": "A",
+      "weight": 2,
+      "area": "product",
+      "files": [
+        "docs/pilot/readiness.md",
+        "docs/pilot/onboarding.md",
+        "docs/pilot/support-runbook.md"
+      ],
+      "wiring": "Link accepted issue/evaluation evidence, selected build versions and informed tester choices. Do not start external testing with open release-blocking native/privacy/sync failures."
+    },
+    {
+      "n": 63,
+      "id": "MVP-063",
+      "parent": "EP12",
+      "title": "Run the gym pilot and collect reviewed outcomes",
+      "deps": [
+        57,
+        62
+      ],
+      "scope": "Use the installed app in real sessions and record the agreed product outcomes.",
+      "checks": [
+        "Collect enough strength/cardio, core/advanced command, routine and offline sessions to satisfy the agreed pilot design.",
+        "Measure correct logs, numeric errors, confidence bands, confirmations, end-to-end latency and sync failures using consented ground truth.",
+        "Collect manual/voice usability and sharing/coach feedback; investigate incidents while respecting contribution opt-outs and retention.",
+        "Include full-length locked-screen/background sessions on iOS and Android, capturing false activations, route changes, battery impact and interrupted-session recovery alongside numeric accuracy."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 7,
+      "lane": "E",
+      "weight": 3,
+      "area": "product",
+      "files": [
+        "docs/pilot/results.md",
+        "tools/pilot/summarize.py"
+      ],
+      "wiring": "Run the agreed cohort/session protocol and record reviewed, consented ground truth separately from ordinary telemetry. Include native background sessions and report missing/opted-out evidence honestly."
+    },
+    {
+      "n": 64,
+      "id": "MVP-064",
+      "parent": "EP12",
+      "title": "Triage pilot findings and accept the MVP",
+      "deps": [
+        63
+      ],
+      "scope": "Close the MVP with an evidence-based release decision.",
+      "checks": [
+        "Compare results with MVP-001, publish failures and limitations, and identify the root causes of incorrect logs or lost/duplicated events.",
+        "Create and close release-blocking follow-up issues, rerun affected verification and repeat the pilot if acceptance evidence is insufficient.",
+        "Record the go/no-go decision, accepted scope and operating procedures; keep later features in a separate post-MVP backlog."
+      ],
+      "status": "Draft",
+      "gate": "Required",
+      "phase": 7,
+      "lane": "B",
+      "weight": 2,
+      "area": "product",
+      "files": [
+        "docs/product/mvp-release-decision.md",
+        "docs/pilot/follow-ups.md"
+      ],
+      "wiring": "Compare actual results to acceptance contract, link failure tickets and rerun evidence after fixes. Close the roadmap only after explicit go/no-go and operational handoff."
+    }
+  ],
+  "lane_totals": {
+    "A": 47,
+    "B": 48,
+    "C": 46,
+    "D": 47,
+    "E": 48
+  },
+  "phase_loads": {
+    "1": {
+      "A": 4,
+      "B": 3,
+      "C": 2,
+      "D": 3,
+      "E": 3
+    },
+    "2": {
+      "A": 6,
+      "B": 7,
+      "C": 8,
+      "D": 7,
+      "E": 6
+    },
+    "3": {
+      "A": 6,
+      "B": 6,
+      "C": 8,
+      "D": 6,
+      "E": 7
+    },
+    "4": {
+      "A": 11,
+      "B": 11,
+      "C": 8,
+      "D": 11,
+      "E": 8
+    },
+    "5": {
+      "A": 13,
+      "B": 14,
+      "C": 15,
+      "D": 14,
+      "E": 16
+    },
+    "6": {
+      "A": 5,
+      "B": 5,
+      "C": 5,
+      "D": 6,
+      "E": 5
+    },
+    "7": {
+      "A": 2,
+      "B": 2,
+      "C": 0,
+      "D": 0,
+      "E": 3
+    }
+  }
+}

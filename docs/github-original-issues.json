@@ -1,0 +1,26 @@
+[
+  {
+    "number": 4,
+    "title": "0.3 - Privacy and Legal",
+    "body": "- [ ] DPIA and consent wording\n- [ ] LLM Provider Data Terms\n- [ ] Audio Retention Policy (For cloud fallback)\n- [ ] Figure out any other legal implications we should look into",
+    "state": "open"
+  },
+  {
+    "number": 3,
+    "title": "0.2 - Monorepo and CI",
+    "body": "- [ ] Create the basic structure of the codebase\n- [ ] Add relevant documentation\n- [ ] Add in the shared packages\n- [ ] Add in a CI invocation",
+    "state": "open"
+  },
+  {
+    "number": 2,
+    "title": "0.1 - Success Criteria Doc",
+    "body": "- [ ] Decide what the correct-log rate should be\n    - Unrealistic rep count?\n    - Unusual Weight increment? (e.g. again with an extra 1.3 kg)\n- [ ] Decide on a suitable confirmation latency\n    - How long between the request and a confirmation  \n- [ ] Decide on proper testing techniques\n     - Testing with noise\n  ",
+    "state": "open"
+  },
+  {
+    "number": 1,
+    "title": "0 - Foundations",
+    "body": "- [ ] Success Criteria Doc\n- [ ] MonoRepo and CI\n- [ ] Privacy and Legal",
+    "state": "open"
+  }
+]

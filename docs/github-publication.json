@@ -1,0 +1,831 @@
+{
+  "issues": {
+    "EP01": {
+      "id": 6356851726,
+      "number": 1,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/1",
+      "title": "[EP01] Foundations and product decisions"
+    },
+    "MVP-001": {
+      "id": 6356920336,
+      "number": 2,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/2",
+      "title": "[MVP-001] Define the MVP acceptance contract and pilot measures"
+    },
+    "MVP-002": {
+      "id": 6356932445,
+      "number": 3,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/3",
+      "title": "[MVP-002] Create the React Native/Python monorepo and native build setup"
+    },
+    "MVP-005": {
+      "id": 6356970161,
+      "number": 4,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/4",
+      "title": "[MVP-005] Define privacy, consent and data-handling requirements"
+    },
+    "ROADMAP": {
+      "id": 6447169440,
+      "number": 5,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/5",
+      "title": "[MVP] Roadmap \u2014 seven dependency phases and five-person work split"
+    },
+    "EP02": {
+      "id": 6447170727,
+      "number": 6,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/6",
+      "title": "[EP02] Resolve platform and voice unknowns"
+    },
+    "EP03": {
+      "id": 6447171244,
+      "number": 7,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/7",
+      "title": "[EP03] Domain models and event behaviour"
+    },
+    "EP04": {
+      "id": 6447171786,
+      "number": 8,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/8",
+      "title": "[EP04] Local storage and offline catalogue"
+    },
+    "EP05": {
+      "id": 6447172283,
+      "number": 9,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/9",
+      "title": "[EP05] Backend, identity and sync"
+    },
+    "EP06": {
+      "id": 6447172853,
+      "number": 10,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/10",
+      "title": "[EP06] Voice command pipeline"
+    },
+    "EP07": {
+      "id": 6447173418,
+      "number": 11,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/11",
+      "title": "[EP07] React Native workout experience"
+    },
+    "EP08": {
+      "id": 6447173943,
+      "number": 12,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/12",
+      "title": "[EP08] Read-only sharing"
+    },
+    "EP09": {
+      "id": 6447174493,
+      "number": 13,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/13",
+      "title": "[EP09] Consent and STT contributions"
+    },
+    "EP10": {
+      "id": 6447174958,
+      "number": 14,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/14",
+      "title": "[EP10] AI workout coach"
+    },
+    "EP11": {
+      "id": 6447175518,
+      "number": 15,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/15",
+      "title": "[EP11] Operations and release verification"
+    },
+    "EP12": {
+      "id": 6447176110,
+      "number": 16,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/16",
+      "title": "[EP12] Gym pilot and MVP acceptance"
+    },
+    "MVP-003": {
+      "id": 6447179911,
+      "number": 17,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/17",
+      "title": "[MVP-003] Add continuous integration for contracts, models and applications"
+    },
+    "MVP-004": {
+      "id": 6447180656,
+      "number": 18,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/18",
+      "title": "[MVP-004] Review and accept the initial database migrations and contracts"
+    },
+    "MVP-006": {
+      "id": 6447182737,
+      "number": 19,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/19",
+      "title": "[MVP-006] Inventory iOS/Android devices and native audio requirements"
+    },
+    "MVP-065": {
+      "id": 6447183447,
+      "number": 20,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/20",
+      "title": "[MVP-065] Prove workout-long native background audio on iOS and Android"
+    },
+    "MVP-007": {
+      "id": 6447184198,
+      "number": 21,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/21",
+      "title": "[MVP-007] Spike native SQLite, sync engine and auth together"
+    },
+    "MVP-008": {
+      "id": 6447184858,
+      "number": 22,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/22",
+      "title": "[MVP-008] Select and license the initial exercise catalogue"
+    },
+    "MVP-009": {
+      "id": 6447185618,
+      "number": 23,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/23",
+      "title": "[MVP-009] Build a consented gym-audio benchmark corpus"
+    },
+    "MVP-010": {
+      "id": 6447186392,
+      "number": 24,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/24",
+      "title": "[MVP-010] Run the STT bake-off and select the recognition path"
+    },
+    "MVP-011": {
+      "id": 6447187108,
+      "number": 25,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/25",
+      "title": "[MVP-011] Specify command grammar and ambiguity handling"
+    },
+    "MVP-012": {
+      "id": 6447187855,
+      "number": 26,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/26",
+      "title": "[MVP-012] Calibrate confidence thresholds and plausibility policy"
+    },
+    "MVP-013": {
+      "id": 6447188544,
+      "number": 27,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/27",
+      "title": "[MVP-013] Implement shared TypeScript domain types and codecs"
+    },
+    "MVP-014": {
+      "id": 6447189358,
+      "number": 28,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/28",
+      "title": "[MVP-014] Implement Python dataclasses and API boundary models"
+    },
+    "MVP-015": {
+      "id": 6447190191,
+      "number": 29,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/29",
+      "title": "[MVP-015] Implement measurement rules and built-in unit conversion"
+    },
+    "MVP-016": {
+      "id": 6447190977,
+      "number": 30,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/30",
+      "title": "[MVP-016] Validate complete commands and domain references"
+    },
+    "MVP-017": {
+      "id": 6447191935,
+      "number": 31,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/31",
+      "title": "[MVP-017] Implement server validation parity"
+    },
+    "MVP-018": {
+      "id": 6447192759,
+      "number": 32,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/32",
+      "title": "[MVP-018] Implement deterministic replay, undo and conflict projections"
+    },
+    "MVP-019": {
+      "id": 6447193440,
+      "number": 33,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/33",
+      "title": "[MVP-019] Compile user actions into atomic event commands"
+    },
+    "MVP-020": {
+      "id": 6447194147,
+      "number": 34,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/34",
+      "title": "[MVP-020] Define the WorkoutStore repository interface"
+    },
+    "MVP-021": {
+      "id": 6447194836,
+      "number": 35,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/35",
+      "title": "[MVP-021] Bootstrap durable SQLite and local migration handling"
+    },
+    "MVP-023": {
+      "id": 6447195655,
+      "number": 36,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/36",
+      "title": "[MVP-023] Import and cache catalogue, aliases and custom measurements"
+    },
+    "MVP-024": {
+      "id": 6447196431,
+      "number": 37,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/37",
+      "title": "[MVP-024] Build the FastAPI application and service configuration"
+    },
+    "MVP-025": {
+      "id": 6447197042,
+      "number": 38,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/38",
+      "title": "[MVP-025] Apply server migrations and least-privilege database roles"
+    },
+    "MVP-026": {
+      "id": 6447197750,
+      "number": 39,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/39",
+      "title": "[MVP-026] Implement sign-in, identity mapping and device sessions"
+    },
+    "MVP-037": {
+      "id": 6447198421,
+      "number": 40,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/40",
+      "title": "[MVP-037] Build the React Native app shell and offline navigation"
+    },
+    "MVP-022": {
+      "id": 6447199221,
+      "number": 41,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/41",
+      "title": "[MVP-022] Implement the local WorkoutStore and projection queries"
+    },
+    "MVP-027": {
+      "id": 6447199927,
+      "number": 42,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/42",
+      "title": "[MVP-027] Implement authenticated event ingest or engine write adapter"
+    },
+    "MVP-028": {
+      "id": 6447200662,
+      "number": 43,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/43",
+      "title": "[MVP-028] Implement account bootstrap and reference-data sync"
+    },
+    "MVP-029": {
+      "id": 6447201362,
+      "number": 44,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/44",
+      "title": "[MVP-029] Implement event replication and client sync state"
+    },
+    "MVP-030": {
+      "id": 6447202139,
+      "number": 45,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/45",
+      "title": "[MVP-030] Verify real offline and multi-device convergence"
+    },
+    "MVP-031": {
+      "id": 6447202943,
+      "number": 46,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/46",
+      "title": "[MVP-031] Implement workout rules and personal-record detection"
+    },
+    "MVP-066": {
+      "id": 6447203677,
+      "number": 47,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/47",
+      "title": "[MVP-066] Implement native continuous capture and speech segmentation"
+    },
+    "MVP-032": {
+      "id": 6447204470,
+      "number": 48,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/48",
+      "title": "[MVP-032] Implement native recognition adapters and normalized speech results"
+    },
+    "MVP-033": {
+      "id": 6447205218,
+      "number": 49,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/49",
+      "title": "[MVP-033] Implement the deterministic core command parser"
+    },
+    "MVP-034": {
+      "id": 6447205957,
+      "number": 50,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/50",
+      "title": "[MVP-034] Implement confidence, plausibility and confirmation state"
+    },
+    "MVP-035": {
+      "id": 6447206746,
+      "number": 51,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/51",
+      "title": "[MVP-035] Implement on-device feedback and earbuds behaviour"
+    },
+    "MVP-036": {
+      "id": 6447207349,
+      "number": 52,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/52",
+      "title": "[MVP-036] Add rest, weight-adjustment and superset voice commands"
+    },
+    "MVP-038": {
+      "id": 6447208098,
+      "number": 53,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/53",
+      "title": "[MVP-038] Build sign-in, account switching and unit settings"
+    },
+    "MVP-039": {
+      "id": 6447208871,
+      "number": 54,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/54",
+      "title": "[MVP-039] Build manual current-workout and strength/cardio logging"
+    },
+    "MVP-040": {
+      "id": 6447209604,
+      "number": 55,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/55",
+      "title": "[MVP-040] Build history, corrections, undo/restore and conflict review"
+    },
+    "MVP-041": {
+      "id": 6447210356,
+      "number": 56,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/56",
+      "title": "[MVP-041] Build routines, supersets and workout-from-template"
+    },
+    "MVP-042": {
+      "id": 6447211055,
+      "number": 57,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/57",
+      "title": "[MVP-042] Build custom exercise, alias and measurement settings"
+    },
+    "MVP-067": {
+      "id": 6447211842,
+      "number": 58,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/58",
+      "title": "[MVP-067] Implement the native workout listening lifecycle"
+    },
+    "MVP-043": {
+      "id": 6447212506,
+      "number": 59,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/59",
+      "title": "[MVP-043] Integrate automatic workout listening, confirmation and review"
+    },
+    "MVP-044": {
+      "id": 6447213228,
+      "number": 60,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/60",
+      "title": "[MVP-044] Build native rest timers and background alerts"
+    },
+    "MVP-045": {
+      "id": 6447213912,
+      "number": 61,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/61",
+      "title": "[MVP-045] Implement owner-controlled read-only share APIs"
+    },
+    "MVP-046": {
+      "id": 6447214514,
+      "number": 62,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/62",
+      "title": "[MVP-046] Build sharing controls and online shared views"
+    },
+    "MVP-047": {
+      "id": 6447215319,
+      "number": 63,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/63",
+      "title": "[MVP-047] Implement contribution consent API and settings UI"
+    },
+    "MVP-048": {
+      "id": 6447216000,
+      "number": 64,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/64",
+      "title": "[MVP-048] Implement private audio/metadata capture and upload"
+    },
+    "MVP-049": {
+      "id": 6447216795,
+      "number": 65,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/65",
+      "title": "[MVP-049] Implement retention, withdrawal and object-deletion workers"
+    },
+    "MVP-050": {
+      "id": 6447217556,
+      "number": 66,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/66",
+      "title": "[MVP-050] Implement account erasure and device/cache revocation"
+    },
+    "MVP-051": {
+      "id": 6447218251,
+      "number": 67,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/67",
+      "title": "[MVP-051] Prepare reviewed STT examples and consent-gated dataset exports"
+    },
+    "MVP-053": {
+      "id": 6447218997,
+      "number": 68,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/68",
+      "title": "[MVP-053] Define AI coach scope, provider interface and data terms"
+    },
+    "MVP-054": {
+      "id": 6447219632,
+      "number": 69,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/69",
+      "title": "[MVP-054] Implement coach context and authenticated API"
+    },
+    "MVP-055": {
+      "id": 6447220442,
+      "number": 70,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/70",
+      "title": "[MVP-055] Evaluate coach responses and safety boundaries"
+    },
+    "MVP-056": {
+      "id": 6447221211,
+      "number": 71,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/71",
+      "title": "[MVP-056] Build the coach UI and processing choice"
+    },
+    "MVP-057": {
+      "id": 6447221934,
+      "number": 72,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/72",
+      "title": "[MVP-057] Instrument privacy-preserving MVP metrics"
+    },
+    "MVP-052": {
+      "id": 6447222702,
+      "number": 73,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/73",
+      "title": "[MVP-052] Verify consent and voice-data lifecycle end to end"
+    },
+    "MVP-058": {
+      "id": 6447223446,
+      "number": 74,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/74",
+      "title": "[MVP-058] Deploy the tester backend and distribute signed native builds"
+    },
+    "MVP-059": {
+      "id": 6447224186,
+      "number": 75,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/75",
+      "title": "[MVP-059] Verify backups, restore, app upgrades and recovery"
+    },
+    "MVP-068": {
+      "id": 6447224899,
+      "number": 76,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/76",
+      "title": "[MVP-068] Soak-test continuous listening and accidental-command prevention"
+    },
+    "MVP-060": {
+      "id": 6447225683,
+      "number": 77,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/77",
+      "title": "[MVP-060] Run full product and authorization integration tests"
+    },
+    "MVP-061": {
+      "id": 6447226329,
+      "number": 78,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/78",
+      "title": "[MVP-061] Verify real-phone usability, accessibility and performance"
+    },
+    "MVP-062": {
+      "id": 6447226967,
+      "number": 79,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/79",
+      "title": "[MVP-062] Prepare pilot recruitment, onboarding and readiness review"
+    },
+    "MVP-063": {
+      "id": 6447227686,
+      "number": 80,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/80",
+      "title": "[MVP-063] Run the gym pilot and collect reviewed outcomes"
+    },
+    "MVP-064": {
+      "id": 6447228376,
+      "number": 81,
+      "html_url": "https://github.com/AvalancheTech/spotr/issues/81",
+      "title": "[MVP-064] Triage pilot findings and accept the MVP"
+    }
+  },
+  "milestones": {
+    "1": {
+      "number": 1,
+      "title": "Phase 01 \u2014 Foundations"
+    },
+    "2": {
+      "number": 2,
+      "title": "Phase 02 \u2014 Feasibility and contracts"
+    },
+    "3": {
+      "number": 3,
+      "title": "Phase 03 \u2014 Domain engine and platform base"
+    },
+    "4": {
+      "number": 4,
+      "title": "Phase 04 \u2014 Offline sync and speech integration"
+    },
+    "5": {
+      "number": 5,
+      "title": "Phase 05 \u2014 Complete workout experience"
+    },
+    "6": {
+      "number": 6,
+      "title": "Phase 06 \u2014 Release validation"
+    },
+    "7": {
+      "number": 7,
+      "title": "Phase 07 \u2014 Gym pilot and MVP acceptance"
+    }
+  },
+  "relations": [
+    "child:ROADMAP:EP01",
+    "child:ROADMAP:EP02",
+    "child:ROADMAP:EP03",
+    "child:ROADMAP:EP04",
+    "child:ROADMAP:EP05",
+    "child:ROADMAP:EP06",
+    "child:ROADMAP:EP07",
+    "child:ROADMAP:EP08",
+    "child:ROADMAP:EP09",
+    "child:ROADMAP:EP10",
+    "child:ROADMAP:EP11",
+    "child:ROADMAP:EP12",
+    "child:EP01:MVP-001",
+    "child:EP01:MVP-002",
+    "child:EP01:MVP-003",
+    "blocker:MVP-003:MVP-002",
+    "child:EP01:MVP-004",
+    "child:EP01:MVP-005",
+    "blocker:MVP-005:MVP-001",
+    "child:EP02:MVP-006",
+    "blocker:MVP-006:MVP-001",
+    "child:EP02:MVP-065",
+    "blocker:MVP-065:MVP-002",
+    "blocker:MVP-065:MVP-005",
+    "blocker:MVP-065:MVP-006",
+    "child:EP02:MVP-007",
+    "blocker:MVP-007:MVP-002",
+    "blocker:MVP-007:MVP-004",
+    "blocker:MVP-007:MVP-006",
+    "child:EP02:MVP-008",
+    "blocker:MVP-008:MVP-004",
+    "blocker:MVP-008:MVP-005",
+    "child:EP02:MVP-009",
+    "blocker:MVP-009:MVP-005",
+    "blocker:MVP-009:MVP-006",
+    "blocker:MVP-009:MVP-008",
+    "child:EP02:MVP-010",
+    "blocker:MVP-010:MVP-002",
+    "blocker:MVP-010:MVP-009",
+    "blocker:MVP-010:MVP-065",
+    "child:EP02:MVP-011",
+    "blocker:MVP-011:MVP-001",
+    "blocker:MVP-011:MVP-008",
+    "child:EP02:MVP-012",
+    "blocker:MVP-012:MVP-001",
+    "blocker:MVP-012:MVP-010",
+    "blocker:MVP-012:MVP-011",
+    "child:EP03:MVP-013",
+    "blocker:MVP-013:MVP-002",
+    "blocker:MVP-013:MVP-004",
+    "child:EP03:MVP-014",
+    "blocker:MVP-014:MVP-002",
+    "blocker:MVP-014:MVP-004",
+    "child:EP03:MVP-015",
+    "blocker:MVP-015:MVP-013",
+    "child:EP03:MVP-016",
+    "blocker:MVP-016:MVP-011",
+    "blocker:MVP-016:MVP-013",
+    "blocker:MVP-016:MVP-015",
+    "child:EP03:MVP-017",
+    "blocker:MVP-017:MVP-014",
+    "blocker:MVP-017:MVP-016",
+    "child:EP03:MVP-018",
+    "blocker:MVP-018:MVP-013",
+    "blocker:MVP-018:MVP-016",
+    "child:EP03:MVP-019",
+    "blocker:MVP-019:MVP-011",
+    "blocker:MVP-019:MVP-015",
+    "blocker:MVP-019:MVP-016",
+    "blocker:MVP-019:MVP-018",
+    "child:EP03:MVP-020",
+    "blocker:MVP-020:MVP-013",
+    "blocker:MVP-020:MVP-018",
+    "blocker:MVP-020:MVP-019",
+    "child:EP04:MVP-021",
+    "blocker:MVP-021:MVP-002",
+    "blocker:MVP-021:MVP-004",
+    "blocker:MVP-021:MVP-007",
+    "child:EP04:MVP-023",
+    "blocker:MVP-023:MVP-008",
+    "blocker:MVP-023:MVP-015",
+    "blocker:MVP-023:MVP-021",
+    "child:EP05:MVP-024",
+    "blocker:MVP-024:MVP-002",
+    "blocker:MVP-024:MVP-007",
+    "blocker:MVP-024:MVP-014",
+    "child:EP05:MVP-025",
+    "blocker:MVP-025:MVP-003",
+    "blocker:MVP-025:MVP-004",
+    "blocker:MVP-025:MVP-007",
+    "blocker:MVP-025:MVP-024",
+    "child:EP05:MVP-026",
+    "blocker:MVP-026:MVP-005",
+    "blocker:MVP-026:MVP-007",
+    "blocker:MVP-026:MVP-025",
+    "child:EP07:MVP-037",
+    "blocker:MVP-037:MVP-002",
+    "blocker:MVP-037:MVP-006",
+    "blocker:MVP-037:MVP-021",
+    "child:EP04:MVP-022",
+    "blocker:MVP-022:MVP-018",
+    "blocker:MVP-022:MVP-019",
+    "blocker:MVP-022:MVP-020",
+    "blocker:MVP-022:MVP-021",
+    "child:EP05:MVP-027",
+    "blocker:MVP-027:MVP-017",
+    "blocker:MVP-027:MVP-025",
+    "blocker:MVP-027:MVP-026",
+    "child:EP05:MVP-028",
+    "blocker:MVP-028:MVP-023",
+    "blocker:MVP-028:MVP-026",
+    "child:EP05:MVP-029",
+    "blocker:MVP-029:MVP-007",
+    "blocker:MVP-029:MVP-022",
+    "blocker:MVP-029:MVP-027",
+    "blocker:MVP-029:MVP-028",
+    "child:EP05:MVP-030",
+    "blocker:MVP-030:MVP-029",
+    "child:EP05:MVP-031",
+    "blocker:MVP-031:MVP-015",
+    "blocker:MVP-031:MVP-018",
+    "blocker:MVP-031:MVP-027",
+    "child:EP06:MVP-066",
+    "blocker:MVP-066:MVP-010",
+    "blocker:MVP-066:MVP-013",
+    "blocker:MVP-066:MVP-065",
+    "child:EP06:MVP-032",
+    "blocker:MVP-032:MVP-010",
+    "blocker:MVP-032:MVP-013",
+    "blocker:MVP-032:MVP-065",
+    "child:EP06:MVP-033",
+    "blocker:MVP-033:MVP-011",
+    "blocker:MVP-033:MVP-013",
+    "blocker:MVP-033:MVP-015",
+    "blocker:MVP-033:MVP-023",
+    "child:EP06:MVP-034",
+    "blocker:MVP-034:MVP-012",
+    "blocker:MVP-034:MVP-016",
+    "blocker:MVP-034:MVP-019",
+    "blocker:MVP-034:MVP-032",
+    "blocker:MVP-034:MVP-033",
+    "child:EP06:MVP-035",
+    "blocker:MVP-035:MVP-006",
+    "blocker:MVP-035:MVP-032",
+    "blocker:MVP-035:MVP-034",
+    "child:EP06:MVP-036",
+    "blocker:MVP-036:MVP-019",
+    "blocker:MVP-036:MVP-033",
+    "blocker:MVP-036:MVP-034",
+    "child:EP07:MVP-038",
+    "blocker:MVP-038:MVP-026",
+    "blocker:MVP-038:MVP-028",
+    "blocker:MVP-038:MVP-037",
+    "child:EP07:MVP-039",
+    "blocker:MVP-039:MVP-019",
+    "blocker:MVP-039:MVP-022",
+    "blocker:MVP-039:MVP-023",
+    "blocker:MVP-039:MVP-038",
+    "child:EP07:MVP-040",
+    "blocker:MVP-040:MVP-022",
+    "blocker:MVP-040:MVP-029",
+    "blocker:MVP-040:MVP-031",
+    "blocker:MVP-040:MVP-039",
+    "child:EP07:MVP-041",
+    "blocker:MVP-041:MVP-019",
+    "blocker:MVP-041:MVP-022",
+    "blocker:MVP-041:MVP-023",
+    "blocker:MVP-041:MVP-039",
+    "child:EP07:MVP-042",
+    "blocker:MVP-042:MVP-023",
+    "blocker:MVP-042:MVP-028",
+    "blocker:MVP-042:MVP-039",
+    "child:EP06:MVP-067",
+    "blocker:MVP-067:MVP-019",
+    "blocker:MVP-067:MVP-032",
+    "blocker:MVP-067:MVP-037",
+    "blocker:MVP-067:MVP-066",
+    "child:EP07:MVP-043",
+    "blocker:MVP-043:MVP-034",
+    "blocker:MVP-043:MVP-035",
+    "blocker:MVP-043:MVP-036",
+    "blocker:MVP-043:MVP-039",
+    "blocker:MVP-043:MVP-040",
+    "blocker:MVP-043:MVP-041",
+    "blocker:MVP-043:MVP-067",
+    "child:EP07:MVP-044",
+    "blocker:MVP-044:MVP-019",
+    "blocker:MVP-044:MVP-036",
+    "blocker:MVP-044:MVP-037",
+    "blocker:MVP-044:MVP-039",
+    "child:EP08:MVP-045",
+    "blocker:MVP-045:MVP-005",
+    "blocker:MVP-045:MVP-025",
+    "blocker:MVP-045:MVP-026",
+    "blocker:MVP-045:MVP-027",
+    "child:EP08:MVP-046",
+    "blocker:MVP-046:MVP-037",
+    "blocker:MVP-046:MVP-040",
+    "blocker:MVP-046:MVP-041",
+    "blocker:MVP-046:MVP-045",
+    "child:EP09:MVP-047",
+    "blocker:MVP-047:MVP-005",
+    "blocker:MVP-047:MVP-025",
+    "blocker:MVP-047:MVP-026",
+    "blocker:MVP-047:MVP-037",
+    "blocker:MVP-047:MVP-038",
+    "child:EP09:MVP-048",
+    "blocker:MVP-048:MVP-014",
+    "blocker:MVP-048:MVP-024",
+    "blocker:MVP-048:MVP-032",
+    "blocker:MVP-048:MVP-047",
+    "child:EP09:MVP-049",
+    "blocker:MVP-049:MVP-025",
+    "blocker:MVP-049:MVP-047",
+    "blocker:MVP-049:MVP-048",
+    "child:EP09:MVP-050",
+    "blocker:MVP-050:MVP-026",
+    "blocker:MVP-050:MVP-028",
+    "blocker:MVP-050:MVP-029",
+    "blocker:MVP-050:MVP-045",
+    "blocker:MVP-050:MVP-049",
+    "child:EP09:MVP-051",
+    "blocker:MVP-051:MVP-005",
+    "blocker:MVP-051:MVP-048",
+    "blocker:MVP-051:MVP-049",
+    "child:EP10:MVP-053",
+    "blocker:MVP-053:MVP-001",
+    "blocker:MVP-053:MVP-005",
+    "blocker:MVP-053:MVP-014",
+    "blocker:MVP-053:MVP-024",
+    "child:EP10:MVP-054",
+    "blocker:MVP-054:MVP-017",
+    "blocker:MVP-054:MVP-026",
+    "blocker:MVP-054:MVP-029",
+    "blocker:MVP-054:MVP-031",
+    "blocker:MVP-054:MVP-053",
+    "child:EP10:MVP-055",
+    "blocker:MVP-055:MVP-054",
+    "child:EP10:MVP-056",
+    "blocker:MVP-056:MVP-037",
+    "blocker:MVP-056:MVP-039",
+    "blocker:MVP-056:MVP-053",
+    "blocker:MVP-056:MVP-054",
+    "blocker:MVP-056:MVP-055",
+    "child:EP11:MVP-057",
+    "blocker:MVP-057:MVP-001",
+    "blocker:MVP-057:MVP-005",
+    "blocker:MVP-057:MVP-024",
+    "blocker:MVP-057:MVP-034",
+    "blocker:MVP-057:MVP-039",
+    "child:EP09:MVP-052",
+    "blocker:MVP-052:MVP-043",
+    "blocker:MVP-052:MVP-047",
+    "blocker:MVP-052:MVP-048",
+    "blocker:MVP-052:MVP-049",
+    "blocker:MVP-052:MVP-050",
+    "blocker:MVP-052:MVP-051",
+    "child:EP11:MVP-058",
+    "blocker:MVP-058:MVP-003",
+    "blocker:MVP-058:MVP-007",
+    "blocker:MVP-058:MVP-024",
+    "blocker:MVP-058:MVP-025",
+    "blocker:MVP-058:MVP-026",
+    "blocker:MVP-058:MVP-037",
+    "blocker:MVP-058:MVP-047",
+    "blocker:MVP-058:MVP-048",
+    "child:EP11:MVP-059",
+    "blocker:MVP-059:MVP-021",
+    "blocker:MVP-059:MVP-029",
+    "blocker:MVP-059:MVP-049",
+    "blocker:MVP-059:MVP-050",
+    "blocker:MVP-059:MVP-058",
+    "child:EP11:MVP-068",
+    "blocker:MVP-068:MVP-035",
+    "blocker:MVP-068:MVP-043",
+    "blocker:MVP-068:MVP-058",
+    "child:EP11:MVP-060",
+    "blocker:MVP-060:MVP-030",
+    "blocker:MVP-060:MVP-040",
+    "blocker:MVP-060:MVP-041",
+    "blocker:MVP-060:MVP-042",
+    "blocker:MVP-060:MVP-043",
+    "blocker:MVP-060:MVP-044",
+    "blocker:MVP-060:MVP-046",
+    "blocker:MVP-060:MVP-052",
+    "blocker:MVP-060:MVP-056",
+    "blocker:MVP-060:MVP-057",
+    "blocker:MVP-060:MVP-058",
+    "blocker:MVP-060:MVP-068",
+    "child:EP11:MVP-061",
+    "blocker:MVP-061:MVP-006",
+    "blocker:MVP-061:MVP-035",
+    "blocker:MVP-061:MVP-043",
+    "blocker:MVP-061:MVP-044",
+    "blocker:MVP-061:MVP-046",
+    "blocker:MVP-061:MVP-056",
+    "blocker:MVP-061:MVP-058",
+    "blocker:MVP-061:MVP-060",
+    "child:EP12:MVP-062",
+    "blocker:MVP-062:MVP-001",
+    "blocker:MVP-062:MVP-005",
+    "blocker:MVP-062:MVP-059",
+    "blocker:MVP-062:MVP-060",
+    "blocker:MVP-062:MVP-061",
+    "child:EP12:MVP-063",
+    "blocker:MVP-063:MVP-057",
+    "blocker:MVP-063:MVP-062",
+    "child:EP12:MVP-064",
+    "blocker:MVP-064:MVP-063"
+  ]
+}

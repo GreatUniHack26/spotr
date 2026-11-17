@@ -1,0 +1,18 @@
+{
+  "repository": "AvalancheTech/spotr",
+  "issues": 81,
+  "subtasks": 68,
+  "workstreams": 12,
+  "phase_milestones": 7,
+  "native_hierarchy_and_blockers": 309,
+  "verified_relationship_endpoints": 81,
+  "lane_units": {
+    "A": 47,
+    "B": 48,
+    "C": 46,
+    "D": 47,
+    "E": 48
+  },
+  "roadmap": "https://github.com/AvalancheTech/spotr/issues/5",
+  "verified": "2026-11-17"
+}
