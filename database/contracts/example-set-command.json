@@ -1,0 +1,50 @@
+{
+  "id": "10000000-0000-4000-8000-000000000003",
+  "owner_id": "10000000-0000-4000-8000-000000000001",
+  "stream_id": "10000000-0000-4000-8000-000000000002",
+  "device_id": "10000000-0000-4000-8000-000000000004",
+  "device_sequence": 3,
+  "lamport": 3,
+  "schema_version": 1,
+  "occurred_at": "2026-11-17T10:00:00Z",
+  "event_type": "command",
+  "target_event_id": null,
+  "payload": {
+    "source": "voice",
+    "operations": [
+      {
+        "op": "set.put",
+        "set": {
+          "id": "10000000-0000-4000-8000-000000000005",
+          "block_id": "10000000-0000-4000-8000-000000000006",
+          "position": 0,
+          "set_type": "working",
+          "status": "completed",
+          "targets": [],
+          "actual": [
+            {
+              "measurement_id": "00000000-0000-4000-8000-000000000002",
+              "code": "weight",
+              "label": "Combined external weight",
+              "dimension": "mass",
+              "value": 40,
+              "unit": "kg"
+            },
+            {
+              "measurement_id": "00000000-0000-4000-8000-000000000001",
+              "code": "reps",
+              "label": "Repetitions",
+              "dimension": "count",
+              "value": 10,
+              "unit": "rep"
+            }
+          ],
+          "review_state": "check_me",
+          "performed_at": "2026-11-17T10:00:00Z",
+          "notes": ""
+        },
+        "corrects_event_id": null
+      }
+    ]
+  }
+}

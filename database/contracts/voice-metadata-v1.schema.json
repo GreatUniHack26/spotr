@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Opted-in STT contribution metadata v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "recognizer",
+    "locale",
+    "transcript",
+    "tokens",
+    "latency_ms",
+    "confirmation"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "recognizer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "execution"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "execution": {
+          "enum": [
+            "on_device",
+            "cloud"
+          ]
+        }
+      }
+    },
+    "locale": {
+      "type": "string",
+      "minLength": 1
+    },
+    "transcript": {
+      "type": "string"
+    },
+    "reviewed_transcript": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "overall_confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "latency_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "audio_duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "confirmation": {
+      "enum": [
+        "not_needed",
+        "pending",
+        "accepted",
+        "corrected",
+        "rejected",
+        "reasked"
+      ]
+    },
+    "device_model": {
+      "type": "string"
+    },
+    "os_version": {
+      "type": "string"
+    },
+    "noise_context": {
+      "enum": [
+        "quiet",
+        "gym",
+        "other",
+        "unknown"
+      ]
+    },
+    "parser_version": {
+      "type": "string"
+    },
+    "confidence_policy_version": {
+      "type": "string"
+    },
+    "ground_truth_source": {
+      "enum": [
+        "user_correction",
+        "human_review",
+        "none"
+      ]
+    },
+    "reviewed_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "number_accuracy": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "plausibility_flags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "parsed_operations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "tokens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "kind",
+          "confidence"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "weight",
+              "reps",
+              "duration",
+              "distance",
+              "exercise",
+              "other"
+            ]
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "start_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end_ms": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}
