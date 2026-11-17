@@ -14,6 +14,7 @@ The initial database foundation is ready for domain models and `WorkoutStore`:
 - [Voice contribution metadata contract](database/contracts/voice-metadata-v1.schema.json)
 - [Example logged set](database/contracts/example-set-command.json)
 - [Schema and contract verification tests](tests/test_schema.py)
+- [Accepted schema v1 review and fingerprints](docs/testing/schema-v1-acceptance.md)
 - [MVP issue drafts, hierarchy and dependency order](docs/mvp-issues-draft.md)
 - [Published phase plan and five-person allocation](docs/mvp-delivery-plan.md)
 - [MVP acceptance contract](docs/product/mvp-acceptance.md)
@@ -51,6 +52,6 @@ still follow blockers; pair on reviews, testing and fixes when dependencies limi
 parallel work. Scope and estimates are maintained in the roadmap rather than
 assuming equal issue counts imply equal effort.
 
-The schema is a published baseline awaiting acceptance; no mobile/backend feature
+The schema v1 baseline is reviewed and accepted under issue #18; no mobile/backend feature
 is complete merely because its issue exists. Physical-device proof of background
 and locked-screen listening on both platforms is a required MVP gate.
