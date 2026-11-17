@@ -13,8 +13,11 @@ not additional user-promised performance targets.
 
 The five-person team develops and runs controlled tests before external recruitment.
 Assign a test coordinator and an independent result reviewer; names are not yet assigned.
-Before the beta, record the build/commit, grammar and corpus revisions, recognition
-configuration, exact OS/device/headset versions, permissions, and online/offline state.
+For representative validation runs, record the build/commit, grammar and corpus
+revisions, recognition configuration, OS version, phone cohort/headset type,
+permissions, and online/offline state. The #19 owner decision does not require a
+per-person exact model/firmware register; collect extra hardware detail only when
+useful for reproduction. Use the [device matrix](../mobile/device-matrix.md).
 Pin the latest two stable OS majors per platform at beta launch through #19.
 
 Use disposable accounts/data and the privacy requirements from #4. Explain microphone

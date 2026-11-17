@@ -43,6 +43,12 @@ Milestone: https://github.com/AvalancheTech/spotr/milestone/1
 
 ## Phase 02: Feasibility and contracts
 
+The [#19 device inventory](mobile/device-matrix.md) uses the owner-approved cohort:
+five iPhone 14+ phones, AirPods and WH-1000XM5 headphones. Android emulation comes
+first; a Samsung phone is acquired later. #19 accepts planning and requirements,
+while #20 and release gates retain physical audio/Bluetooth/endurance evidence.
+No per-person exact-model/firmware register is a foundation prerequisite.
+
 Milestone: https://github.com/AvalancheTech/spotr/milestone/2
 
 **Entry:** accept Phase 01. Earlier preparatory work is allowed against agreed interfaces; do not mark downstream integration accepted before blockers.
