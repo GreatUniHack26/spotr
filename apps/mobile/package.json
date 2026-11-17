@@ -1,0 +1,29 @@
+{
+  "name": "@spotr/mobile",
+  "version": "0.1.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@spotr/domain": "workspace:*",
+    "expo": "~58.0.26",
+    "expo-dev-client": "~58.0.21",
+    "expo-status-bar": "~58.0.5",
+    "expo-system-ui": "~58.0.7",
+    "react": "19.3.0",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start --dev-client",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "lint": "eslint index.ts src tests",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "build": "expo export --platform all --output-dir dist",
+    "native:generate": "expo prebuild"
+  },
+  "private": true
+}

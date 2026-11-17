@@ -1,0 +1,1 @@
+"""Spotr API package."""

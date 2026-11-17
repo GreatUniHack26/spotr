@@ -3,7 +3,7 @@
 Local-first strength and cardio logging in a React Native app for iOS and Android.
 Starting a workout enables hands-free listening, including while the screen is
 locked or the app is in the background. Listening can be paused and stops when
-the workout ends. These are MVP requirements; the app is not implemented yet.
+the workout ends. These are MVP requirements; the current app is a development scaffold, without workout or listening features.
 
 The initial database foundation is ready for domain models and `WorkoutStore`:
 
@@ -19,8 +19,13 @@ The initial database foundation is ready for domain models and `WorkoutStore`:
 - [MVP acceptance contract](docs/product/mvp-acceptance.md)
 - [Test and pilot protocol](docs/testing/pilot-protocol.md)
 
-See the data model for setup and schema tests. Auth, sync, STT providers, runtime
-models and application code are not implemented yet.
+See the data model for setup and schema tests. Auth, sync, STT providers and runtime domain
+models are not implemented yet; mobile and API scaffolds provide the build foundation.
+
+## Development
+
+See [local setup and commands](docs/development.md) for the pnpm workspace, Expo native
+development builds, shared TypeScript package and isolated FastAPI service.
 
 ## MVP delivery plan
 
