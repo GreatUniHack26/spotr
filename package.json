@@ -1,0 +1,25 @@
+{
+  "name": "spotr",
+  "private": true,
+  "packageManager": "pnpm@11.11.0",
+  "engines": {
+    "node": ">=26.0.0 <27"
+  },
+  "scripts": {
+    "dev:mobile": "pnpm --filter @spotr/mobile start",
+    "dev:api": "uv run --project services/api uvicorn spotr.main:app --reload --reload-dir services/api/src --env-file services/api/.env",
+    "lint": "pnpm -r lint && uv run --project services/api ruff check services/api",
+    "typecheck": "pnpm -r typecheck && uv run --project services/api mypy services/api/src",
+    "test": "pnpm -r test && uv run --project services/api pytest services/api/tests && pnpm test:schema",
+    "test:schema": "uv run --project services/api python -m unittest discover -s tests -v",
+    "build": "pnpm -r build && uv build --project services/api",
+    "ios": "pnpm --filter @spotr/mobile ios",
+    "android": "pnpm --filter @spotr/mobile android",
+    "native:generate": "pnpm --filter @spotr/mobile native:generate"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~58.0.4",
+    "typescript": "~6.0.3"
+  }
+}
