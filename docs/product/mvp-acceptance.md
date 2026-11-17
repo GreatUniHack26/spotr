@@ -94,10 +94,13 @@ Battery is incremental use, not a promise of total device battery drain.
 
 ## Device coverage and evidence dependencies
 
-Current team access: iPhones reported to be on current software, AirPods and Sony
-XM5s. Exact phone/OS/AirPods models and the XM5 form factor remain to be inventoried
-under [#19](https://github.com/AvalancheTech/spotr/issues/19).
-Android emulator testing is planned; no physical Android device is confirmed yet.
+Current team access: five iPhones, all iPhone 14 or newer and reported to be on current
+software, AirPods, and Sony WH-1000XM5 headphones. Under
+[#19](https://github.com/AvalancheTech/spotr/issues/19), the owner accepted a
+[cohort-level inventory](../mobile/device-matrix.md); an exact per-person model or
+firmware register is not required. Android uses emulator/simulation testing initially;
+no physical phone is available now, and a Samsung phone will be acquired later for
+physical follow-up. Hardware purchase and live outcomes are not #19 completion gates.
 
 Emulators may supply functional evidence. Physical devices are required to accept
 microphone/background/locked-screen operation, Bluetooth routing, battery and thermal
@@ -106,6 +109,8 @@ physical-device evidence remains an external-beta readiness blocker, not a block
 to documenting this contract. The matrix must cover both supported OS majors per
 platform, built-in microphones, AirPods on iOS and a representative supported Bluetooth
 route on Android. Record unsupported combinations explicitly before recruitment.
+The [native requirements](../mobile/permissions-and-background.md) define the
+implementation/test handoff; closing the inventory does not accept physical audio proof.
 
 ## Pilot and release gates
 
