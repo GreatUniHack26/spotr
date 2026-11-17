@@ -92,8 +92,8 @@ CREATE TABLE events (
     owner_id TEXT NOT NULL,
     stream_id TEXT NOT NULL,
     device_id TEXT NOT NULL,
-    device_sequence INTEGER NOT NULL CHECK (device_sequence BETWEEN 1 AND 9007199254740991),
-    lamport INTEGER NOT NULL CHECK (lamport BETWEEN 1 AND 9007199254740991),
+    device_sequence INTEGER NOT NULL CHECK (typeof(device_sequence) = 'integer' AND device_sequence BETWEEN 1 AND 9007199254740991),
+    lamport INTEGER NOT NULL CHECK (typeof(lamport) = 'integer' AND lamport BETWEEN 1 AND 9007199254740991),
     event_type TEXT NOT NULL CHECK (event_type IN ('command', 'undo', 'restore')),
     target_event_id TEXT,
     schema_version INTEGER NOT NULL DEFAULT 1 CHECK (schema_version = 1),
@@ -171,7 +171,14 @@ CREATE TRIGGER exercise_measurements_validate_update BEFORE UPDATE ON exercise_m
         WHERE e.id = NEW.exercise_id AND (m.owner_id IS NULL OR m.owner_id = e.owner_id)
     ) THEN RAISE(ABORT, 'exercise cannot reference another user measurement') END;
 END;
-CREATE TRIGGER events_payload_shape BEFORE INSERT ON events BEGIN SELECT CASE WHEN NEW.event_type = 'command' AND (COALESCE(json_type(NEW.payload, '$.operations'), '') <> 'array' OR COALESCE(json_array_length(NEW.payload, '$.operations'), 0) = 0 OR COALESCE(json_extract(NEW.payload, '$.source'), '') NOT IN ('manual', 'voice', 'template', 'import')) OR NEW.event_type IN ('undo', 'restore') AND NEW.payload <> '{}' THEN RAISE(ABORT, 'invalid event payload envelope') END; END;
+CREATE TRIGGER events_payload_shape BEFORE INSERT ON events BEGIN
+    SELECT CASE WHEN NEW.event_type = 'command' AND (
+        COALESCE(json_type(NEW.payload, '$.operations'), '') <> 'array'
+        OR COALESCE(json_array_length(NEW.payload, '$.operations'), 0) = 0
+        OR COALESCE(json_extract(NEW.payload, '$.source'), '') NOT IN ('manual', 'voice', 'template', 'import')
+    ) OR NEW.event_type IN ('undo', 'restore') AND EXISTS (SELECT 1 FROM json_each(NEW.payload))
+    THEN RAISE(ABORT, 'invalid event payload envelope') END;
+END;
 CREATE TRIGGER devices_owner_fixed BEFORE UPDATE OF owner_id ON devices WHEN OLD.owner_id IS NOT NEW.owner_id BEGIN SELECT RAISE(ABORT, 'ownership is immutable'); END;
 CREATE TRIGGER streams_owner_fixed BEFORE UPDATE OF owner_id ON streams WHEN OLD.owner_id IS NOT NEW.owner_id BEGIN SELECT RAISE(ABORT, 'ownership is immutable'); END;
 CREATE TRIGGER exercises_owner_fixed BEFORE UPDATE OF owner_id ON exercises WHEN OLD.owner_id IS NOT NEW.owner_id BEGIN SELECT RAISE(ABORT, 'ownership is immutable'); END;

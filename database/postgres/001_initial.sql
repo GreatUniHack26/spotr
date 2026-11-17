@@ -1,5 +1,5 @@
 -- Spotr schema v1. See docs/data-model.md before implementing writers.
--- SQLite connections MUST enable foreign_keys; timestamps use UTC RFC 3339.
+-- PostgreSQL 17; use non-owner runtime roles and transaction-local identity.
 BEGIN;
 CREATE TABLE users (
     id UUID PRIMARY KEY NOT NULL,
@@ -238,6 +238,11 @@ CREATE TRIGGER exercise_measurements_guard BEFORE INSERT OR UPDATE ON exercise_m
 CREATE FUNCTION validate_voice_sample() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE consent voice_consents;
 BEGIN
+    IF TG_OP = 'UPDATE' AND (NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.owner_id IS DISTINCT FROM OLD.owner_id OR NEW.consent_id IS DISTINCT FROM OLD.consent_id
+       OR NEW.captured_at IS DISTINCT FROM OLD.captured_at) THEN
+        RAISE EXCEPTION 'voice capture identity is immutable';
+    END IF;
     SELECT * INTO consent FROM voice_consents WHERE id = NEW.consent_id AND owner_id = NEW.owner_id FOR UPDATE;
     IF NOT FOUND OR consent.withdrawn_at IS NOT NULL OR NEW.captured_at < consent.granted_at
        OR NEW.captured_at > CURRENT_TIMESTAMP THEN
@@ -250,20 +255,24 @@ BEGIN
        OR NEW.audio_expires_at > NEW.captured_at + INTERVAL '90 days' THEN
         RAISE EXCEPTION 'voice retention exceeds policy';
     END IF;
+    IF NEW.metadata_expires_at <= CURRENT_TIMESTAMP OR NEW.audio_expires_at <= CURRENT_TIMESTAMP THEN
+        RAISE EXCEPTION 'expired voice data cannot be retained';
+    END IF;
     RETURN NEW;
 END $$;
 CREATE TRIGGER voice_sample_guard BEFORE INSERT OR UPDATE ON voice_samples FOR EACH ROW EXECUTE FUNCTION validate_voice_sample();
 CREATE FUNCTION queue_voice_erasure() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF OLD.audio_object_key IS NOT NULL AND (TG_OP = 'DELETE' OR NEW.audio_object_key IS DISTINCT FROM OLD.audio_object_key) THEN
-        INSERT INTO audio_deletion_jobs(object_key) VALUES (OLD.audio_object_key) ON CONFLICT DO NOTHING;
+        INSERT INTO audio_deletion_jobs(object_key) VALUES (OLD.audio_object_key)
+        ON CONFLICT (object_key) DO UPDATE SET requested_at = EXCLUDED.requested_at, completed_at = NULL;
     END IF;
     UPDATE training_exports SET invalidated_at = COALESCE(invalidated_at, CURRENT_TIMESTAMP)
     WHERE id IN (SELECT export_id FROM training_export_samples WHERE sample_id = OLD.id);
     INSERT INTO audio_deletion_jobs(object_key)
     SELECT object_key FROM training_exports WHERE invalidated_at IS NOT NULL
       AND id IN (SELECT export_id FROM training_export_samples WHERE sample_id = OLD.id)
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (object_key) DO UPDATE SET requested_at = EXCLUDED.requested_at, completed_at = NULL;
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
 END $$;
@@ -356,7 +365,8 @@ CREATE FUNCTION validate_training_sample() RETURNS trigger LANGUAGE plpgsql AS $
 END $$;
 CREATE TRIGGER training_sample_guard BEFORE INSERT OR UPDATE ON training_export_samples FOR EACH ROW EXECUTE FUNCTION validate_training_sample();
 CREATE FUNCTION queue_export_erasure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
-    INSERT INTO audio_deletion_jobs(object_key) VALUES (OLD.object_key) ON CONFLICT DO NOTHING;
+    INSERT INTO audio_deletion_jobs(object_key) VALUES (OLD.object_key)
+    ON CONFLICT (object_key) DO UPDATE SET requested_at = EXCLUDED.requested_at, completed_at = NULL;
     RETURN OLD;
 END $$;
 CREATE TRIGGER export_erasure BEFORE DELETE ON training_exports FOR EACH ROW EXECUTE FUNCTION queue_export_erasure();

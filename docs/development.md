@@ -78,8 +78,9 @@ Expo's current React/import plugins do not support ESLint 10. CI automation is #
 these commands provide its integration boundary without adding a workflow here.
 
 For Postgres schema checks, use an **expendable local database** with the privileges
-required by [the schema setup](data-model.md). The existing test suite recreates
-its public schema. Never point this variable at a shared or production database.
+required by [the schema setup](data-model.md). The test suite creates/removes a
+unique schema and non-login role; it requires schema/role creation rights. Never
+point this variable at a shared or production database.
 
 ```sh
 SPOTR_TEST_PGURL=postgresql://localhost/spotr_schema_test pnpm test:schema

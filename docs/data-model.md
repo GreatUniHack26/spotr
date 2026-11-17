@@ -5,6 +5,13 @@ This is the foundation for the shared TypeScript domain models, Python dataclass
 from the supplied Spotr plan and the follow-up decisions. It does not select an
 STT, auth, or sync vendor.
 
+The first accepted database baseline is **schema v1**, comprising the amended
+`001_initial.sql` migrations and unchanged event/voice JSON contracts at version 1.
+See the [schema acceptance review](testing/schema-v1-acceptance.md) for fixes,
+verification, artifact fingerprints and limits. This accepts database foundations;
+application validation, replay, deployed roles and external deletion workers remain
+separate implementation gates.
+
 ## Decisions
 
 - The MVP is a React Native app for iOS and Android. This supersedes the supplied
@@ -183,6 +190,11 @@ confidence tokens or raw object keys in shared workout events, application logs,
 or generic preference JSON. Sets retain only the operational `review_state`.
 The metadata shape is defined in `voice-metadata-v1.schema.json`.
 
+The [MVP acceptance contract](product/mvp-acceptance.md) defers speech-improvement
+exports. Existing export tables/guards remain dormant compatibility structures;
+their presence does not require an export feature or permit dataset publication.
+Basic history chat/general training suggestions are separate from contribution data.
+
 Initial product policy: audio expires no later than 90 days after capture;
 metadata expires no later than 12 calendar months after capture. Shorter periods
 are allowed. These are chosen defaults, **not a universal industry standard**.
@@ -190,6 +202,10 @@ The database enforces the ceilings; changing them requires a migration plus
 updated consent wording. Keep a versioned copy of each consent notice outside
 the database. A new level/notice requires withdrawing the old grant and inserting
 a new one in one transaction. Existing consent cannot be upgraded in place.
+Sample ID, owner, consent ID and capture time are immutable after insertion, so an
+update cannot restart the retention clock. Inserts/updates cannot retain an already
+expired metadata or audio deadline. Expiry workers must clear expired audio fields
+or delete expired metadata, rather than editing other fields on an expired sample.
 
 Consent grants use server time. Samples require consent valid at capture and at
 ingest. Before retaining audio locally, the app must know the user's current
@@ -211,6 +227,11 @@ unfinished jobs must be retried. Training readers must recheck consent, sample
 expiry and export invalidation before every read/use. Export creation must link
 all contributing samples within one transaction before publishing its object.
 Exports and completed deletion jobs must be purged by scheduled workers.
+A new deletion request for an existing key resets its completion state. Workers must
+lock/serialize job processing through completion, or condition completion on the
+request revision, so an old attempt cannot mark a newer request complete. Object
+keys must never be reused for new content; upload/deletion races remain a service
+integration responsibility in #64–#66.
 
 Expiry workers must remove expired audio references (enqueueing object deletion)
 and delete expired metadata rows; stored timestamps do not schedule execution.
@@ -277,6 +298,10 @@ Apply each migration once on a new database; migration runners must track the
 version. The files intentionally fail on repeat application. Enable SQLite foreign
 keys on **every** connection. SQLite needs JSON functions and partial indexes;
 Postgres targets version 17. No database has been deployed by this task.
+The initial migrations were amended before their first acceptance. Recreate any
+disposable databases made from the unaccepted draft; these files are not in-place
+upgrades. After v1 acceptance, change schemas through reviewed incremental migrations
+and version incompatible contract changes instead of editing this accepted baseline.
 
 ```sh
 sqlite3 spotr.db < database/sqlite/001_initial.sql
