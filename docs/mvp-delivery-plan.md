@@ -4,6 +4,17 @@ Deliver React Native on **iOS and Android**: start a workout and listen automati
 
 ## Scheduling and five-person split
 
+The [MVP acceptance contract](product/mvp-acceptance.md) and
+[pilot protocol](testing/pilot-protocol.md) record the 17 November 2026 product
+decisions for #2: English, workouts up to two hours, the latest two stable OS majors
+per platform at beta launch, and offline voice/manual workout features. Keep read-only
+sharing and advanced workout commands. Limit the coach to history chat and general
+training suggestions, without edits, medical/nutrition advice or a full training-plan
+system. Speech-improvement exports are deferred; existing consent/deletion duties
+remain. These decisions supersede the original broader scope below. Protocol sample
+sizes are adjustable planning baselines. Implementation and release issues remain
+open until their own evidence is accepted.
+
 Seven milestone phases run in order. A phase exits only when its tasks meet acceptance, except a documented not-applicable cloud clause. Work inside a phase follows native blocker links. Epics organize workstreams, not additional gates. Phase numbers give order, not dates or week estimates.
 
 Lanes A–E are **proposed ownership slots**, not GitHub usernames or skill assumptions. Pick one primary per lane; a neighbouring lane reviews the PR. Relative weights 2/3/5 are initial complexity/risk estimates, not time estimates. Rebalance after spikes and pair when a dependency prevents parallel progress. Claim issues before implementation; no people have been assigned automatically.
@@ -86,7 +97,7 @@ Milestone: https://github.com/AvalancheTech/spotr/milestone/5
 
 | Lane | Units | Dependency-ordered tasks |
 | --- | --- | --- |
-| A | 13 | [#58](https://github.com/AvalancheTech/spotr/issues/58) Implement the native workout listening lifecycle; [#59](https://github.com/AvalancheTech/spotr/issues/59) Integrate automatic workout listening, confirmation and review; [#67](https://github.com/AvalancheTech/spotr/issues/67) Prepare reviewed STT examples and consent-gated dataset exports |
+| A | 13 | [#58](https://github.com/AvalancheTech/spotr/issues/58) Implement the native workout listening lifecycle; [#59](https://github.com/AvalancheTech/spotr/issues/59) Integrate automatic workout listening, confirmation and review; [#67](https://github.com/AvalancheTech/spotr/issues/67) Prepare reviewed STT examples (exports deferred) |
 | B | 14 | [#55](https://github.com/AvalancheTech/spotr/issues/55) Build history, corrections, undo/restore and conflict review; [#60](https://github.com/AvalancheTech/spotr/issues/60) Build native rest timers and background alerts; [#65](https://github.com/AvalancheTech/spotr/issues/65) Implement retention, withdrawal and object-deletion workers; [#70](https://github.com/AvalancheTech/spotr/issues/70) Evaluate coach responses and safety boundaries |
 | C | 15 | [#56](https://github.com/AvalancheTech/spotr/issues/56) Build routines, supersets and workout-from-template; [#63](https://github.com/AvalancheTech/spotr/issues/63) Implement contribution consent API and settings UI; [#68](https://github.com/AvalancheTech/spotr/issues/68) Define AI coach scope, provider interface and data terms; [#69](https://github.com/AvalancheTech/spotr/issues/69) Implement coach context and authenticated API |
 | D | 14 | [#57](https://github.com/AvalancheTech/spotr/issues/57) Build custom exercise, alias and measurement settings; [#61](https://github.com/AvalancheTech/spotr/issues/61) Implement owner-controlled read-only share APIs; [#64](https://github.com/AvalancheTech/spotr/issues/64) Implement private audio/metadata capture and upload; [#71](https://github.com/AvalancheTech/spotr/issues/71) Build the coach UI and processing choice |
@@ -151,4 +162,4 @@ Schema artifacts are published in the repo/README, not reference issues. The sch
 
 ## MVP scope and exclusions
 
-Strength and cardio; optional/custom measurements; combined dumbbell weight; routines/supersets; correction/undo/restore; all specified voice commands; read-only selected-user sharing; bounded AI coach; opt-in STT metadata/raw clips, expiry/erasure and reviewed exports. AI coach/advanced/export boundaries can be trimmed only through an explicit scope decision reflected in blockers/tests. No web/PWA delivery, human coach/team accounts, wearables, billing or model-training platform.
+Strength and cardio; optional/custom measurements; combined dumbbell weight; routines/supersets; correction/undo/restore; all specified voice commands; read-only selected-user sharing; history chat and general training suggestions; opt-in STT metadata/raw clips and expiry/erasure. Speech-improvement exports are deferred by the #2 product decision; #67 retains reviewed-example work only. Existing task dependencies continue to apply to that remaining work. No full training-plan system, medical/nutrition advice, web/PWA delivery, human coach/team accounts, wearables, billing or model-training platform.

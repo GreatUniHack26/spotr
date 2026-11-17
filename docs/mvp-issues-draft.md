@@ -1,5 +1,13 @@
 # Spotr MVP issue drafts
 
+The [MVP acceptance contract](product/mvp-acceptance.md) and
+[pilot protocol](testing/pilot-protocol.md) supersede the original scope assumptions
+here: keep read-only sharing; limit the coach to history chat and general training
+suggestions; defer speech-improvement exports. Numerical targets are flexible initial
+baselines and may evolve with requirements and recorded test evidence. Historical
+issue drafts below must be read with these scope decisions; live issues carry the
+updated implementation boundaries.
+
 Planning baseline · published 2026-11-17. **Use the [GitHub roadmap](https://github.com/AvalancheTech/spotr/issues/5) for phase milestones, current blockers, ownership lanes and expanded implementation details.**
 
 This backlog contains **12 parent tasks and 68 subtasks**. The MVP is a **React Native app for iOS and Android with continuous workout-scoped listening, including screen lock and background operation**. This user-confirmed direction supersedes the PWA/push-to-talk assumptions in the supplied plan. Stable local IDs are not GitHub issue numbers.
