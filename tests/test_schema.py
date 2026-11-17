@@ -100,6 +100,14 @@ class CommonChecks:
     def test_negative_sequence_rejected(self):
         self.assert_rejected(event(seq=-1), 'CHECK')
 
+    def test_undo_accepts_equivalent_empty_json(self):
+        sql = event() + event(F, seq=2, lamport=2, kind='undo', target=E, payload='{ }')
+        self.assert_query(sql, 'SELECT count(*) FROM events;', '2')
+
+    def test_control_payload_must_be_empty(self):
+        sql = event() + event(F, seq=2, lamport=2, kind='undo', target=E, payload='{"source":"manual"}')
+        self.assert_rejected(sql, None)
+
     def test_owner_is_immutable(self):
         self.assert_rejected(f"UPDATE streams SET owner_id='{V}' WHERE id='{S}';", 'ownership is immutable')
 
@@ -114,6 +122,10 @@ class SQLiteChecks(CommonChecks, unittest.TestCase):
         self.db.executescript(FIXTURE)
 
     def tearDown(self): self.db.close()
+
+    def test_clocks_must_be_stored_as_integers(self):
+        self.assert_rejected(event(seq=1.5), 'CHECK')
+        self.assert_rejected(event(lamport=1.5), 'CHECK')
 
     def assert_query(self, sql, query, expected):
         try:
@@ -225,6 +237,46 @@ class PostgresChecks(CommonChecks, unittest.TestCase):
         SET LOCAL app.user_id='{V}'; SET ROLE {self.role};"""
         self.assert_query(sql,'SELECT count(*) FROM events;','0')
 
+    def test_runtime_owner_can_append_but_cannot_edit_events(self):
+        sql = f"SET LOCAL app.user_id='{U}'; SET ROLE {self.role};" + event()
+        sql += f"UPDATE events SET occurred_at=CURRENT_TIMESTAMP WHERE id='{E}'; DELETE FROM events WHERE id='{E}';"
+        self.assert_query(sql, 'SELECT count(*) FROM events;', '1')
+
+    def test_foreign_account_cannot_read_or_append_without_share(self):
+        context = f"SET LOCAL app.user_id='{V}'; SET ROLE {self.role};"
+        self.assert_query(event() + context, 'SELECT count(*) FROM events;', '0')
+        self.assert_rejected(context + event(), 'row-level security')
+
+    def test_runtime_cannot_write_shares_or_consents(self):
+        context = f"SET LOCAL app.user_id='{U}'; SET ROLE {self.role};"
+        self.assert_rejected(context + self.consent(), 'row-level security')
+        self.assert_rejected(context + f"INSERT INTO stream_shares(stream_id,owner_id,recipient_id) VALUES ('{S}','{U}','{V}');", 'row-level security')
+
+    def test_runtime_cannot_read_service_only_tables(self):
+        sql = self.consent() + self.sample() + f"""
+        INSERT INTO auth_identities(issuer,subject,owner_id) VALUES ('test','subject','{U}');
+        INSERT INTO audio_deletion_jobs(object_key) VALUES ('deleted/audio');
+        INSERT INTO training_exports(id,object_key,expires_at) VALUES ('{X}','datasets/test',CURRENT_TIMESTAMP+INTERVAL '1 day');
+        INSERT INTO training_export_samples(export_id,sample_id) VALUES ('{X}','{A}');
+        SET LOCAL app.user_id='{U}'; SET ROLE {self.role};
+        """
+        tables = ['auth_identities', 'voice_consents', 'voice_samples', 'audio_deletion_jobs', 'training_exports', 'training_export_samples']
+        query = 'SELECT ' + ' + '.join(f'(SELECT count(*) FROM {table})' for table in tables) + ';'
+        self.assert_query(sql, query, '0')
+
+    def test_transaction_local_identity_does_not_leak_to_next_transaction(self):
+        result = self.psql(f"BEGIN; SET search_path TO {self.schema}; SET LOCAL app.user_id='{U}'; COMMIT; SET search_path TO {self.schema}; SELECT requesting_user_id() IS NULL;")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 't')
+
+    def test_erasure_and_outbox_roll_back_together(self):
+        sql = event() + self.consent() + self.sample() + f"""
+        SAVEPOINT before_erasure;
+        DELETE FROM users WHERE id='{U}';
+        ROLLBACK TO SAVEPOINT before_erasure;
+        """
+        self.assert_query(sql, "SELECT (SELECT count(*) FROM events) || ':' || (SELECT count(*) FROM voice_samples) || ':' || (SELECT count(*) FROM audio_deletion_jobs);", '1:1:0')
+
     def test_export_cannot_outlive_audio_retention(self):
         sql=self.consent()+self.sample()+f"""
         INSERT INTO training_exports(id,object_key,expires_at) VALUES ('{X}','datasets/test',CURRENT_TIMESTAMP+INTERVAL '11 days');
@@ -234,6 +286,46 @@ class PostgresChecks(CommonChecks, unittest.TestCase):
 
     def test_consent_cannot_be_upgraded_in_place(self):
         self.assert_rejected(self.consent('metadata')+f"UPDATE voice_consents SET level='raw' WHERE id='{C}';",'only be withdrawn')
+
+    def test_expired_sample_cannot_be_ingested(self):
+        metadata = self.sample(False).replace("INTERVAL '30 days'", "INTERVAL '-1 minute'")
+        audio = self.sample().replace("INTERVAL '10 days'", "INTERVAL '-1 minute'")
+        self.assert_rejected(self.consent() + metadata, 'expired voice data')
+        self.assert_rejected(self.consent() + audio, 'expired voice data')
+
+    def test_capture_time_cannot_extend_retention(self):
+        sql = self.consent() + self.sample() + f"UPDATE voice_samples SET captured_at=CURRENT_TIMESTAMP, metadata_expires_at=CURRENT_TIMESTAMP+INTERVAL '12 months' WHERE id='{A}';"
+        self.assert_rejected(sql, 'capture identity is immutable')
+
+    def test_new_erasure_request_reopens_completed_job(self):
+        sql = self.consent() + self.sample() + f"""
+        INSERT INTO audio_deletion_jobs(object_key,completed_at) VALUES ('audio/test',CURRENT_TIMESTAMP);
+        DELETE FROM voice_samples WHERE id='{A}';
+        """
+        self.assert_query(sql, 'SELECT count(*) FROM audio_deletion_jobs WHERE completed_at IS NULL;', '1')
+
+    def test_export_invalidation_reopens_completed_job(self):
+        sql = self.consent() + self.sample() + f"""
+        INSERT INTO training_exports(id,object_key,expires_at) VALUES ('{X}','datasets/test',CURRENT_TIMESTAMP+INTERVAL '1 day');
+        INSERT INTO training_export_samples(export_id,sample_id) VALUES ('{X}','{A}');
+        INSERT INTO audio_deletion_jobs(object_key,completed_at) VALUES ('datasets/test',CURRENT_TIMESTAMP);
+        UPDATE voice_samples SET metadata='{{}}' WHERE id='{A}';
+        """
+        self.assert_query(sql, 'SELECT count(*) FROM audio_deletion_jobs WHERE completed_at IS NULL;', '1')
+
+    def test_export_deletion_reopens_completed_job(self):
+        sql = f"""
+        INSERT INTO training_exports(id,object_key,expires_at) VALUES ('{X}','datasets/test',CURRENT_TIMESTAMP+INTERVAL '1 day');
+        INSERT INTO audio_deletion_jobs(object_key,completed_at) VALUES ('datasets/test',CURRENT_TIMESTAMP);
+        DELETE FROM training_exports WHERE id='{X}';
+        """
+        self.assert_query(sql, 'SELECT count(*) FROM audio_deletion_jobs WHERE completed_at IS NULL;', '1')
+
+    def test_audio_removal_queues_deletion_and_preserves_metadata(self):
+        sql = self.consent() + self.sample() + f"""
+        UPDATE voice_samples SET audio_object_key=NULL,audio_media_type=NULL,audio_sha256=NULL,audio_expires_at=NULL WHERE id='{A}';
+        """
+        self.assert_query(sql, "SELECT (SELECT count(*) FROM voice_samples WHERE audio_object_key IS NULL) || ':' || (SELECT count(*) FROM audio_deletion_jobs WHERE completed_at IS NULL);", '1:1')
 
 try:
     from jsonschema import Draft202012Validator, FormatChecker
@@ -267,6 +359,36 @@ class ContractChecks(unittest.TestCase):
         example=copy.deepcopy(self.example)
         example.update(event_type='undo', target_event_id=E, payload={})
         self.validator.validate(example)
+
+    def test_restore_and_empty_control_payload_contract(self):
+        example = copy.deepcopy(self.example)
+        example.update(event_type='restore', target_event_id=E, payload={})
+        self.validator.validate(example)
+        example['payload']['source'] = 'manual'
+        self.assertFalse(self.validator.is_valid(example))
+
+    def test_unknown_contract_version_or_operation_rejected(self):
+        for field in ('version', 'operation'):
+            with self.subTest(field=field):
+                example = copy.deepcopy(self.example)
+                if field == 'version':
+                    example['schema_version'] = 2
+                else:
+                    example['payload']['operations'][0]['op'] = 'unknown.operation'
+                self.assertFalse(self.validator.is_valid(example))
+
+    def test_clock_contract_rejects_unsafe_or_fractional_values(self):
+        for field in ('device_sequence', 'lamport'):
+            for value in (0, -1, 1.5, 9007199254740992):
+                with self.subTest(field=field, value=value):
+                    example = copy.deepcopy(self.example)
+                    example[field] = value
+                    self.assertFalse(self.validator.is_valid(example))
+
+    def test_nested_set_cannot_carry_voice_metadata(self):
+        example = copy.deepcopy(self.example)
+        example['payload']['operations'][0]['set']['transcript'] = 'private voice data'
+        self.assertFalse(self.validator.is_valid(example))
 
 
     def test_superset_routine_snapshot_and_cardio(self):

@@ -158,7 +158,7 @@ Milestone: https://github.com/AvalancheTech/spotr/milestone/7
 
 All proposed paths live under `apps/mobile` (React Native/native audio), `packages/domain` (shared models/parser/handlers/replay/store interfaces), `services/api` (FastAPI/domain/auth/services/jobs), `database` (reviewed migrations/contracts), `tests`/`tools` (cross-language/E2E/evals), `infrastructure` (deployment/jobs), and `docs`. The foundation issue finalizes package commands and exports. Coordinate shared-file changes in the owning issue before implementation.
 
-Schema artifacts are published in the repo/README, not reference issues. The schema review task remains open even though its baseline exists. Do not duplicate a sync-engine write API, weakening server validation, or let UI/native code bypass shared handlers/store. Full event replay/undo and consent rules are linked in each subtask.
+Schema artifacts are published in the repo/README, not reference issues. The [schema v1 acceptance review](testing/schema-v1-acceptance.md) records #18's amendments, checks and accepted limits. Do not duplicate a sync-engine write API, weaken server validation, or let UI/native code bypass shared handlers/store. Full event replay/undo and consent rules are linked in each subtask.
 
 ## MVP scope and exclusions
 
