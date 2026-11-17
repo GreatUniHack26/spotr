@@ -19,6 +19,8 @@ The initial database foundation is ready for domain models and `WorkoutStore`:
 - [Published phase plan and five-person allocation](docs/mvp-delivery-plan.md)
 - [MVP acceptance contract](docs/product/mvp-acceptance.md)
 - [Test and pilot protocol](docs/testing/pilot-protocol.md)
+- [Device inventory and coverage plan](docs/mobile/device-matrix.md)
+- [Native permissions and background audio requirements](docs/mobile/permissions-and-background.md)
 
 See the data model for setup and schema tests. Auth, sync, STT providers and runtime domain
 models are not implemented yet; mobile and API scaffolds provide the build foundation.
