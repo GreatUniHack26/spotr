@@ -74,8 +74,8 @@ are independent; do not import the TypeScript package into Python.
 | `pnpm android` | Generate as needed, compile and install an Android development build, start Metro |
 
 `pnpm build` is a packaging check, not native compilation. ESLint remains on 9.x because
-Expo's current React/import plugins do not support ESLint 10. CI automation is #17;
-these commands provide its integration boundary without adding a workflow here.
+Expo's current React/import plugins do not support ESLint 10. CI automation runs these same commands;
+(see [Continuous Integration](#continuous-integration)).
 
 For Postgres schema checks, use an **expendable local database** with the privileges
 required by [the schema setup](data-model.md). The test suite creates/removes a
@@ -88,6 +88,34 @@ SPOTR_TEST_PGURL=postgresql://localhost/spotr_schema_test pnpm test:schema
 
 A missing Postgres URL produces explicit skips locally. #17 must require Postgres
 and all optional contract checks in isolated CI; a local skip is not evidence of a pass.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` (issue #17) runs on pushes to `main`/`develop`, pull requests
+into them, and manual dispatch. It uses `permissions: contents: read` and no secrets.
+
+| Job | Runner | What it checks |
+| --- | --- | --- |
+| `checks` | self-hosted `spotr-ci` | `pnpm lint`, `typecheck`, `test`, `build`, `expo install --check` |
+| `schema-postgres` | self-hosted `spotr-ci` | `scripts/check-contracts.py`: SQLite, Postgres and JSON Schema suites against a disposable Postgres container; **any skip fails the job** |
+| `android` | GitHub-hosted Ubuntu | `pnpm native:generate`, then `./gradlew :app:assembleDebug` (unsigned debug) |
+| `ios` | GitHub-hosted macOS | `native:generate`, `pod install`, `xcodebuild` for the simulator with `CODE_SIGNING_ALLOWED=NO` |
+
+Native jobs run on pull requests and manual runs only, because macOS minutes are expensive
+and the self-hosted runner (Linux, 4GB RAM) can build neither platform. The self-hosted
+runner needs Docker and `postgresql-client` (`psql`); the repository must stay private.
+
+Run the strict check locally against an **expendable** database:
+
+```sh
+SPOTR_TEST_PGURL=postgresql://localhost/spotr_schema_test \
+  uv run --project services/api python scripts/check-contracts.py
+```
+
+The script redacts the database URL and password from its output and report. Failed jobs
+upload a redacted report, Gradle reports or the `xcodebuild` log as artifacts. No job uses
+signing secrets; release signing belongs to #74. Do not add `set -x` or dump service logs
+in CI steps, which could expose credentials.
 
 ## Native development builds
 

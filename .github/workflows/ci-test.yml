@@ -1,7 +1,0 @@
-on: push
-jobs:
-  test:
-    runs-on: [self-hosted, spotr-ci]
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker version && echo ok
