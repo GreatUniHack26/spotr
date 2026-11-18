@@ -74,8 +74,8 @@ are independent; do not import the TypeScript package into Python.
 | `pnpm android` | Generate as needed, compile and install an Android development build, start Metro |
 
 `pnpm build` is a packaging check, not native compilation. ESLint remains on 9.x because
-Expo's current React/import plugins do not support ESLint 10. CI automation runs these same commands;
-(see [Continuous Integration](#continuous-integration)).
+Expo's current React/import plugins do not support ESLint 10. CI automation runs these same commands
+(see [Continuous integration](#continuous-integration)).
 
 For Postgres schema checks, use an **expendable local database** with the privileges
 required by [the schema setup](data-model.md). The test suite creates/removes a
@@ -96,8 +96,8 @@ into them, and manual dispatch. It uses `permissions: contents: read` and no sec
 
 | Job | Runner | What it checks |
 | --- | --- | --- |
-| `checks` | self-hosted `spotr-ci` | `pnpm lint`, `typecheck`, `test`, `build`, `expo install --check` |
-| `schema-postgres` | self-hosted `spotr-ci` | `scripts/check-contracts.py`: SQLite, Postgres and JSON Schema suites against a disposable Postgres container; **any skip fails the job** |
+| `checks` | self-hosted `spotr-ci` | `pnpm lint`, `typecheck`, `test`, `test:scripts` (tests for the CI scripts), `build`, `expo install --check`, Expo Doctor |
+| `schema-postgres` | self-hosted `spotr-ci` | `scripts/check-contracts.py`: SQLite, Postgres and JSON Schema suites against a disposable Postgres container, as a non-superuser; **any skip fails the job**. Then `scripts/check-log-safety.py` scans the reports |
 | `android` | GitHub-hosted Ubuntu | `pnpm native:generate`, then `./gradlew :app:assembleDebug` (unsigned debug) |
 | `ios` | GitHub-hosted macOS | `native:generate`, `pod install`, `xcodebuild` for the simulator with `CODE_SIGNING_ALLOWED=NO` |
 
@@ -112,8 +112,24 @@ SPOTR_TEST_PGURL=postgresql://localhost/spotr_schema_test \
   uv run --project services/api python scripts/check-contracts.py
 ```
 
+CI connects as a dedicated non-superuser (`ci_test`, which may only create roles and schemas
+inside its own throwaway database). `createrole_self_grant = 'set, inherit'` is required on
+that role: PostgreSQL 16+ otherwise denies the `SET ROLE` the schema suite performs.
+
+`scripts/check-log-safety.py` fails the job if the console log or reports contain database
+credentials, audio files or audio container signatures, or JSON `"transcript"` values. It
+prints which rule fired, never the matched text. The transcript rule is a heuristic for
+JSON-shaped output; the real control is keeping voice data out of fixtures and log
+statements. `pnpm test:scripts` tests both scripts' failure cases (missing prerequisites,
+skips, failures, redaction); those tests sit in `scripts/tests/` because
+`check-contracts.py` discovers the root `tests/` directory.
+
+The TypeScript domain test (`packages/domain/tests/shared-fixture.test.mjs`) checks the same
+`database/contracts/example-set-command.json` fixture that the Python suite validates against the
+full schema. Strict runtime codecs and cross-language valid/invalid fixtures are owned by #27 and #28.
+
 The script redacts the database URL and password from its output and report. Failed jobs
-upload a redacted report, Gradle reports or the `xcodebuild` log as artifacts. No job uses
+upload their output as artifacts: the `checks` command logs, the redacted schema report, Gradle reports or the `xcodebuild` log. No job uses
 signing secrets; release signing belongs to #74. Do not add `set -x` or dump service logs
 in CI steps, which could expose credentials.
 

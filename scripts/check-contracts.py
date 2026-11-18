@@ -30,12 +30,14 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 TEST_DATABASE_URL_ENV = "SPOTR_TEST_PGURL"
 REPORT_FILENAME = "check-contracts.txt"
+EXTRA_SECRETS_ENV = "SPOTR_REDACT"  # comma-separated extra values to redact
 
 
 def secrets_to_redact() -> list[str]:
     """Return configured database credentials, longest values first."""
     url = os.environ.get(TEST_DATABASE_URL_ENV, "")
-    values = {url, urlsplit(url).password or ""}
+    extra = os.environ.get(EXTRA_SECRETS_ENV, "").split(",")
+    values = {url, urlsplit(url).password or "", *extra}
     return sorted((v for v in values if v), key=len, reverse=True)
 
 

@@ -20,6 +20,9 @@ jobs:
     name: Lint, typecheck, test, build
     runs-on: [self-hosted, spotr-ci]
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash # GitHub's explicit bash runs with -eo pipefail, so `| tee` cannot hide a failure
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
@@ -30,13 +33,33 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: pnpm install --frozen-lockfile
       - run: uv sync --project services/api --locked
-      - run: pnpm lint
-      - run: pnpm typecheck
+      - name: Prepare log directory
+        run: mkdir -p ci-logs
+      - name: Lint
+        run: pnpm lint 2>&1 | tee ci-logs/lint.txt
+      - name: Typecheck
+        run: pnpm typecheck 2>&1 | tee ci-logs/typecheck.txt
       # Note: this runs the schema suite WITHOUT Postgres (explicit skips).
       # The strict run with Postgres and no skips is the schema-postgres job.
-      - run: pnpm test
-      - run: pnpm build
-      - run: pnpm --filter @spotr/mobile exec expo install --check
+      - name: Test
+        run: pnpm test 2>&1 | tee ci-logs/test.txt
+      - name: Test CI scripts
+        run: pnpm test:scripts 2>&1 | tee ci-logs/test-scripts.txt
+      - name: Build
+        run: pnpm build 2>&1 | tee ci-logs/build.txt
+      - name: Expo dependency check
+        run: pnpm --filter @spotr/mobile exec expo install --check 2>&1 | tee ci-logs/expo-install-check.txt
+      # Native-module and configuration compatibility (issue #17: fail on incompatible config).
+      - name: Expo Doctor
+        working-directory: apps/mobile
+        run: pnpm dlx expo-doctor 2>&1 | tee ../../ci-logs/expo-doctor.txt
+      - name: Upload command output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checks-logs
+          path: ci-logs
+          if-no-files-found: ignore
 
   # Postgres + JSON Schema contract checks, with skips treated as failures.
   schema-postgres:
@@ -52,10 +75,12 @@ jobs:
       - run: uv sync --project services/api --locked
       - name: Require psql on the runner
         run: command -v psql || { echo "install postgresql-client on the runner VM"; exit 1; }
-      - name: Start disposable Postgres (random password, localhost only)
+      - name: Start disposable Postgres (random passwords, localhost only)
         run: |
           PGPASS="$(openssl rand -hex 16)"
+          CIPASS="$(openssl rand -hex 16)"
           echo "::add-mask::$PGPASS"
+          echo "::add-mask::$CIPASS"
           docker run -d --name "$PG_CONTAINER" -e POSTGRES_PASSWORD="$PGPASS" \
             -p 127.0.0.1::5432 postgres:17 >/dev/null
           for i in $(seq 1 30); do
@@ -63,10 +88,25 @@ jobs:
             sleep 1
           done
           docker exec "$PG_CONTAINER" pg_isready -U postgres -q
+          # Least privilege: tests run as a non-superuser that can only create
+          # schemas/roles inside its own database. createrole_self_grant lets it
+          # SET ROLE to the roles it creates (PostgreSQL 16+ otherwise denies this).
+          docker exec "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE ci_test LOGIN CREATEROLE PASSWORD '$CIPASS'" \
+            -c "ALTER ROLE ci_test SET createrole_self_grant = 'set, inherit'" \
+            -c "CREATE DATABASE spotr_ci OWNER ci_test"
           PORT="$(docker port "$PG_CONTAINER" 5432/tcp | head -1 | sed 's/.*://')"
-          echo "SPOTR_TEST_PGURL=postgresql://postgres:${PGPASS}@127.0.0.1:${PORT}/postgres" >> "$GITHUB_ENV"
+          echo "SPOTR_TEST_PGURL=postgresql://ci_test:${CIPASS}@127.0.0.1:${PORT}/spotr_ci" >> "$GITHUB_ENV"
+          echo "SPOTR_REDACT=${PGPASS},${CIPASS}" >> "$GITHUB_ENV"
       - name: Run strict schema and contract checks
-        run: uv run --project services/api python scripts/check-contracts.py --report test-reports
+        run: |
+          set -o pipefail
+          mkdir -p test-reports
+          uv run --project services/api python scripts/check-contracts.py \
+            --report test-reports 2>&1 | tee test-reports/console.txt
+      - name: Verify no credentials, audio or transcripts in logs and reports
+        if: always()
+        run: uv run --project services/api python scripts/check-log-safety.py test-reports
       - name: Upload report on failure
         if: failure()
         uses: actions/upload-artifact@v4

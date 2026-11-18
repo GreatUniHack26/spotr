@@ -11,6 +11,7 @@
     "lint": "pnpm -r lint && uv run --project services/api ruff check services/api",
     "typecheck": "pnpm -r typecheck && uv run --project services/api mypy services/api/src",
     "test": "pnpm -r test && uv run --project services/api pytest services/api/tests && pnpm test:schema",
+    "test:scripts": "uv run --project services/api python -m unittest discover -s scripts/tests -v",
     "test:schema": "uv run --project services/api python -m unittest discover -s tests -v",
     "build": "pnpm -r build && uv build --project services/api",
     "ios": "pnpm --filter @spotr/mobile ios",
