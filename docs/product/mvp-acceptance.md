@@ -34,12 +34,12 @@ online-only recognition or foreground-only listening.
 | --- | --- |
 | Workout tracking | Strength and cardio, manual and voice logging, existing measurement/unit requirements |
 | Workout tools | Rest timers, voice weight changes, supersets and saved routines |
-| History | Review, corrections and undo/restore through the shared event model |
+| History | Review, corrections and undo/restore through the shared event model. Free-text workout notes are deferred |
 | Sharing | Owner-controlled, read-only sharing with selected users; existing complete-history disclosure and revocation rules apply |
 | Basic history chat | Summaries and comparisons of the user's recorded workouts, plus general training suggestions |
 | Chat limits | No workout edits, generated personalized training-plan system, medical or nutrition advice; no broader/full coach product |
 | Chat processing | Online processing of relevant workout history is permitted with a clear notice; apply provider/privacy review from #4 and #68 |
-| Speech contribution | Existing optional, default-off consent and retention requirements remain; exporting speech-improvement examples is deferred |
+| Speech contribution | Optional, default-off structured voice-improvement metrics only. Audio clips, transcripts and exports are deferred |
 
 Deferred exports do not waive withdrawal, retention or deletion requirements for any
 contributed data that is collected. Microphone permission is separate from contribution

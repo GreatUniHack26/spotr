@@ -30,7 +30,8 @@ separate implementation gates.
 - Exercise blocks can repeat within a workout/routine. Supersets and circuits group
   blocks; each block and each set has its own ID and position.
 - Sets support targets, actual measurements, warm-up/working/failure/drop-set types,
-  notes, and a review state. A cardio interval is also a set; a continuous run can
+  notes, and a review state. Free-text notes remain in the event model for compatibility
+  and are deferred at the MVP entry points. A cardio interval is also a set; a continuous run can
   be one set. Bodyweight sets need no external weight; assistance is a separate
   positive measurement, not negative weight.
 - Weight means combined external weight: two 20 kg dumbbells are recorded as 40 kg.
@@ -177,6 +178,10 @@ referenced catalogue data. Global catalogue writes and imports are server-only.
 Customising a global exercise's measurement defaults means making a personal copy.
 
 ## Voice consent, retention and STT improvement
+
+The [MVP privacy policy](privacy/data-inventory.md) enables only opt-in structured voice
+metrics. The sample contracts below support future work. Keep both sample levels and
+exports disabled for the MVP.
 
 No consent row means no retained voice data. The two explicit choices both state
 that contributions are used to evaluate and improve STT:

@@ -22,8 +22,13 @@ class PrivacyDocsTest(unittest.TestCase):
         self.assertIn('90 days after capture (DB)', retention)
         self.assertIn('12 months after capture (DB)', retention)
         notices = NOTICES.read_text()
-        self.assertIn('up to **90 days**', notices)
         self.assertIn('up to **12 months**', notices)
+
+    def test_voice_metrics_notice_limits_collection(self):
+        voice_notice = NOTICES.read_text().split('## N3.', 1)[1].split('## N4.', 1)[0]
+        self.assertIn('**No thanks** (default)', voice_notice)
+        self.assertIn('never collect recordings, transcripts or workout details', voice_notice)
+        self.assertNotIn('90 days', voice_notice)
 
     def test_every_listed_notice_id_has_a_section(self):
         text = NOTICES.read_text()
