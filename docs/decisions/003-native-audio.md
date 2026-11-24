@@ -104,7 +104,7 @@ fall back to foreground-only listening without a product decision.
 | E6 | Same | Evidence JSON-lines log written (header, state, stats) | **Pass**, with no audio or device names |
 | E7 | Same, before the host Mac granted Simulator mic access | Start | **Fail (environment):** `engine.start()` blocked, then CoreAudio aborted the process ("Initialize: RPC timeout. Apparently deadlocked"). See risk R1 |
 | E8 | Android | Compile / emulator / device | **Not run.** No Android SDK on this machine. Kotlin is unverified |
-| E9a | Physical iPhone 14 Pro (`iPhone15,2`), iOS 27.2, built-in mic, Release, free Personal Team | 10-minute mixed run: foreground → lock/background several times → one interruption → End | **Pass for its scope (gate 1 incomplete: 600 s, not 7,200 s).** Capture continued in the background and while locked: 95 of 123 five-second samples were in the background and 19 while locked, with coverage 99.8–100% before the interruption and **0 gaps**. 76 of 89 speech segments reached JS while backgrounded or locked. One interruption at 472 s (route → `none`) ended with `capture_restarted` 6.3 s later (final coverage 98.9%). Thermal nominal. Battery stayed at 70% (iOS reports 5% steps, so this run is too short to measure). End released cleanly. The stale-callback test isn't in this session |
+| E9a | Physical iPhone 14 Pro (`iPhone15,2`), iOS 27.2, built-in mic, Release, free Personal Team | 10-minute mixed run: foreground → lock/background several times → one interruption → End | **Pass for its scope (gate 1 incomplete: 600 s, not 7,200 s).** Capture continued in the background and while locked: 95 of 123 five-second samples were in the background and 19 while locked, with coverage 99.8–100% before the interruption and **0 gaps**. 76 of 89 speech segments reached JS while backgrounded or locked. One interruption at 472 s (**Siri**, invoked while locked; route → `none`) ended with `capture_restarted` 6.3 s later (final coverage 98.9%). Thermal nominal. Battery stayed at 70% (iOS reports 5% steps, so this run is too short to measure). End released cleanly. The stale-callback test isn't in this session |
 | E9 | Physical iPhone (iOS 26.x and 27.x), built-in mic, AirPods, WH-1000XM5 | Gate 1–6, two-hour locked runs | **Not run** |
 | E10 | Physical Samsung (API 36/37) | Gate 1–6 | **Not run**; no device yet |
 
@@ -131,7 +131,7 @@ Bluetooth routing, battery or thermals.
   state plus screen-off, and find a better lock signal (e.g. screen brightness or `isProtectedDataAvailable`
   polling with a grace period) before relying on the `locked` flag in metrics.
 - **F2 (from E9a): interruption recovery has only been seen with the app returning to the foreground.**
-  `capture_restarted` arrived 0.8 s after `app_foreground`. Gate 3 still needs a run where the
+  The Siri interruption's `capture_restarted` arrived 0.8 s after `app_foreground`. Phone calls are untested. Gate 3 still needs a run where the
   interruption ends while the phone stays locked.
 - **F3 (from E9a): battery needs long runs.** iOS reports `batteryLevel` in 5% steps, so the battery
   impact can't be measured from short sessions.
