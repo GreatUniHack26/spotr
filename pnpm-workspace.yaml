@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - spikes/*
 minimumReleaseAgeExclude:
   - '@expo/cli@58.1.21'
   - '@expo/metro-config@58.0.23'
