@@ -21,6 +21,7 @@ The initial database foundation is ready for domain models and `WorkoutStore`:
 - [Test and pilot protocol](docs/testing/pilot-protocol.md)
 - [Device inventory and coverage plan](docs/mobile/device-matrix.md)
 - [Native permissions and background audio requirements](docs/mobile/permissions-and-background.md)
+- [Exercise catalogue source, licence and importer](docs/data/catalogue-license.md)
 - Privacy requirements: [data inventory](docs/privacy/data-inventory.md),
   [DPIA](docs/privacy/dpia.md), [notices v1](docs/privacy/consent-notices/v1.md),
   [retention and erasure](docs/privacy/retention-and-erasure.md)
