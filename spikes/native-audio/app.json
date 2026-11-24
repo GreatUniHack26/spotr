@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Spotr Audio Spike",
+    "slug": "spotr-audio-spike",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.avalanchetech.spotr.audiospike",
+      "deploymentTarget": "26.0",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Spike build: measures whether the microphone keeps working while the screen is locked. Audio is analysed for level only and never saved.",
+        "UIBackgroundModes": [
+          "audio"
+        ],
+        "UIFileSharingEnabled": true,
+        "LSSupportsOpeningDocumentsInPlace": true
+      }
+    },
+    "android": {
+      "package": "com.avalanchetech.spotr.audiospike"
+    }
+  }
+}
