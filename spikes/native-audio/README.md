@@ -23,6 +23,31 @@ pnpm test && pnpm typecheck      # session-gate unit tests and types
 On a Mac, the first simulator start triggers a macOS prompt to let **Simulator** use the microphone.
 Allow it **before** tapping Start, or CoreAudio may abort the app (ADR 003, risk R1).
 
+### Installing on your own iPhone (free Apple ID works)
+
+A free Apple ID "Personal Team" is enough. The app expires after 7 days; rebuild to renew it. The
+build issues we hit on 24 November 2026, and the command that avoids all of them:
+
+1. Xcode → Settings → Accounts → add your Apple ID. Then **quit Xcode**: an open workspace locks the
+   project, and command-line builds hang at "Planning build".
+2. Set your team for **both** Debug and Release (Signing & Capabilities → *All* configurations).
+   Otherwise you get "Signing … requires a development team".
+3. Build with Xcode's own command, so it may create the provisioning profile (`expo run:ios` fails
+   with "No profiles … were found"). Turn off user-script sandboxing, which otherwise blocks the
+   Release JS-bundling script. Keep DerivedData **outside an iCloud-synced Desktop/Documents**, or
+   codesign fails with "resource fork, Finder information, or similar detritus not allowed":
+
+   ```sh
+   cd spikes/native-audio/ios
+   xcodebuild -workspace SpotrAudioSpike.xcworkspace -scheme SpotrAudioSpike -configuration Release \
+     -destination 'id=<device UDID from `xcrun xctrace list devices`>' \
+     -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/SpotrAudioSpike-device" \
+     -allowProvisioningUpdates ENABLE_USER_SCRIPT_SANDBOXING=NO build
+   xcrun devicectl device install app --device <UDID> \
+     "$HOME/Library/Developer/Xcode/DerivedData/SpotrAudioSpike-device/Build/Products/Release-iphoneos/SpotrAudioSpike.app"
+   ```
+4. On the phone: Settings → General → VPN & Device Management → trust your Apple ID → open the app.
+
 ## Device test script (one run per phone, OS major and mic route)
 
 Record the build commit, iPhone model, iOS version, and route (built-in, AirPods, WH-1000XM5). Don't record
