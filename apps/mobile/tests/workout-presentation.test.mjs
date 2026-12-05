@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
-import { exerciseSetRows, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
+import { displayMetricsFor, exerciseSetRows, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
 
 const block = (id, exercise_id, exercise_name) => ({ id, exercise_id, exercise_name });
 const set = (id, block_id, value, unit, reps = 8) => ({ record: { id, block_id, actual: [
@@ -42,6 +42,17 @@ test('mixed stored units display in one chosen unit without altering events', ()
   assert.equal(metricsInUnit(rows.at(-1).previous, 'kg').weight.unit, 'kg');
   assert.equal(weightText(metricsInUnit(rows.at(-1).previous, 'kg').weight.value), '56.7');
   assert.deepEqual(state, original);
+});
+
+test('converted table loads use practical plates without rounding entered values or stored events', () => {
+  for (const [kg, lb] of [[47.5, 105], [52.5, 115]]) {
+    const record = set('saved', 'bench', kg, 'kg').record;
+    const original = structuredClone(record);
+    assert.equal(displayMetricsFor(record, 'lb').weight.value, lb);
+    assert.equal(displayMetricsFor(record, 'kg').weight.value, kg);
+    assert.deepEqual(record, original);
+  }
+  assert.equal(displayMetricsFor(set('exact', 'bench', 107.5, 'lb').record, 'lb').weight.value, 107.5);
 });
 
 test('selected-unit context also governs inferred weight corrections; explicit units still win', () => {

@@ -1,14 +1,27 @@
-import { metricsFor, type Projection, type SetRecord } from '@spotr/domain';
+import { defaultConfidence, metricsFor, type Metrics, type Projection, type SetRecord } from '@spotr/domain';
 
 export type WeightUnit = 'kg' | 'lb';
 
 /** Convert only the view/parser context; event records retain their entered units. */
 export function metricsInUnit(record: SetRecord, unit: WeightUnit) {
-  const metrics = metricsFor(record);
+  return convertMetrics(metricsFor(record), unit);
+}
+
+export function convertMetrics(metrics: Metrics, unit: WeightUnit) {
   if (!metrics.weight || metrics.weight.unit === unit) return metrics;
   const kilograms = metrics.weight.value * (metrics.weight.unit === 'lb' ? 0.45359237 : 1);
   return { ...metrics, weight: { value: unit === 'kg' ? kilograms : kilograms / 0.45359237, unit } };
 }
+
+/** Practical plates for converted display only; parsing and stored events stay exact. */
+export function displayMetrics(metrics: Metrics, unit: WeightUnit) {
+  const converted = convertMetrics(metrics, unit);
+  if (!converted.weight || metrics.weight?.unit === unit) return converted;
+  const increment = unit === 'kg' ? defaultConfidence.kgIncrement : defaultConfidence.lbIncrement;
+  const rounded = Math.round(converted.weight.value / increment) * increment;
+  return { ...converted, weight: { unit, value: rounded || converted.weight.value } };
+}
+export function displayMetricsFor(record: SetRecord, unit: WeightUnit) { return displayMetrics(metricsFor(record), unit); }
 
 export function weightText(value: number) {
   return String(Number(value.toFixed(2)));

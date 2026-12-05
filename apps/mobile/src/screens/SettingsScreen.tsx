@@ -3,7 +3,6 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { BackgroundListeningSettings } from '../native/BackgroundListeningSettings';
-import { restDurations } from '../restTimer';
 import { Button, colors, Screen, s, Tabs } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
 import { surfaces } from '../ui/surfaces';
@@ -26,15 +25,6 @@ export default function SettingsScreen() {
           <View role="radiogroup" accessibilityLabel="Weight unit" style={styles.segments}>
             {(['kg', 'lb'] as const).map(unit => <Choice key={unit} label={unit} selected={app.preferences?.weightUnit === unit}
               onPress={() => { void app.updatePreferences({ weightUnit: unit }); }} />)}
-          </View>
-        </View>
-        <View style={styles.divider} />
-        <View style={styles.field}>
-          <View style={styles.field}><Text style={styles.label}>Default rest</Text><Text style={styles.detail}>Used when an exercise has no rest time set.</Text></View>
-          <View role="radiogroup" accessibilityLabel="Default rest" style={styles.segments}>
-            {restDurations.map(seconds => <Choice key={seconds} label={seconds === 60 ? '1 min' : seconds === 120 ? '2 min' : '90 sec'}
-              accessibilityLabel={`Default rest: ${seconds} seconds`} selected={app.preferences?.restSeconds === seconds}
-              onPress={() => { void app.updatePreferences({ restSeconds: seconds }); }} />)}
           </View>
         </View>
       </View>

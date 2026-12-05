@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, s } from './components';
-import { exerciseSetRows, metricsInUnit, weightText, type WeightUnit } from '../workoutPresentation';
+import { displayMetricsFor, exerciseSetRows, weightText, type WeightUnit } from '../workoutPresentation';
 import { surfaces } from './surfaces';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
@@ -32,8 +32,8 @@ export function SetTable({ state, exerciseId, unit, compact = false }: { state: 
 }
 
 function SetLine({ record, number, previous, compact, unit }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean; unit: WeightUnit }) {
-  const { reps, weight } = metricsInUnit(record, unit);
-  const prior = previous ? metricsInUnit(previous, unit) : null;
+  const { reps, weight } = displayMetricsFor(record, unit);
+  const prior = previous ? displayMetricsFor(previous, unit) : null;
   const [entry] = useState(() => new Animated.Value(1));
   useEffect(() => {
     let mounted = true;
