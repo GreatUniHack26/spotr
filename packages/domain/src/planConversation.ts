@@ -139,7 +139,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
 export function planAction(raw: string) {
   const text = numeric(raw).replace(/’/g, "'").trim();
   if (negated(text)) return null;
-  if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:\s+(?:now|please))*[.!?]*$/.test(text)) {
+  if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(text)) {
     return { kind: 'finish' } as const;
   }
   if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;

@@ -115,3 +115,7 @@ test('a day answer with exercise targets takes priority over starting the workou
   assert.equal(turn("Let's do day two", initial.draft), null);
   assert.equal(planAction("Let's do day two").index, 1);
 });
+
+test('recognizes a polite finish request with a punctuation separator', () => {
+  assert.deepEqual(planAction('Finish my workout, please'), { kind: 'finish' });
+});
