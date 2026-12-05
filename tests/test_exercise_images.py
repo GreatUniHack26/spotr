@@ -1,6 +1,25 @@
+import hashlib
+import json
 import unittest
 
-from tools.bundle_exercise_images import match_images
+from tools.bundle_exercise_images import match_images, pinned_images
+
+
+class PinnedImageTests(unittest.TestCase):
+    def test_uses_source_ids_and_skips_missing_or_unrelated_paths(self):
+        records = [
+            {"id": "Barbell_Bench_Press_-_Medium_Grip",
+             "images": ["Other/0.jpg", "Barbell_Bench_Press_-_Medium_Grip/1.jpg",
+                        "Barbell_Bench_Press_-_Medium_Grip/0.jpg"]},
+            {"id": "Kettlebell_Halo", "images": []},
+        ]
+        data = json.dumps(records).encode()
+        lock = {"name": "Free Exercise DB", "sha256": hashlib.sha256(data).hexdigest(), "record_count": 2}
+        catalogue = [{"id": "4e14c155-4dde-55f4-8451-59f9feefb4e2"}, {"id": "3e82e670-cc05-5efc-bbd4-772556309523"}]
+        self.assertEqual(pinned_images(data, lock, catalogue),
+                         {catalogue[0]["id"]: "Barbell_Bench_Press_-_Medium_Grip/1.jpg"})
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            pinned_images(data + b" ", lock, catalogue)
 
 
 def exercise(id_, name, aliases=(), language=2):

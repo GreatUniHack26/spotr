@@ -1,7 +1,7 @@
 import type { Weight } from '@spotr/domain';
 import type { EquipmentPreference } from '@spotr/domain/equipmentPreference';
 import { exerciseEquipment } from '@spotr/domain/exerciseEquipment';
-import { exerciseImages } from '@spotr/domain/exerciseImages';
+import { exerciseImage } from '@spotr/domain/exerciseImages';
 import { customEquipmentOptions, loadGuidance, type CustomEquipment } from '@spotr/domain/loadGuidance';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
@@ -12,7 +12,7 @@ import { Button, colors, s } from './components';
 export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight, editable = false }: {
   id: string; name: string; labelStyle?: StyleProp<TextStyle>; onSelect?: () => void; disabled?: boolean; weight?: Weight; editable?: boolean;
 }) {
-  const image = exerciseImages[id];
+  const image = exerciseImage(id);
   const [failedUrl, setFailedUrl] = useState<string>();
   const [creditId, setCreditId] = useState<string>();
   const [saved, setSaved] = useState<{ id: string; equipment: readonly string[]; preference: EquipmentPreference | null }>();
@@ -81,10 +81,12 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
         onPress={onSelect} style={styles.select}>{label}<Text style={s.muted}>+</Text></Pressable> : label}
     </View>
     {showCredit && image && <View style={styles.credit}>
-      <Text style={s.caption}>{image.title ? `${image.title} · ` : ''}{image.author} · via wger</Text>
+      <Text style={s.caption}>{image.source === 'wger'
+        ? `${image.title ? `${image.title} · ` : ''}${image.author} · via wger`
+        : 'Free Exercise DB · Original photographer not documented'}</Text>
       <View style={s.row}>
         <CreditLink label="Image source" url={image.sourceUrl} />
-        <CreditLink label={image.license} url={image.licenseUrl} />
+        <CreditLink label={image.source === 'wger' ? image.license : 'Repository license'} url={image.licenseUrl} />
       </View>
     </View>}
     {editable && <View style={styles.credit}>

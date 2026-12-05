@@ -13,9 +13,9 @@ provides a deterministic importer.
 | Source | [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db) | [`database/catalogue/spotr-supplement-v1.json`](../../database/catalogue/spotr-supplement-v1.json) |
 | Version | Commit `f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5` (27 Sep 2026), `dist/exercises.json` | `1` |
 | Integrity | SHA-256 `5bb747e3…d40bf`, 876 records ([lock file](../../database/catalogue/free-exercise-db.source.json)) | In repository |
-| Licence | [Unlicense](https://unlicense.org/) (public-domain dedication) | Spotr project data, written by the team |
-| Attribution required | No. We credit it voluntarily (below) | — |
-| Redistribution obligations | None. No share-alike, no notice requirement | — |
+| Licence | [Unlicense](https://unlicense.org/) for the repository; see the separate photo provenance note below | Spotr project data, written by the team |
+| Attribution required | No for the catalogue data. We credit it voluntarily (below) | — |
+| Redistribution obligations | None for the catalogue data. No share-alike, no notice requirement | — |
 | Stable source key | Upstream `id` (e.g. `Barbell_Bench_Press_-_Medium_Grip`) stored as `exercises.source_key` | `key` (e.g. `running_outdoor`) |
 
 Voluntary credit shown on the app's About screen: *"Exercise list includes data from Free Exercise DB
@@ -25,35 +25,41 @@ Voluntary credit shown on the app's About screen: *"Exercise list includes data 
 
 | Dataset | Why not |
 | --- | --- |
-| [wger](https://github.com/wger-project/wger) | Exercise data is CC-BY-SA with a licence on each entry. We would owe per-exercise attribution, and share-alike would apply to the derived catalogue we ship |
-| ExerciseDB-style APIs and datasets | Licences differ between code and media, or the data is commercial or API-only. A hosted API also doesn't fit an offline-first catalogue |
+| [wger](https://github.com/wger-project/wger) | Used for thumbnails missing from Free Exercise DB. Its image metadata documents reuse rights, but conservative matching found images for only 34 of our 891 exercises when used alone |
+| [wrkout/exercises.json](https://github.com/wrkout/exercises.json) | Upstream of Free Exercise DB with the same photo provenance concern. Its public repository has 873 exercise folders with images, only 846 of which use identical keys in our catalogue. Its advertised larger 2,500+ catalogue is a separate commercial offering |
+| [ExerciseDB](https://github.com/ExerciseDB/exercisedb-api) | Advertises 11,000+ exercises, but the API code's licence does not establish reuse rights for the media, and we did not find a pinned open media dataset mapping to the existing catalogue |
 | Fully hand-curated list | No licence risk, but much smaller coverage. We kept curation as a supplement |
 
 ## What we import, and what we don't
 
 Imported: `id`, `name`, `category`, `equipment` and `force` (`force` only feeds the measurement defaults).
 
-**Excluded: `instructions`, `images`**, muscles, level and mechanic. The Unlicense covers the repository,
-but Free Exercise DB says it was restructured from [wrkout/exercises.json](https://github.com/wrkout/exercises.json),
-and neither project documents where the original instruction text and photos came from. Exercise names
-and categories are factual, so they carry low risk. Prose and photographs carry more. If we want
-instructions or media later, we write or commission our own. The importer never writes
-`exercises.instructions` and clears it if it finds one set. A test enforces this.
+**Excluded from the database importer: `instructions`, `images`**, muscles, level and mechanic.
+The importer never writes `exercises.instructions` and clears it if it finds one set. A test
+enforces this. The mobile client generates thumbnail references separately.
 
 The profile separately bundles factual primary-muscle tags through
 `scripts/catalogue/bundle_muscles.py`, using the same pinned source and UUIDs.
-No Free Exercise DB prose or images are included; see [profile rankings](profile-rankings.md).
+No Free Exercise DB prose or photos are bundled; see [profile rankings](profile-rankings.md).
 
 ## Exercise thumbnails
 
-Spotr uses remotely hosted [wger exercise images](https://wger.de/) for matched
-exercises. Run `python3 tools/bundle_exercise_images.py` to refresh the
-image metadata keyed by existing Spotr exercise IDs. The generator uses English
-names and aliases, skips ambiguous matches, and accepts only imagery with a
-named author and a CC BY, CC BY-SA, or CC0 license. It does not import wger
-exercise descriptions or photos into the bundle. Image credits, the source
-link, and the applicable license are available by tapping a thumbnail.
-Unmatched exercises and images unavailable offline show a placeholder; exercise
+Spotr uses one remotely hosted Free Exercise DB photo per matching exercise,
+pinned to the catalogue commit and mapped by source ID. This covers 873
+exercises directly plus one wger fallback: 874 of 891 in total. No photos are bundled.
+On 2026-12-05, Mohamed accepted the undocumented photo provenance to increase
+coverage. The repository's Unlicense is not proof of rights to each photo:
+[wrkout's contributing guide](https://github.com/wrkout/exercises.json/blob/master/CONTRIBUTING.md#exercise-images)
+says the photos were scraped from the internet, that the project does not own
+the copyright, and advises against commercial use.
+
+Run `python3 tools/bundle_exercise_images.py` to refresh the compact image paths
+and metadata. For exercises without a pinned photo, the generator falls back
+to [wger](https://wger.de/) images, matching English names and aliases without
+ambiguity and requiring a named author and a CC BY, CC BY-SA, or CC0 licence.
+Tap a thumbnail for its source and either wger's author and image licence or
+Free Exercise DB's repository licence and provenance note. The client uses disk
+caching and shows a placeholder for unmatched or unavailable images. Exercise
 search, creation, and logging do not require a connection.
 
 ## Normalisation rules
