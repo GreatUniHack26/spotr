@@ -130,14 +130,13 @@ const exerciseKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+
 const exerciseModifier = /^(?:incline[ds]?|decline[ds]?|flat|seated|standing|lying|kneeling|assisted|weighted|bodyweight|barbells?|dumbbells?|kettlebells?|cables?|machine|smith|front|back|wide|narrow|neutral|close|reverse|grip|unilateral|single|alternating|arms?|legs?)$/;
 const dumbbellPress = /^(?:dumbbell|db) press$/i;
 
-function routineExerciseMatches(days: WorkoutPlan['days'], name: string) {
-  const entries = days.flatMap(day => day.exercises.map(item => ({ day, item })));
-  const find = (query: string) => {
+function rankedExerciseMatches<T>(entries: readonly T[], name: string, exerciseFor: (entry: T) => Exercise) {
+  const find = (query: string, eligible = entries) => {
     const queryTokens = new Set(query.split(' '));
     let bestTier = Infinity, fewestModifiers = Infinity;
-    let matches: typeof entries = [];
-    for (const entry of entries) {
-      const { exercise } = entry.item;
+    let matches: T[] = [];
+    for (const entry of eligible) {
+      const exercise = exerciseFor(entry);
       const names = [exercise.name, ...exercise.aliases].map(exerciseKey);
       const exact = names.includes(query) || (names[0] === 'dumbbell bench press' && dumbbellPress.test(query));
       const phrase = names.some(name => ` ${name} `.includes(` ${query} `));
@@ -161,8 +160,20 @@ function routineExerciseMatches(days: WorkoutPlan['days'], name: string) {
   for (const key of keys) {
     const matches = find(key);
     if (matches.length) return matches;
+    if (key.startsWith('barbell ')) {
+      const compatible = entries.filter(entry =>
+        !/\b(?:dumbbells?|kettlebells?|cables?|machine|smith|bodyweight)\b/.test(exerciseKey(exerciseFor(entry).name)));
+      const implied = find(key.slice('barbell '.length), compatible);
+      if (implied.length) return implied;
+    }
   }
   return keys.some(key => dumbbellPress.test(key)) ? find('dumbbell bench') : [];
+}
+
+function routineExerciseMatches(days: WorkoutPlan['days'], name: string) {
+  return rankedExerciseMatches(
+    days.flatMap(day => day.exercises.map(item => ({ day, item }))), name, entry => entry.item.exercise,
+  );
 }
 
 export function routineRemovalReply(raw: string, removal: RoutineRemoval): Reply | null {
@@ -339,8 +350,11 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   const days = targetedDay ? [targetedDay] : plan.days;
   const swapPairs = verb === 'swap' ? [...detail.matchAll(/\s+(?:for|with)(?=\s)/gi)].map(marker =>
     [detail, detail.slice(0, marker.index), detail.slice(marker.index + marker[0].length).trim()]) : [];
+  const swapTargets = (name: string) => rankedExerciseMatches(
+    catalogue.filter(exercise => exercise.repBased !== false), name, exercise => exercise,
+  );
   const swapPair = swapPairs.find(([, name, replacement]) =>
-    routineExerciseMatches(days, name).length && resolve(replacement)) ?? swapPairs[0];
+    routineExerciseMatches(days, name).length && swapTargets(replacement).length) ?? swapPairs[0];
   const valueFirst = /^(?:set|change)\b/.test(verb) ? /^to\s+(.+?)\s+for\s+(.+)$/i.exec(detail) : null;
   const pair = valueFirst ? [valueFirst[0], valueFirst[2], valueFirst[1]] :
     verb === 'swap' ? swapPair :
@@ -366,8 +380,9 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     day.exercises.splice(index, 1);
     return confirmRemoval(`${item.exercise.name} on ${day.name}`);
   } else if (verb === 'swap') {
-    const replacement = pair && resolve(pair[2]);
+    const [replacement, ...alternatives] = swapTargets(pair?.[2] ?? '');
     if (!replacement) return say('Say “swap” followed by the old exercise and “for” the new exercise.');
+    if (alternatives.length) return say(`Which exercise? Matches: ${[replacement, ...alternatives].map(exercise => exercise.name).join(', ')}.`);
     item.exercise = replacement;
   } else if (verb === 'move') {
     const position = Number(normalizeNumbers(stripEditFillers(pair?.[2] ?? '').replace(/^position\s+/i, ''))) - 1;

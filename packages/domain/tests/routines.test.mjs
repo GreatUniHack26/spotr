@@ -464,6 +464,28 @@ test('existing routine and exercise names are tried before removing fillers', as
   assert.deepEqual(swap.plan.days[0].exercises.map(item => item.exercise.name), [row.name, personalCurl.name]);
 });
 
+test('swap resolves both exercises with the ranked matcher and aliases', async () => {
+  const { store, uuid, events } = memory();
+  const exercises = [
+    { id: 'bench', name: 'Bench Press', category: 'strength', aliases: ['bench'] },
+    { id: 'row', name: 'Seated Cable Rows', category: 'strength', aliases: ['seated row'] },
+  ];
+  await savePlan(store, { name: 'Strength', days: exercises.map(exercise => ({
+    name: exercise.name, exercises: [{ exercise, sets: 3, reps: 8 }],
+  })) }, uuid, 'manual');
+  const plans = savedPlans(events);
+  const edit = text => routineConversation(text, plans, exercises, null);
+  const source = edit('Swap barbell bench press for seated row on day 1');
+  assert.equal(source?.kind, 'save');
+  assert.equal(source.plan.days[0].exercises[0].exercise.name, 'Seated Cable Rows');
+  const target = edit('Swap seated row for barbell bench press on day 2');
+  assert.equal(target?.kind, 'save');
+  assert.equal(target.plan.days[1].exercises[0].exercise.name, 'Bench Press');
+  const partial = edit('Swap bench for cable rows on day 1');
+  assert.equal(partial?.kind, 'save');
+  assert.equal(partial.plan.days[0].exercises[0].exercise.name, 'Seated Cable Rows');
+});
+
 test('chat edits persist on the same routine streams and cover routine editor operations', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, planConversation('Make a one-day plan named Strength: day 1 bench press 3x8 and squat 3x8', null, catalogue).plan,
