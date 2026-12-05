@@ -60,6 +60,7 @@ export type Projection = {
   lastSetEventId: string | undefined;
   lastSetRemovalId?: string;
   activeBlock: Block | undefined;
+  nextExercise: Block | undefined;
 };
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 export const eventOrder = (a: WorkoutEvent, b: WorkoutEvent) => a.lamport - b.lamport ||
@@ -114,7 +115,8 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
             if (record.status === 'planned') plannedAtStart.set(record.id, projected);
           }
         }
-        activeBlockId = snapshot?.blocks[0]?.id;
+        const sessionBlocks = operations.flatMap(op => op.op === 'block.put' ? [op.block] : []);
+        activeBlockId = snapshot ? (sessionBlocks.length ? sessionBlocks : [...snapshot.blocks]).sort(positionOrder)[0]?.id : undefined;
       }
       if (!workout) continue;
       if (!isSetUndo) lastCommandId = event.id;
@@ -123,7 +125,7 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
         case 'group.put': groups.set(operation.group.id, operation.group); break;
         case 'block.put':
           blocks.set(operation.block.id, operation.block);
-          if (!startingFromRoutine || !blocks.has(activeBlockId ?? '')) {
+          if (!startingFromRoutine) {
             activeBlockId = operation.block.id;
           }
           break;
@@ -157,6 +159,22 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
   const completedSetEvents = new Map(visibleSets.filter(set => set.record.status === 'completed')
     .map(set => [set.record.id, set.eventId]));
   const latestSet = setEvents.reverse().find(set => completedSetEvents.get(set.setId) === set.eventId);
+  const activeBlock = visibleBlocks.find(block => block.id === activeBlockId) ?? visibleBlocks.at(-1);
+  const setsByBlock = new Map<string, ProjectedSet[]>();
+  for (const set of visibleSets) {
+    const prior = setsByBlock.get(set.record.block_id);
+    if (prior) prior.push(set);
+    else setsByBlock.set(set.record.block_id, [set]);
+  }
+  const activeSets = activeBlock && setsByBlock.get(activeBlock.id);
+  const nextExercise = !archived && workout.status === 'active' && activeBlock && activeSets &&
+    activeSets.some(({ record }) => record.status === 'completed' && plannedAtStart.has(record.id)) &&
+    !activeSets.some(({ record }) => record.status === 'planned')
+    ? visibleBlocks.slice(visibleBlocks.indexOf(activeBlock) + 1).find(block => {
+      const sets = setsByBlock.get(block.id);
+      return !sets || sets.some(({ record }) => record.status === 'planned');
+    })
+    : undefined;
   return {
     streamId, workout, archived, lastCommandId, ...(routineId && { routineId }),
     groups: [...groups.values()].sort(positionOrder),
@@ -166,7 +184,7 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
     ...(latestSet && setupSets.get(latestSet.setId)?.has(latestSet.eventId) && { lastSetRemovalId: latestSet.setId }),
     timers: [...timers.values()].filter(timer => (!timer.block_id || blocks.has(timer.block_id)) &&
       (!timer.set_id || (sets.has(timer.set_id) && blocks.has(sets.get(timer.set_id)!.record.block_id)))),
-    activeBlock: visibleBlocks.find(block => block.id === activeBlockId) ?? visibleBlocks.at(-1),
+    activeBlock, nextExercise,
   };
 }
 
@@ -215,8 +233,11 @@ export function compile(
     operations.push({ op: 'workout.create', name: 'Workout', notes: '', started_at: env.now, timezone: env.timezone, routine_snapshot: null });
   }
   if (exercise && (intent.kind === 'start' || exercise.id !== activeBlock?.exercise_id)) {
-    const planned = state?.blocks.find(block => block.exercise_id === exercise.id &&
-      state.sets.some(({ record }) => record.block_id === block.id && record.status === 'planned'));
+    const planned = state?.blocks.find(block => {
+      if (block.exercise_id !== exercise.id) return false;
+      const sets = state.sets.filter(({ record }) => record.block_id === block.id);
+      return (sets.length === 0 && !!state.routineId) || sets.some(({ record }) => record.status === 'planned');
+    });
     activeBlock = planned ?? {
       id: env.uuid(), exercise_id: exercise.id, exercise_name: exercise.name,
       category: exercise.category, position: (state?.blocks.at(-1)?.position ?? -1) + 1, group_id: null, notes: '',

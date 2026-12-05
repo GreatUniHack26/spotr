@@ -1,7 +1,58 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { defaultExerciseCatalogue, makeWorkoutCommands, parseCommand } from '@spotr/domain';
+import { defaultExerciseCatalogue, makeWorkoutCommands, parseCommand, startPlanDay } from '@spotr/domain';
+
+test('the planned-set prompt follows exercise positions, skips finished blocks, and clears on undo or switch', async () => {
+  const events = [];
+  const now = () => '2026-12-05T09:00:00.000Z';
+  const store = {
+    listEvents: async () => events,
+    async append(stream_id, body) {
+      const order = events.length + 1;
+      const event = { ...body, id: randomUUID(), stream_id, owner_id: 'owner', device_id: 'device',
+        schema_version: 1, occurred_at: now(), device_sequence: order, lamport: order };
+      events.push(event);
+      return event;
+    },
+  };
+  const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+  const commands = makeWorkoutCommands(store, clock);
+  const [bench, squat, deadlift, row] = ['Bench Press', 'Barbell Squat', 'Deadlift', 'Barbell Row']
+    .map(name => ({ id: randomUUID(), name, category: 'strength', aliases: [] }));
+  const block = (exercise, position) => ({ id: randomUUID(), exercise_id: exercise.id, exercise_name: exercise.name,
+    category: exercise.category, position, group_id: null, notes: '' });
+  const first = block(bench, 0);
+  const middle = block(squat, 1);
+  const unplanned = block(row, 2);
+  const last = block(deadlift, 3);
+  const planned = (block, position) => ({ id: randomUUID(), block_id: block.id, position, status: 'planned',
+    set_type: 'working', targets: [], actual: [], review_state: 'confirmed', performed_at: null, notes: '' });
+  await startPlanDay(store, events, { routine_id: randomUUID(), at_event_id: randomUUID(), name: 'Strength',
+    dayName: 'Monday', notes: '', groups: [], blocks: [last, unplanned, first, middle],
+    sets: [planned(first, 0), planned(first, 1), planned(middle, 2), planned(last, 3)] },
+  { ...clock, now: now(), timezone: 'UTC' });
+
+  const state = () => commands.project(events);
+  const log = (source, exercise) => commands.execute({ kind: 'log', metrics: { reps: 8 }, exercise }, state(), source, 'confirmed');
+  assert.equal(state().activeBlock.exercise_id, bench.id);
+  assert.equal(state().nextExercise, undefined);
+  await log('manual');
+  assert.equal(state().nextExercise, undefined);
+  await log('voice');
+  assert.equal(state().nextExercise.exercise_id, squat.id);
+  await commands.execute({ kind: 'undo', target: 'set' }, state(), 'manual', 'confirmed');
+  assert.equal(state().nextExercise, undefined);
+  await log('manual', squat);
+  assert.equal(state().nextExercise.exercise_id, row.id);
+  await log('manual', bench);
+  assert.equal(state().nextExercise.exercise_id, row.id);
+  await log('manual', row);
+  assert.equal(state().activeBlock.position, 2);
+  assert.equal(state().nextExercise, undefined);
+  await log('manual', deadlift);
+  assert.equal(state().nextExercise, undefined);
+});
 
 test('undoing the opening named set preserves its workout and later exercises', async () => {
   const events = [];
