@@ -122,6 +122,9 @@ Each is in `apps/web/src/components`.
 
 ## Motion
 
+Full values (every spring, curve, loop, the glass recipe and the bubble's shader and motion), with
+SwiftUI equivalents: [motion.md](motion.md). Vector and 3D assets: [assets/](assets/).
+
 | Purpose | Value |
 | --- | --- |
 | Standard ease | `cubic-bezier(0.16, 1, 0.3, 1)` (fast out, long settle) |
