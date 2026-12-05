@@ -48,6 +48,14 @@ test('an explicit draft rename wins over workout commands while exercising', () 
   }
 });
 
+test('a workout question is acknowledged without adding exercises to the draft', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  const text = 'How many reps should I do for 3 sets on bench press?';
+  assert.deepEqual(workoutConversation(text, draft, undefined, undefined, new Map(), 'kg'),
+    { questionReply: 'That’s a question, not a plan entry. Tell me which exercise and targets you’d like to add.' });
+  assert.equal(planConversation(text, draft, defaultExerciseCatalogue), null);
+});
+
 test('an occupied machine with a name does not rename a workout draft', () => {
   const draft = { name: 'Strength', days: [] };
   const text = 'the machine called Leg Press is occupied';

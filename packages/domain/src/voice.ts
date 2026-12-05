@@ -106,6 +106,16 @@ const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correc
 const questionLead = /^(?:what|how|where|when|why|(?:can|could|should|may|would) (?:i|we))\b/;
 const completedSetLead = /^(?:i|we) (?:(?:have|ve) )?(?:did|finished|completed|performed|logged)\b/;
 const selfCorrectionLead = /^(?:actually|(?:what )?i meant)\b/;
+const isQuestionClause = (clause: string) => {
+  const request = normalizeRequest(tokens(clause).join(' '));
+  return questionLead.test(request) && !selfCorrectionLead.test(request);
+};
+
+export function isWorkoutQuestion(text: string) {
+  return /\?\s*$/.test(text) || text.split(/(?<=[.!?;,])\s+/).some(isQuestionClause) ||
+    text.split(/[.!?;]\s+/).some(clause => /^which\b/.test(normalizeRequest(tokens(clause).join(' '))));
+}
+
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
@@ -185,7 +195,6 @@ export function parseCommandResult(
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
   if ((logClause || completedSetLead.test(request)) && logClauses.slice(1).some(clause =>
     selfCorrectionLead.test(normalizeRequest(tokens(clause).join(' '))))) return { multipleSets: true };
-  const isQuestionClause = (clause: string) => questionLead.test(normalizeRequest(tokens(clause).join(' ')));
   if (logClause && logClauses.some(isQuestionClause)) {
     return parseWithoutClauses(isQuestionClause) ?? { multipleSets: true };
   }
@@ -247,12 +256,8 @@ export function parseCommandResult(
   const correction = correctionMarker.test(correctionCommand);
   if (correction && ordinalSet.test(request)) return unclear;
   if (!correction) {
-    const question = /\?\s*$/.test(transcript.text) ||
-      logClauses.some(isQuestionClause) ||
-      transcript.text.split(/[.!?;]\s+/).some(clause =>
-        /^which\b/.test(normalizeRequest(tokens(clause).join(' '))));
     const alternative = /\b(?:what else|alternatives? to|substitutes? for|replacement for)\b/.test(request);
-    if (!logClause && (question || alternative)) return null;
+    if (!logClause && (isWorkoutQuestion(transcript.text) || alternative)) return null;
   }
   for (let from = 0; from < words.length; from++) {
     if (!startsNumber(words[from])) continue;

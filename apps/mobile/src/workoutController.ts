@@ -404,6 +404,12 @@ export function useWorkoutController(openVoice?: () => void) {
       if (source === 'voice') void speak(recommendation.reply);
       return;
     }
+    if (conversation?.questionReply) {
+      setParsed(null);
+      setStatus(conversation.questionReply);
+      if (source === 'voice') void speak(conversation.questionReply);
+      return;
+    }
     if (workout && conversation) {
       const plan = 'plan' in conversation ? conversation.plan : null;
       const action = 'action' in conversation ? conversation.action : null;

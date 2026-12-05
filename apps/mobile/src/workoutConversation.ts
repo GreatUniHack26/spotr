@@ -1,4 +1,4 @@
-import { coachRequest, defaultExerciseCatalogue, planAction, planConversation,
+import { coachRequest, defaultExerciseCatalogue, isWorkoutQuestion, parseCommandResult, planAction, planConversation,
   type Block, type CoachHistory, type Exercise, type PlanDraft, type Unit } from '@spotr/domain';
 
 export const commandDiscarded = 'Command discarded.';
@@ -16,5 +16,9 @@ export function workoutConversation(
   const plan = draft && planConversation(text, draft, defaultExerciseCatalogue);
   if (plan) return { plan } as const;
   const action = planAction(text);
-  return action ? { action } as const : null;
+  if (action) return { action } as const;
+  if (draft && isWorkoutQuestion(text) && !parseCommandResult({ text }, defaultExerciseCatalogue, unit)) {
+    return { questionReply: 'That’s a question, not a plan entry. Tell me which exercise and targets you’d like to add.' } as const;
+  }
+  return null;
 }
