@@ -71,3 +71,10 @@ test('"workout done" and friends finish the workout; ordinary sets do not', asyn
   for (const text of ['done', 'bench 80 for 8', 'one more set then im done later', "I'm done with bench"])
     assert.equal(workoutDone(text), false, text);
 });
+
+test('set-count chatter is dropped before parsing', async () => {
+  const { withoutSetChatter } = await import('../src/voice/session.ts');
+  assert.equal(withoutSetChatter("I'm on number two now I did 85 kg of six traps"), 'I did 85 kg of six traps');
+  assert.equal(withoutSetChatter('I just did my second set of bench 85 kg for six reps'), 'I just did bench 85 kg for six reps');
+  assert.equal(withoutSetChatter('bench 80 for 8'), 'bench 80 for 8');
+});

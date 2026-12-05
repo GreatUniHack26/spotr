@@ -6,7 +6,8 @@ const parts = (text: string) => [...text.matchAll(/[a-z0-9]+/gi)];
 const filler = /^(?:alright|okay|ok|so|um|uh|oh|right|yo|hello|hi|hey|and)$/;
 const maxLeadingFillers = 2;
 const normalize = (text: string) => parts(text).map(word => word[0].toLowerCase()).join(' ');
-const defaultAliases = ['hey spot her', 'hey spotted', 'a spotter', 'hey sporter'].map(alias => alias.split(' '));
+// "harry potter" and "hey potter" are how the iPhone recognizer heard "hey spotter" in testing.
+const defaultAliases = ['hey spot her', 'hey spotted', 'a spotter', 'hey sporter', 'harry potter', 'hey potter', 'hey spotty'].map(alias => alias.split(' '));
 const leadingFillers = new Set(['oh', 'uh', 'um', 'okay', 'ok']);
 const phoneticKey = (word: string) => word
   .replace(/([b-df-hj-np-tv-z])\1+/g, '$1')

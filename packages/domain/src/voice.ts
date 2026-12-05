@@ -109,7 +109,7 @@ function repairSpeech(words: string[]) {
   const labels = words.map((word, i) => {
     if (!startsNumber(words[i - 1])) return word;
     if (/^keylows?$/.test(word)) return 'kilos';
-    if (word === 'wraps' && (!words[i + 1] || /^(?:at|with|on|please)$/.test(words[i + 1]))) return 'reps';
+    if (/^(?:wraps|traps|raps|reps?)$/.test(word) && (!words[i + 1] || /^(?:at|with|on|please|now)$/.test(words[i + 1]))) return 'reps';
     return word;
   });
   return labels.map((word, i) => {

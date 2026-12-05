@@ -36,10 +36,11 @@ import { voiceSilenceMs, type RealtimeSession } from './voice/realtime';
 import { allowRecordingHaptics } from './voice/recordingHaptics';
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, commandTranscript, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
-import { canFinishWhileListening, confirmationReply, nextExerciseCue, workoutDone, shouldAutoListen, voiceCaptureFallback } from './voice/session';
+import { canFinishWhileListening, confirmationReply, nextExerciseCue, withoutSetChatter, workoutDone, shouldAutoListen, voiceCaptureFallback } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
 import { customExercise, knownExercises, newExerciseName } from './voice/customExercise';
 import { voiceLog } from './voice/debugLog';
+import { workoutAnswer } from './voice/questions';
 import { draftCommand, draftMs, exerciseNamed, fillDraft, nextSlot, slotQuestions, weightWithoutReps, type SetDraft, type Slot } from './voice/missingSet';
 import { commandDiscarded, greeting, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
@@ -521,6 +522,12 @@ export function useWorkoutController(openVoice?: () => void) {
     }
     if (await answerGreeting(result.text, source)) return;
     if (await answerDraft(result.text, source)) return;
+    const answer = workoutAnswer(result.text, state, exercises);
+    if (answer) {
+      setStatus(answer);
+      if (source === 'voice') void speak(answer);
+      return;
+    }
     const confirmationHint = conversation.isActive()
       ? 'Say “confirm” to save, or “discard” to cancel.'
       : 'Type yes or no, or tap Confirm or Discard.';
@@ -632,10 +639,12 @@ export function useWorkoutController(openVoice?: () => void) {
       if (source === 'voice') replyQuietly(reply);
       return;
     }
-    const outcome = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
+    const plain = source === 'voice' ? withoutSetChatter(result.text) : result.text;
+    const parseable = plain === result.text ? result : { ...result, text: plain, words: undefined };
+    const outcome = parseCommandResult(parseable, exercises, preferences?.weightUnit ?? 'kg', prior);
     if (outcome && 'multipleSets' in outcome) {
       setParsed(null);
-      const prompt = 'What were the reps and weight for one set? Log each set separately.';
+      const prompt = 'Reps and weight for that set?';
       setStatus(prompt);
       if (source === 'voice') void speak(prompt);
       return;
@@ -663,7 +672,7 @@ export function useWorkoutController(openVoice?: () => void) {
     if (source === 'manual' && !command.inferredCorrection && !command.exerciseNeedsConfirmation) {
       return commitWithFeedback(command, source, 'confirmed');
     }
-    const decision = decideTranscript(command, result, priorFor(command.intent));
+    const decision = decideTranscript(command, parseable, priorFor(command.intent));
     if (decision === 'reask') {
       setStatus('I’m not sure about the numbers. Please say the command again.');
       if (source === 'voice') playFeedback(voiceFeedback.reask);

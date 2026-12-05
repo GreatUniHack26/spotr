@@ -124,13 +124,15 @@ export function createLocalContinuousRecognizer({
           if (!words || words === lastPartial) return;
           lastPartial = words;
           clearTimeout(timer);
-          const complete = conversation!.isComplete?.(words);
+          // Act early only on a whole command; anything else waits for the recognizer's own end
+          // of sentence, so a pause mid-sentence never splits it (and loses the wake phrase).
+          if (!conversation!.isComplete?.(words)) return;
           timer = setTimeout(() => {
             handled = text;
             lastPartial = '';
             feedbackUtterance = false;
             deliver(words, segments);
-          }, complete ? Math.min(completeSilenceMs, silenceMs) : silenceMs);
+          }, Math.min(completeSilenceMs, silenceMs));
         }
 
         function deliver(text: string, segments: readonly Segment[]) {

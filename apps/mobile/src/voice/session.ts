@@ -51,3 +51,14 @@ export function workoutDone(text: string) {
   const said = text.toLowerCase().replace(/[’']/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
   return /^(?:(?:ok(?:ay)?|alright|right) )?(?:(?:the )?(?:workout|session|training) (?:is )?(?:done|finished|over|complete)|(?:im|were|i am|we are) (?:all )?(?:done|finished)(?: (?:for today|for the day|training|with the workout))?|(?:thats|that is) (?:it|all) for (?:today|the day)|(?:end|finish|stop|complete) (?:the |my )?(?:workout|session)|done for (?:today|the day))(?: (?:thanks|thank you|please))?$/.test(said);
 }
+
+/**
+ * Drops set-count chatter that isn't part of the set ("I'm on number two now", "my second set
+ * of"), which the parser otherwise reads as a count of several sets.
+ */
+export function withoutSetChatter(text: string) {
+  return text
+    .replace(/\b(?:i'?m|i am|we'?re|this is|that was)\s+(?:on\s+)?(?:set\s+)?(?:number\s+)?(?:one|two|three|four|five|six|\d+)(?:\s+now)?\b[,.]?/gi, ' ')
+    .replace(/\bmy\s+(?:first|second|third|fourth|fifth|last|next|\d+(?:st|nd|rd|th))\s+set(?:\s+of)?\b/gi, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
