@@ -52,10 +52,10 @@ export const localRecognizer: SpeechRecognizer = {
     recognition.onresult = event => {
       const results = Array.from(event.results, localSpeechTranscript);
       const text = results.map(result => result.text).filter(Boolean).join(' ');
-      if (text) {
-        transcript = { text, words: results.flatMap(result => result.words ?? []), recognition: 'on_device' };
-        onTranscript(text);
-      }
+      transcript = text && Array.from(event.results).every(result => result.isFinal)
+        ? { text, words: results.flatMap(result => result.words ?? []), recognition: 'on_device' }
+        : null;
+      if (text) onTranscript(text);
     };
     recognition.onend = () => { done = true; resolveEnd(); onEnd?.(); };
     recognition.start();

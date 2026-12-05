@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decide, decideTranscript, parseCommand } from '@spotr/domain';
 import { createLocalContinuousRecognizer } from '../src/voice/local-continuous.web.ts';
-import { localSpeechTranscript } from '../src/voice/local.web.ts';
+import { localRecognizer, localSpeechTranscript } from '../src/voice/local.web.ts';
 import { afterWakePhrase } from '../src/voice/wake.ts';
 
 test('web hands-free asks for local recognition and only dispatches finalized wake-gated commands', async t => {
@@ -73,6 +73,32 @@ test('browser confidence placeholders use parser-only logging without bypassing 
   }
   const low = result('log 6 reps', 0.79);
   assert.equal(decideTranscript(parseCommand(low, []), low), 'reask');
+});
+
+test('web push-to-talk previews text but returns only a fully final result', async t => {
+  let instance;
+  class Recognition {
+    static async available() { return 'available'; }
+    processLocally = false;
+    constructor() { instance = this; }
+    start() {}
+    stop() { this.onend(); }
+  }
+  Object.defineProperty(globalThis, 'SpeechRecognition', { value: Recognition, configurable: true });
+  t.after(() => { delete globalThis.SpeechRecognition; });
+  const result = (transcript, isFinal) => Object.assign([{ transcript, confidence: 1 }], { isFinal });
+  for (const [results, expected] of [
+    [[result('log 6 reps', false)], null],
+    [[result('log 6 reps', true), result('for 60 kilos', false)], null],
+    [[result('log 6 reps', true)], 'log 6 reps'],
+  ]) {
+    const previews = [];
+    const capture = await localRecognizer.start({ saveAudio: false, onTranscript: text => previews.push(text) });
+    instance.onresult({ results });
+    assert.deepEqual(previews, [results.map(entry => entry[0].transcript).join(' ')]);
+    const { transcript } = await capture.stop();
+    assert.equal(transcript?.text ?? null, expected);
+  }
 });
 
 test('quiet browser ends never exhaust retries, but repeated audio-capture errors do', async t => {

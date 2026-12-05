@@ -5,7 +5,7 @@ import { decideTranscript, parseCommand } from '@spotr/domain';
 
 registerHooks({
   resolve(specifier, context, next) {
-    if (context.parentURL?.endsWith('/src/voice/local-continuous.ios.ts')) {
+    if (context.parentURL?.endsWith('/src/voice/local-continuous.ios.ts') || context.parentURL?.endsWith('/src/voice/local.ts')) {
       if (specifier === 'expo' || specifier === 'expo-speech-recognition') {
         return { url: `spotr-local-test:${specifier}`, shortCircuit: true };
       }
@@ -30,6 +30,7 @@ const say = (transcript, isFinal = true, startTimeMillis = 0, confidence = 0.95)
 const calls = { started: [], stopped: 0, aborted: 0 };
 globalThis.__localSpeechTest = {
   supportsOnDeviceRecognition: () => true, isRecognitionAvailable: () => true,
+  requestPermissionsAsync: async () => ({ granted: true }),
   getMicrophonePermissionsAsync: async () => ({ granted: true }),
   getStateAsync: async () => 'inactive',
   addListener(event, callback) {
@@ -43,6 +44,19 @@ globalThis.__localSpeechTest = {
 
 const { createLocalContinuousRecognizer } = await import('../src/voice/local-continuous.ios.ts');
 const { createLocalContinuousRecognizer: createUnavailable } = await import('../src/voice/local-continuous.ts');
+const { localRecognizer } = await import('../src/voice/local.ts');
+
+test('iOS push-to-talk previews interim text without returning it as a command', async () => {
+  for (const isFinal of [false, true]) {
+    const previews = [];
+    const capture = await localRecognizer.start({ saveAudio: false, onTranscript: text => previews.push(text) });
+    say('log 6 reps', isFinal, 0, 1);
+    assert.deepEqual(previews, ['log 6 reps']);
+    emit('end');
+    const { transcript } = await capture.stop();
+    assert.equal(transcript?.text ?? null, isFinal ? 'log 6 reps' : null);
+  }
+});
 
 async function start(t, options = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });

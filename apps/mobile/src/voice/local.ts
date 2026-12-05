@@ -35,10 +35,13 @@ export const localRecognizer: SpeechRecognizer = {
       native.addListener('result', event => {
         const result = event.results[0];
         if (!result?.transcript) return;
-        const words = event.isFinal ? result.segments.map(segment => ({
-          text: segment.segment, confidence: normalizeLocalConfidence(segment.confidence),
-        })) : undefined;
-        transcript = { text: result.transcript, words, recognition: 'on_device' };
+        transcript = event.isFinal ? {
+          text: result.transcript,
+          words: result.segments.map(segment => ({
+            text: segment.segment, confidence: normalizeLocalConfidence(segment.confidence),
+          })),
+          recognition: 'on_device',
+        } : null;
         onTranscript(result.transcript);
       }),
       native.addListener('audioend', event => { uri = event.uri; }),
