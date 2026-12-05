@@ -115,3 +115,16 @@ test('a denied Live Activity never starts recording, and a late acknowledgment s
   assert.deepEqual(calls, [false, 'start', true, 'stop']);
   assert.equal(recording, false);
 });
+
+test('background shortcut failure cleans up a capture that was not detected as hands-free', async () => {
+  let microphoneOpen = false;
+  await startBackgroundWorkout({
+    async startWorkout() { return workout; },
+    async prepare() { return true; },
+    isRecording: () => false,
+    async startRecording() { microphoneOpen = true; },
+    async complete(recording) { assert.equal(recording, false); return true; },
+    async stopRecording() { assert.equal(microphoneOpen, true); microphoneOpen = false; },
+  });
+  assert.equal(microphoneOpen, false);
+});

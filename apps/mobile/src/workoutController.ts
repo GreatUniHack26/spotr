@@ -991,8 +991,15 @@ export function useWorkoutController(openVoice?: () => void) {
         weightUnit: preferences?.weightUnit ?? 'kg',
         startWorkout: startWorkoutIfNeeded, prepare, complete,
         isRecording: () => Boolean(realtime.current || localContinuous.current),
-        async startRecording() { if (handsFree) await startVoice(true); },
-        stopRecording: endVoice,
+        async startRecording() {
+          if (handsFree) await startVoice(true, true);
+          else setStatus('Hands-free listening is off. Tap the microphone to speak, or type a command.');
+        },
+        async stopRecording() {
+          if (!capture.current && !realtime.current && !localContinuous.current && !startingCapture.current) return;
+          await endVoice();
+          setStatus('Microphone unavailable for the workout shortcut. Tap the microphone to speak, or type a command.');
+        },
       });
     },
   });
