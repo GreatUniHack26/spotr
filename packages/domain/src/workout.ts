@@ -11,7 +11,7 @@ export type SetRecord = {
   status: 'planned' | 'completed' | 'skipped'; targets: Measurement[]; actual: Measurement[];
   review_state: 'unreviewed' | 'check_me' | 'confirmed'; performed_at: string | null; notes: string;
 };
-type RoutineSnapshot = { routine_id: string; at_event_id: string; name: string; notes: string; groups: Group[]; blocks: Block[]; sets: SetRecord[] };
+export type RoutineSnapshot = { routine_id: string; at_event_id: string; name: string; notes: string; groups: Group[]; blocks: Block[]; sets: SetRecord[] };
 type Workout = { name: string; notes: string; started_at: string; timezone: string };
 type Timer = {
   id: string; block_id: string | null; set_id: string | null; started_at: string;
@@ -37,7 +37,9 @@ export type WorkoutEvent = EventBody & {
 };
 export interface WorkoutStore {
   listEvents(): Promise<WorkoutEvent[]>;
-  append(streamId: string, body: EventBody): Promise<WorkoutEvent>;
+  /** If provided, reject atomically unless the append-only event count is unchanged. */
+  append(streamId: string, body: EventBody, expectedEventCount?: number): Promise<WorkoutEvent>;
+  appendBatch(entries: readonly { streamId: string; body: EventBody }[]): Promise<WorkoutEvent[]>;
 }
 export interface WorkoutCommands {
   project(events: readonly WorkoutEvent[]): Projection | null;
@@ -48,6 +50,7 @@ type ProjectedSet = { record: SetRecord; eventId: string; deviceId: string };
 export type Projection = {
   streamId: string;
   workout: Workout & { status: 'active' | 'completed' | 'abandoned'; ended_at: string | null };
+  routineId?: string;
   archived: boolean;
   groups: Group[];
   blocks: Block[];
@@ -82,15 +85,18 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
   const groups = new Map<string, Group>();
   const blocks = new Map<string, Block>();
   const sets = new Map<string, ProjectedSet>();
+  const plannedAtStart = new Map<string, ProjectedSet>();
   const setEvents: { eventId: string; setId: string }[] = [];
   const timers = new Map<string, Timer>();
   let workout: Projection['workout'] | undefined;
+  let routineId: string | undefined;
   let archived = false;
   let activeBlockId: string | undefined;
   let lastCommandId: string | undefined;
   for (const event of ordered) {
     if (event.event_type !== 'command' || enabled.get(event.id) === false) continue;
     const operations = event.payload.operations;
+    const startingFromRoutine = operations.some(op => op.op === 'workout.create' && op.routine_snapshot);
     const [first] = operations;
     const isSetUndo = operations.length === 1 && first.op === 'entity.remove' &&
       first.entity_type === 'set' && setupSets.has(first.entity_id);
@@ -98,9 +104,17 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
       if (operation.op === 'workout.create') {
         workout = { ...operation, status: 'active', ended_at: null };
         const snapshot = operation.routine_snapshot;
-        for (const group of snapshot?.groups ?? []) groups.set(group.id, group);
-        for (const block of snapshot?.blocks ?? []) blocks.set(block.id, block);
-        for (const set of snapshot?.sets ?? []) sets.set(set.id, { record: set, eventId: event.id, deviceId: event.device_id });
+        routineId = snapshot?.routine_id;
+        if (!operations.some(op => op.op === 'block.put')) {
+          for (const group of snapshot?.groups ?? []) groups.set(group.id, group);
+          for (const block of snapshot?.blocks ?? []) blocks.set(block.id, block);
+          for (const record of snapshot?.sets ?? []) {
+            const projected = { record, eventId: event.id, deviceId: event.device_id };
+            sets.set(record.id, projected);
+            if (record.status === 'planned') plannedAtStart.set(record.id, projected);
+          }
+        }
+        activeBlockId = snapshot?.blocks[0]?.id;
       }
       if (!workout) continue;
       if (!isSetUndo) lastCommandId = event.id;
@@ -109,20 +123,28 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
         case 'group.put': groups.set(operation.group.id, operation.group); break;
         case 'block.put':
           blocks.set(operation.block.id, operation.block);
-          activeBlockId = operation.block.id;
+          if (!startingFromRoutine || !blocks.has(activeBlockId ?? '')) {
+            activeBlockId = operation.block.id;
+          }
           break;
         case 'set.put': {
           const prior = sets.get(operation.set.id);
-          const conflict = prior && prior.deviceId !== event.device_id && operation.corrects_event_id !== prior.eventId;
+          const conflict = prior && prior.record.status !== 'planned' && prior.deviceId !== event.device_id &&
+            operation.corrects_event_id !== prior.eventId;
           const record = conflict ? { ...operation.set, review_state: 'check_me' as const } : operation.set;
-          sets.set(record.id, { record, eventId: event.id, deviceId: event.device_id });
+          const projected = { record, eventId: event.id, deviceId: event.device_id };
+          sets.set(record.id, projected);
+          if (startingFromRoutine && record.status === 'planned') plannedAtStart.set(record.id, projected);
           setEvents.push({ eventId: event.id, setId: record.id });
           break;
         }
         case 'timer.put': timers.set(operation.timer.id, operation.timer); break;
-        case 'entity.remove':
-          ({ group: groups, block: blocks, set: sets, timer: timers })[operation.entity_type].delete(operation.entity_id);
+        case 'entity.remove': {
+          const planned = isSetUndo ? plannedAtStart.get(operation.entity_id) : undefined;
+          if (planned) sets.set(operation.entity_id, planned);
+          else ({ group: groups, block: blocks, set: sets, timer: timers })[operation.entity_type].delete(operation.entity_id);
           break;
+        }
         case 'stream.archive': archived = true; break;
         case 'stream.restore': archived = false; break;
       }
@@ -136,7 +158,7 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
     .map(set => [set.record.id, set.eventId]));
   const latestSet = setEvents.reverse().find(set => completedSetEvents.get(set.setId) === set.eventId);
   return {
-    streamId, workout, archived, lastCommandId,
+    streamId, workout, archived, lastCommandId, ...(routineId && { routineId }),
     groups: [...groups.values()].sort(positionOrder),
     blocks: visibleBlocks,
     sets: visibleSets.sort((a, b) => positionOrder(a.record, b.record)),
@@ -169,7 +191,7 @@ export function lastSet(state: Projection | null) {
   return state?.sets.filter(set => set.record.block_id === state.activeBlock?.id && set.record.status === 'completed').at(-1);
 }
 
-function measurements(metrics: Metrics) {
+export function measurements(metrics: Metrics) {
   const out: Measurement[] = [{
     measurement_id: '00000000-0000-4000-8000-000000000001', code: 'reps',
     label: 'Repetitions', dimension: 'count', value: metrics.reps, unit: 'rep',
@@ -193,7 +215,9 @@ export function compile(
     operations.push({ op: 'workout.create', name: 'Workout', notes: '', started_at: env.now, timezone: env.timezone, routine_snapshot: null });
   }
   if (exercise && (intent.kind === 'start' || exercise.id !== activeBlock?.exercise_id)) {
-    activeBlock = {
+    const planned = state?.blocks.find(block => block.exercise_id === exercise.id &&
+      state.sets.some(({ record }) => record.block_id === block.id && record.status === 'planned'));
+    activeBlock = planned ?? {
       id: env.uuid(), exercise_id: exercise.id, exercise_name: exercise.name,
       category: exercise.category, position: (state?.blocks.at(-1)?.position ?? -1) + 1, group_id: null, notes: '',
     };
@@ -212,9 +236,11 @@ export function compile(
   } else {
     if (!activeBlock) throw new Error('Start an exercise first.');
     if (intent.kind === 'log') {
+      const planned = state?.sets.find(({ record }) => record.block_id === activeBlock?.id && record.status === 'planned')?.record;
       operations.push({ op: 'set.put', corrects_event_id: null, set: {
-        id: env.uuid(), block_id: activeBlock.id, position: (state?.sets.at(-1)?.record.position ?? -1) + 1,
-        set_type: 'working', status: 'completed', targets: [], actual: measurements(intent.metrics),
+        id: planned?.id ?? env.uuid(), block_id: activeBlock.id,
+        position: planned?.position ?? (state?.sets.at(-1)?.record.position ?? -1) + 1,
+        set_type: 'working', status: 'completed', targets: planned?.targets ?? [], actual: measurements(intent.metrics),
         review_state: env.review, performed_at: env.now, notes: '',
       } });
     } else {
@@ -227,8 +253,11 @@ export function compile(
           review_state: env.review,
         } });
       } else {
+        const planned = state?.sets.find(({ record }) => record.block_id === activeBlock?.id && record.status === 'planned')?.record;
         operations.push({ op: 'set.put', corrects_event_id: null, set: {
-          ...previous.record, id: env.uuid(), position: (state?.sets.at(-1)?.record.position ?? -1) + 1,
+          ...previous.record, id: planned?.id ?? env.uuid(),
+          position: planned?.position ?? (state?.sets.at(-1)?.record.position ?? -1) + 1,
+          targets: planned?.targets ?? [],
           performed_at: env.now, review_state: env.review,
         } });
       }
@@ -242,9 +271,27 @@ export function makeWorkoutCommands(
 ): WorkoutCommands {
   return {
     project: currentWorkout,
-    execute(intent, state, source, review) {
+    async execute(intent, state, source, review) {
+      let expectedEventCount: number | undefined;
+      // Completion removes a workout from the active projection, but its final
+      // command must remain undoable until another workout takes its place.
+      if (!state && intent.kind === 'undo' && intent.target !== 'set') {
+        const events = await store.listEvents();
+        expectedEventCount = events.length;
+        if (currentWorkout(events)) throw new Error('The active workout changed. Try undo again.');
+        const streams = new Set([...events].sort(eventOrder).reverse().map(event => event.stream_id));
+        for (const stream of streams) {
+          const completed = replay(events, stream);
+          if (!completed) continue;
+          const last = events.find(event => event.id === completed.lastCommandId);
+          if (!completed.archived && completed.workout.status === 'completed' && last?.event_type === 'command' &&
+              last.payload.operations.length === 1 && last.payload.operations[0].op === 'workout.update' &&
+              last.payload.operations[0].status === 'completed') state = completed;
+          break;
+        }
+      }
       const candidate = compile(intent, state, { uuid: clock.uuid, now: clock.now(), timezone: clock.timezone(), source, review });
-      return store.append(candidate.streamId, candidate.body);
+      return store.append(candidate.streamId, candidate.body, expectedEventCount);
     },
   };
 }

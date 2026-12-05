@@ -3,7 +3,7 @@ const deviceHeader = 'X-Spotr-Device-Id';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const extensions = {
   'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/aac': 'aac',
-  'audio/x-m4a': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/m4a': 'm4a',
+  'audio/x-m4a': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/m4a': 'm4a', 'video/mp4': 'mp4',
 };
 const increment = `
 if tonumber(redis.call('GET', KEYS[1]) or '0') >= tonumber(ARGV[1]) or
@@ -92,6 +92,14 @@ export function createVoiceHandler({ env, defaultCloudVoiceId, isCloudVoiceId, f
         body.set('language_code', 'eng');
         body.set('tag_audio_events', 'false');
         body.set('timestamps_granularity', 'word');
+        let keytermLength = 0;
+        for (const term of new Set(url.searchParams.getAll('keyterms').map(value => value.trim()))) {
+          if (!term || term.length > 50 || term.split(/\s+/).length > 5 || /[<>{}\[\]\\]/.test(term)) continue;
+          if (keytermLength + term.length > 1000) break;
+          body.append('keyterms', term);
+          keytermLength += term.length;
+          if (body.getAll('keyterms').length === 100) break;
+        }
         body.set('file', new Blob([bytes], { type: mime }), `command.${extensions[mime]}`);
       } else {
         const bytes = await readBody(request, 4096);

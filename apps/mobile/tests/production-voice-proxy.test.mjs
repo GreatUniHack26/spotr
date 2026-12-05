@@ -56,9 +56,13 @@ test('production proxy forwards allowlisted TTS, batch audio, and realtime minti
     assert.match(calls.at(-1)[0], new RegExp(`/${id ?? defaultCloudVoiceId}/stream\\?enable_logging=false$`));
     assert.equal(JSON.parse(calls.at(-1)[1]).model_id, 'eleven_flash_v2_5');
   }
-  const transcription = await voice(post('transcribe', Buffer.from('wav'), 'audio/wav'));
+  const transcription = await voice(post(
+    'transcribe?keyterms=hey+spotr&keyterms=bench+press&keyterms=eight&keyterms=eight&keyterms=%5Bbad%5D',
+    Buffer.from('wav'), 'audio/wav',
+  ));
   assert.deepEqual(await transcription.json(), { text: 'eight reps', words: [] });
   assert.equal(calls.at(-1)[1].get('model_id'), 'scribe_v2');
+  assert.deepEqual(calls.at(-1)[1].getAll('keyterms'), ['hey spotr', 'bench press', 'eight']);
   assert.equal(await calls.at(-1)[1].get('file').text(), 'wav');
   assert.deepEqual(await (await voice(post('realtime-token'))).json(), { token: 'ephemeral', zeroRetention: true });
   assert.match(calls.at(-1)[0], /realtime_scribe\?max_session_duration_seconds=300$/);

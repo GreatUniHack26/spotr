@@ -68,6 +68,16 @@ function number(words: string[]): number | null {
   return null;
 }
 
+export function parseWeightQuantity(text: string, defaultUnit: Unit): Weight | undefined {
+  const input = text.trim().replace(/([a-z])-(?=[a-z])/gi, '$1 ');
+  if (!/^(?:\d*\.?\d+\s*[a-z]*|[a-z]+(?:\s+[a-z]+)*)$/i.test(input)) return undefined;
+  const words = tokens(input);
+  const last = words.at(-1) ?? '';
+  const unit = Object.hasOwn(unitNames, last) ? unitNames[last] : undefined;
+  const value = number(unit ? words.slice(0, -1) : words);
+  return value !== null && value > 0 ? { value, unit: unit ?? defaultUnit } : undefined;
+}
+
 function readNumber(words: readonly string[], from: number, covered?: ReadonlySet<number>) {
   let candidate: { to: number; value: number } | undefined;
   for (let to = from + 1; to <= Math.min(words.length, from + 8); to++) {
@@ -96,7 +106,6 @@ function repairSpeech(words: string[]) {
     return word;
   });
 }
-
 export function parseCommand(
   transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg', previous?: Metrics,
 ): Parsed | null {
@@ -121,10 +130,34 @@ const warmupPreface = new RegExp(`^\\s*after\\s+(?:(?:my|the|a)\\s+)?${warmupWor
 const warmupAside = new RegExp(`\\bafter (?:(?:my|the|a|i) )?${warmupWords}$`, 'i');
 const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/;
 const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correct|change|make|update|that was)\b)/;
+export const nextWorkoutProposalLead = /^(?:for )?(?:(?:the|my|our) )?next (?:workout|session)\b/;
+const questionLead = /^(?:what|how|where|when|why|does|do you think|(?:is|are|was|were) (?:that|this|it|those|these|they)|(?:can|could|should|may|would) (?:i|we))\b/;
+const completedSetLead = /^(?:i|we) (?:(?:have|ve) )?(?:did|got|finished|completed|performed|logged)\b/;
+const selfCorrectionLead = /^(?:actually|(?:what )?i meant)\b/;
+const futureCue = /\b(?:(?:and|then|but) )?(?:tomorrow|(?:for )?(?:(?:the|my|our) )?next (?:time|workout|session)|(?:i|we) (?:ll|will) use|(?:i|we) (?:m|re|am|are) planning|planning (?:on|to))\b/g;
+const futureScope = (phrase: string) => [...phrase.matchAll(futureCue)].find(match =>
+  !(/^(?:(?:the|my|our) )?next (?:workout|session)$/.test(match[0]) &&
+    /\b(?:start|begin|do|run|ready for) $/.test(phrase.slice(0, match.index))));
+export const hasFutureWorkoutIntent = (text: string) => futureScope(tokens(text).join(' ')) !== undefined;
+const clauseRequest = (phrase: string) => normalizeRequest(phrase.replace(/^(?:and|but) /, ''));
+const reportsCompletedSet = (request: string) =>
+  completedSetLead.test(request) || /\breps?\b.*\btoday\b/.test(request);
+export const isQuestionClause = (clause: string) => {
+  const request = normalizeRequest(tokens(clause).join(' ')).replace(/^or /, '');
+  const copulaQuestion = /\?\s*$/.test(clause) && /^(?:is|are|am|was|were)\b/.test(request);
+  return (questionLead.test(request) || nextWorkoutProposalLead.test(request) || copulaQuestion) && !selfCorrectionLead.test(request);
+};
+
+export function isWorkoutQuestion(text: string) {
+  return /\?\s*$/.test(text) || text.split(/(?<=[.!?;,])\s+/).some(isQuestionClause) ||
+    text.split(/[.!?;]\s+/).some(clause => /^which\b/.test(normalizeRequest(tokens(clause).join(' '))));
+}
+
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
-const metadataAfter = /^(?:percent(?:age)?|per cent|seconds?|secs?|minutes?|mins?|hours?|hrs?|sets)\b/;
+const performedSetCount = /\b(?:did|finished|completed|performed|logged)(?: (?:the|my|our|last|final|remaining))*$/;
+const metadataAfter = /^(?:percent(?:age)?|per cent|seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/;
 const exerciseQualifier = /^(?:incline[ds]?|decline[ds]?|flat|seated|standing|lying|kneeling|assisted|weighted|bodyweight|barbells?|dumbbells?|kettlebells?|cables?|machine|smith|wide|narrow|neutral|close|reverse|grip|unilateral|single|alternating|arms?|legs?)$/;
 const gripVariant = /\b(?:medium|close|wide|narrow|neutral|reverse|pronated|supinated|mixed|hammer|clean|overhand|underhand) grip\b/;
 
@@ -194,7 +227,108 @@ export function parseCommandResult(
   const original = tokens(transcript.text);
   const words = transcript.recognition || transcript.confidenceSource ? repairSpeech(original) : original;
   const request = normalizeRequest(words.join(' '));
+  const logClauses = transcript.text.split(/(?<=[.!?;,])\s+|(?=\bbut\s+)/i);
+  const logClause = logClauses.find(clause => /^log\b/.test(clauseRequest(tokens(clause).join(' '))));
+  const equipmentNote = (clause: string): [number, number] | undefined => {
+    const note = /^(.+?)\s+(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))(?:\s+(?:right now|now|at the moment|currently))?[.!;,]?$/i.exec(clause.trim());
+    if (!note) return;
+    const subject = tokens(note[1]);
+    if (/\b(?:log|cancel|undo|actually|reps?|sets?|not|never|dont|don t|didnt|didn t)\b/.test(subject.join(' '))) return;
+    if (!subject.some(word => Object.hasOwn(unitNames, word))) return [0, 0];
+    const equipment = tokens(note[1].replace(/^(?:but\s+)?(?:(?:the|a|an|those|these)\s+)?/i, ''));
+    const weight = readNumber(equipment, 0);
+    if (!weight || !Object.hasOwn(unitNames, equipment[weight.to])) return;
+    const implement = equipment[weight.to + 1];
+    if (!/^(?:dumbbells?|kettlebells?|barbells?|bars?|plates?|weights?|machines?)$/.test(implement)) return;
+    const description = equipment.slice(weight.to + 2);
+    if (description.some(word => Object.hasOwn(unitNames, word))) return;
+    const reportsLoad = /^(?:dumbbells?|kettlebells?)$/.test(implement) &&
+      /^(?:that )?i (?:used|was using)$/.test(description.join(' '));
+    if (!reportsLoad) return [0, 0];
+    const from = subject.length - equipment.length;
+    return [from, from + weight.to + 1];
+  };
+  const parseWithClauses = (retain: (clause: string) => [number, number] | undefined) => {
+    const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence })));
+    const aligned = scored?.map(word => word.text).join(' ') === original.join(' ') ? scored : undefined;
+    let from = 0;
+    const retained: string[] = [];
+    const retainedWords = [];
+    for (const clause of logClauses) {
+      const range = retain(clause);
+      const clauseWords = tokens(clause);
+      const to = from + clauseWords.length;
+      if (!range) {
+        retained.push(clause);
+        if (aligned) retainedWords.push(...aligned.slice(from, to));
+      } else if (range[0] < range[1]) {
+        retained.push(clauseWords.slice(...range).join(' ') + (/[.!?;,]$/.exec(clause)?.[0] ?? ''));
+        if (aligned) retainedWords.push(...aligned.slice(from + range[0], from + range[1]));
+      }
+      from = to;
+    }
+    return parseCommandResult({ ...transcript, text: retained.join(' '), words: aligned ? retainedWords : undefined },
+      catalogue, defaultUnit, previous);
+  };
+  if (logClause) {
+    const notes = new Map(logClauses.map(clause => [clause, equipmentNote(clause)] as const)
+      .filter((entry): entry is readonly [string, [number, number]] => entry[1] !== undefined));
+    if (notes.size) {
+      if ([...notes.values()].some(([from, to]) => from < to)) {
+        const log = parseWithClauses(clause => notes.has(clause) ? [0, 0] : undefined);
+        const load = log && 'intent' in log && log.intent.kind === 'log' ? log.intent.metrics.weight : undefined;
+        if (load) {
+          for (const [clause, [from, to]] of notes) {
+            const reported = tokens(clause).slice(from, to);
+            if (number(reported.slice(0, -1)) === load.value && unitNames[reported.at(-1) ?? ''] === load.unit) {
+              notes.set(clause, [0, 0]);
+            }
+          }
+          if ([...notes.values()].every(([from, to]) => from === to)) return log;
+        }
+      }
+      return parseWithClauses(clause => notes.get(clause));
+    }
+  }
+  const hasSetReport = logClause || logClauses.some(clause =>
+    reportsCompletedSet(clauseRequest(tokens(clause).join(' '))));
+  const nonLogRanges = new Map<string, [number, number]>();
+  let continuingPlan = false;
+  let hasFuture = false;
+  for (const clause of logClauses) {
+    const clauseWords = tokens(clause);
+    const phrase = clauseWords.join(' ');
+    const clauseBody = clauseRequest(phrase);
+    const planned = futureScope(phrase);
+    hasFuture ||= !!planned;
+    const reportsSet = /^log\b/.test(clauseBody) || reportsCompletedSet(clauseBody);
+    if ((continuingPlan && !reportsSet) || (hasSetReport && isQuestionClause(clause))) {
+      nonLogRanges.set(clause, [0, 0]);
+    } else if (planned) {
+      const prefix = phrase.slice(0, planned.index).trim();
+      let end = 0;
+      const completed = reportsCompletedSet(clauseRequest(prefix));
+      if (completed || (reportsSet && /^(?:(?:and|then|but) |(?:i|we) )/.test(planned[0]))) {
+        end = prefix.split(' ').length;
+      }
+      if (/\b(?:tomorrow|next (?:time|workout|session))$/.test(phrase) && Object.hasOwn(unitNames, clauseWords[end - 1])) {
+        const weight = clauseWords.findIndex((_, from) => readNumber(clauseWords, from)?.to === end - 1);
+        if (weight >= 0) end = /^(?:at|with)$/.test(clauseWords[weight - 1]) ? weight - 1 : weight;
+      }
+      nonLogRanges.set(clause, [0, end]);
+    }
+    continuingPlan = /,$/.test(clause) && (!!planned || (continuingPlan && !reportsSet));
+  }
+  if (hasFuture) {
+    const parsed = parseWithClauses(clause => nonLogRanges.get(clause));
+    return parsed && ('multipleSets' in parsed || ('intent' in parsed && parsed.intent.kind === 'log')) ? parsed : null;
+  }
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
+  if ((logClause || completedSetLead.test(request)) && logClauses.slice(1).some(clause =>
+    selfCorrectionLead.test(normalizeRequest(tokens(clause).join(' '))))) return { multipleSets: true };
+  if (nonLogRanges.size) {
+    return parseWithClauses(clause => nonLogRanges.get(clause)) ?? (logClause ? { multipleSets: true } : null);
+  }
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
   const aligned = scored.map(word => word.text).join(' ') === original.join(' ');
   const coverage: Pick<Parsed, 'partialConfidence' | 'speechRepair'> = {};
@@ -222,18 +356,6 @@ export function parseCommandResult(
   const command = preface ? normalizeRequest(words.slice(tokens(preface).length).join(' ')) : request;
   const correctionCommand = command.replace(correctionFillers, '');
   if (/ \bactually\b/.test(correctionCommand)) return { multipleSets: true };
-  for (let from = 0; from < words.length; from++) {
-    if (!startsNumber(words[from])) continue;
-    const count = readNumber(words, from);
-    if (!count) continue;
-    const { to, value } = count;
-    const afterCount = words.slice(to, to + 3).join(' ');
-    if ((value > 1 && words[to] === 'sets') ||
-      (mentionsWarmup && /^(?:(?:warm ?ups?|working) )?sets?\b/.test(afterCount))) return { multipleSets: true };
-    const multiplier = words[to] === 'x' ? readNumber(words, to + 1) : undefined;
-    if (multiplier && !Object.hasOwn(unitNames, words[multiplier.to])) return { multipleSets: true };
-    from = to - 1;
-  }
   if (request === 'undo' || request === 'scratch that') return action({ kind: 'undo' });
   if (/^undo (?:last )?set$/.test(request)) return action({ kind: 'undo', target: 'set' });
   if (/^(?:undo|scratch|take that back|remove|delete)\b/.test(request)) return null;
@@ -269,6 +391,24 @@ export function parseCommandResult(
   if (!words.length) return null;
   const correction = correctionMarker.test(correctionCommand);
   if (correction && ordinalSet.test(request)) return unclear;
+  if (!correction) {
+    const alternative = /\b(?:what else|alternatives? to|substitutes? for|replacement for)\b/.test(request);
+    if (!logClause && (isWorkoutQuestion(transcript.text) || alternative)) return null;
+  }
+  for (let from = 0; from < words.length; from++) {
+    if (!startsNumber(words[from])) continue;
+    const count = readNumber(words, from);
+    if (!count) continue;
+    const { to, value } = count;
+    const afterCount = words.slice(to, to + 3).join(' ');
+    const remaining = /^(?:left|remaining)$/.test(words[to + 1]);
+    const completed = performedSetCount.test(words.slice(0, from).join(' '));
+    if ((value > 1 && words[to] === 'sets' && (!remaining || completed)) ||
+      (mentionsWarmup && /^(?:(?:warm ?ups?|working) )?sets?\b/.test(afterCount))) return { multipleSets: true };
+    const multiplier = words[to] === 'x' ? readNumber(words, to + 1) : undefined;
+    if (multiplier && !Object.hasOwn(unitNames, words[multiplier.to])) return { multipleSets: true };
+    from = to - 1;
+  }
   const named = correction ? undefined : findLogExercises(words, catalogue);
   const permitsBareCount = named?.options.every(exercise => exercise.repBased !== false) ?? true;
   const bareCount = named?.covered.size
@@ -289,10 +429,12 @@ export function parseCommandResult(
     const { to, value } = candidate;
     const unit = Object.hasOwn(unitNames, words[to]) ? unitNames[words[to]] : undefined;
     const setNumber = !unit && numberedSetBefore.test(before);
+    const remainingSets = /^sets?$/.test(words[to]) && /^(?:left|remaining)$/.test(words[to + 1]);
     if (setNumber && (correction || mentionsWarmup)) return unclear;
+    if (words[to] === 'sets' && (!remainingSets || performedSetCount.test(before))) return null;
     if (words[to] === '%' || metadataAfter.test(words.slice(to, to + 2).join(' ')) ||
       (to + 1 === words.length && /^(?:rpe|rir)$/.test(words[to])) ||
-      setNumber || metadataBefore.test(before + ' ')) {
+      remainingSets || setNumber || metadataBefore.test(before + ' ')) {
       ignoredMetadata = true;
     } else {
       const repLabel = words[from - 1] === 'to' ? words[from - 2] : words[from - 1];

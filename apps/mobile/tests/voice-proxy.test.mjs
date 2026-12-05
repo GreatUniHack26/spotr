@@ -47,6 +47,21 @@ test('configured voice requests still need authorization', async () => {
   });
 });
 
+test('same-origin production adapter preserves the Scribe keyterms query', async () => {
+  const stub = `globalThis.fetch = async (url, { body }) => url === 'https://redis.example.test'
+    ? Response.json({ result: 1 })
+    : Response.json({ keyterms: body.getAll('keyterms'), audio: await body.get('file').text() })`;
+  await withProxy('not-a-real-provider-key', async origin => {
+    const response = await fetch(`${origin}/api/voice/transcribe?keyterms=bench+press&keyterms=eight`, {
+      method: 'POST', body: 'test audio',
+      headers: { 'X-Spotr-Device-Id': '26cfcee2-7ad3-49da-84a1-23b08f320fa3', 'Content-Type': 'audio/wav' },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { keyterms: ['bench press', 'eight'], audio: 'test audio' });
+  }, { args: ['--import', `data:text/javascript,${encodeURIComponent(stub)}`],
+    env: { VOICE_REDIS_REST_URL: 'https://redis.example.test', VOICE_REDIS_REST_TOKEN: 'test-redis-token' } });
+});
+
 test('only requests forwarded to the provider count toward the shared tester cap', async () => {
   const stub = 'globalThis.fetch = async () => new Response("{}")';
   await withProxy('not-a-real-provider-key', async origin => {

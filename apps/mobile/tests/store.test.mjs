@@ -5,19 +5,215 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { defaultExerciseCatalogue, makeWorkoutCommands, metricsFor, parseCommand, parseHevyRoutinePage } from '@spotr/domain';
+import { defaultExerciseCatalogue, finishWorkout, makeWorkoutCommands, metricsFor, nextPlanDay, parseCommand, parseHevyRoutinePage,
+  planConversation, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
 import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
-import { recentWorkoutActions } from '../src/ui/activity.ts';
+import { activityRows } from '../src/ui/activity.ts';
+import { parseSavedWorkingWeights, recordWorkingWeight, replaceWorkingWeight, workingWeightFor } from '../src/ui/workingWeight.ts';
+import { workoutConversation } from '../src/workoutConversation.ts';
 
 const migration = await readFile(new URL('../../../database/sqlite/001_initial.sql', import.meta.url), 'utf8');
 const assets = JSON.parse(await readFile(new URL('../src/data/clientAssets.json', import.meta.url), 'utf8'));
 const now = () => '2026-12-05T09:00:00.000Z';
 
+test('chat routes a plan name mentioning unavailable equipment to the plan builder', () => {
+  const route = (text, draft = null) => workoutConversation(text, draft, undefined, undefined, new Map(), 'kg');
+  const created = route('Create a workout plan called No Bench');
+  assert.equal(created?.plan?.kind, 'ask');
+  assert.equal(created.plan.draft.name, 'No Bench');
+  const afterWorkout = route('I finished my workout, create a workout plan called No Bench');
+  assert.equal(afterWorkout?.plan?.draft.name, 'No Bench');
+  const renamed = route('Rename the plan to Without a Bench', created.plan.draft);
+  assert.equal(renamed?.plan?.draft.name, 'Without a Bench');
+  assert.ok(route('I only have dumbbells, no bench', created.plan.draft)?.recommendation);
+});
+
+test('a self-cancelled set log acknowledges the discard instead of offering equipment advice', () => {
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Leg Press');
+  const active = { exercise_id: exercise.id };
+  const route = text => workoutConversation(text, null, active, undefined, new Map(), 'kg');
+  const text = 'Log 55 kg for 8 reps, the cable station is busy, actually cancel that';
+  assert.deepEqual(route(text), { discardedCommand: 'Command discarded.' });
+  assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null);
+  assert.match(route('The cable station is busy').recommendation.reply, /Instead of Leg Press/);
+});
+
+test('an explicit draft rename wins over workout commands while exercising', () => {
+  const draft = { name: 'Original', days: [] };
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Leg Press');
+  for (const name of ['10-Rep Monday', '5x5 Strength']) {
+    const route = workoutConversation(`Rename the plan to "${name}"`, draft, { exercise_id: exercise.id }, undefined, new Map(), 'kg');
+    assert.deepEqual(route?.plan?.draft, { ...draft, name });
+  }
+});
+
+test('a tentative day proposal updates the open draft instead of starting a saved workout', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  const route = text => workoutConversation(text, draft, undefined, undefined, new Map(), 'kg');
+  const result = route('Can we do Day 1 bench press 3x8?');
+  assert.equal(result?.plan?.kind, 'ask');
+  assert.deepEqual(result.plan.draft.days[0].exercises[0].target, { sets: 3, reps: 8 });
+  assert.equal(result.plan.draft.days[0].exercises[0].exercise.name, 'Barbell Bench Press - Medium Grip');
+  assert.deepEqual(route('Start Day 1'), { action: { kind: 'start', index: 0, label: undefined } });
+  assert.ok(route('How many reps should I do for Day 1?')?.questionReply);
+});
+
+test('a set log takes priority over a follow-up question about starting a plan', () => {
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Chest Press (Machine)');
+  for (const log of ['Log 60 kg for 8 reps', 'I did 60 kg for 8 reps']) {
+    const text = `${log}. Should I start Day 1 or rest?`;
+    assert.equal(workoutConversation(text, null, { exercise_id: exercise.id }, undefined, new Map(), 'kg'), null);
+    assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent, {
+      kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 },
+    });
+  }
+});
+
+test('questions about whether to start a plan get advice instead of a start action', () => {
+  const route = text => workoutConversation(text, null, undefined, undefined, new Map(), 'kg');
+  for (const text of ['Please should I start Day 1 or rest?', 'Should I start Day 1',
+    'Can we start Day 1 or rest?', 'Do you think I should start Day 1?']) {
+    const result = route(text);
+    assert.equal(result?.action, undefined, text);
+    assert.ok(result?.questionReply, text);
+  }
+  assert.equal(route('Please can we start Day 1?')?.action?.kind, 'start');
+});
+
+test('proposed workout targets go to advice rather than the set logger', () => {
+  for (const text of ['Do you think I should start my next workout at 60 kg for 8 reps',
+    'Should I start my next workout at 60 kg for 8 reps', 'For my next workout, 60 kg for 8 reps']) {
+    assert.ok(workoutConversation(text, null, undefined, undefined, new Map(), 'kg')?.questionReply, text);
+    assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null, text);
+  }
+});
+
+test('a separate rest alternative makes a workout start request advice', () => {
+  const text = 'Can we start Day 1? Or should I rest?';
+  const result = workoutConversation(text, null, undefined, undefined, new Map(), 'kg');
+  assert.equal(result?.action, undefined);
+  assert.ok(result?.questionReply);
+});
+
+test('a set after a workout advice question is still logged', () => {
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Chest Press (Machine)');
+  for (const log of ['Log 60 kg for 8 reps', 'I did 60 kg for 8 reps']) {
+    const text = `Should I start Day 1 or rest? ${log}.`;
+    assert.equal(workoutConversation(text, null, { exercise_id: exercise.id }, undefined, new Map(), 'kg'), null, text);
+    assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent, {
+      kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 },
+    }, text);
+  }
+});
+
+test('a complete next-workout proposal saves the open draft', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  const text = 'For my next workout, Day 1 bench press 3x8 and Day 2 squat 3x5';
+  const result = workoutConversation(text, draft, undefined, undefined, new Map(), 'kg');
+  assert.equal(result?.plan?.kind, 'save');
+  assert.deepEqual(result.plan.plan.days.map(day => day.exercises.map(({ sets, reps }) => [sets, reps])), [[[3, 8]], [[3, 5]]]);
+});
+
+test('a completed set does not inherit a planned load from the same message', () => {
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Chest Press (Machine)');
+  for (const followUp of [", next time I'll use 65 kg", ', for my next workout at 65 kg',
+    ', next time, 65 kg', ' at 65 kg next time', " and I'll use 65 kg", ", I'm planning to use 65 kg"]) {
+    const text = `Should I start Day 1 or rest? I did 8 reps${followUp}.`;
+    assert.equal(workoutConversation(text, null, { exercise_id: exercise.id }, undefined, new Map(), 'kg'), null, text);
+    assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent, {
+      kind: 'log', metrics: { reps: 8 },
+    }, text);
+  }
+});
+
+test('a trailing question does not add an exercise to the plan draft', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  for (const question of ['is that enough?', 'is 3x8 enough?']) {
+    const text = `For my next workout, Day 1 bench press 3x8, ${question}`;
+    const result = workoutConversation(text, draft, undefined, undefined, new Map(), 'kg');
+    assert.equal(result?.plan, undefined, text);
+    assert.ok(result?.questionReply, text);
+  }
+});
+
+test('future-dated commands do not act on the current workout', () => {
+  for (const text of ['Undo last set next time', 'Repeat the last set next workout',
+    'Start bench press tomorrow', 'Start Day 1 tomorrow', 'Start my next workout tomorrow']) {
+    const result = workoutConversation(text, null, undefined, undefined, new Map(), 'kg');
+    assert.equal(result?.action, undefined, text);
+    assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null, text);
+    assert.ok(result?.questionReply, text);
+  }
+  assert.equal(workoutConversation('Start my next workout', null, undefined, undefined, new Map(), 'kg')?.action?.kind, 'start');
+});
+
+test('a completed set after a future plan keeps only the reported metrics', () => {
+  for (const text of ["Next time I'll do 65 kg, but I got 8 reps at 60 kg today",
+    "Next time I'll do 65 kg, but I did 8 reps at 60 kg", "Next time I'll do 65 kg, 8 reps at 60 kg today",
+    'Next time I do not want to use 65 kg, but I got 8 reps at 60 kg today']) {
+    assert.equal(workoutConversation(text, null, undefined, undefined, new Map(), 'kg'), null, text);
+    assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent, {
+      kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 },
+    }, text);
+  }
+});
+
+test('a workout question is acknowledged without adding exercises to the draft', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  const text = 'How many reps should I do for 3 sets on bench press?';
+  assert.deepEqual(workoutConversation(text, draft, undefined, undefined, new Map(), 'kg'),
+    { questionReply: 'That’s a question, not a plan entry. Tell me which exercise and targets you’d like to add.' });
+  assert.equal(planConversation(text, draft, defaultExerciseCatalogue), null);
+});
+
+test('a target in a follow-up question does not turn the message into a draft entry', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  for (const text of ['Day 1 bench press, does 3x8 sound right?', 'Day 1 bench press, does 3x8 sound right']) {
+    assert.equal(planConversation(text, draft, defaultExerciseCatalogue), null);
+    assert.ok(workoutConversation(text, draft, undefined, undefined, new Map(), 'kg')?.questionReply);
+  }
+});
+
+test('an occupied machine with a name does not rename a workout draft', () => {
+  const draft = { name: 'Strength', days: [] };
+  const text = 'the machine called Leg Press is occupied';
+  const routed = workoutConversation(text, draft, undefined, undefined, new Map(), 'kg');
+  assert.match(routed?.recommendation?.reply ?? '', /Instead of Leg Press/);
+  assert.equal(draft.name, 'Strength');
+  for (const verb of ['Name', 'Call', 'Rename']) {
+    const renamed = workoutConversation(`${verb} my routine No Bench`, draft, undefined, undefined, new Map(), 'kg');
+    assert.equal(renamed?.plan?.draft.name, 'No Bench');
+  }
+});
+
 async function hevyRoutine() {
   const fixture = new URL('../../../packages/domain/tests/fixtures/hevy-routines.json', import.meta.url);
   return parseHevyRoutinePage(JSON.parse(await readFile(fixture, 'utf8'))).routines[0];
 }
+
+test('returning to an exercise in the same workout restores its working weight after reload', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = text => commitCommand(store, commands, parseCommand({ text }, defaultExerciseCatalogue).intent, 'manual', 'confirmed');
+    const first = commands.project(await run('start chest press'));
+    const blockId = first.activeBlock.id;
+    const initial = recordWorkingWeight({ blockId, weight: { value: 65, unit: 'kg' }, rir: 2 }, null, first.lastCommandId);
+    const updated = recordWorkingWeight({ ...initial, weight: { value: 67.5, unit: 'kg' } }, initial, first.lastCommandId);
+    await run('switch to leg press');
+    const reloaded = parseSavedWorkingWeights(JSON.stringify(replaceWorkingWeight([], blockId, updated)));
+    const returned = commands.project(await run('switch to chest press'));
+    assert.notEqual(returned.activeBlock.id, blockId);
+    assert.deepEqual(workingWeightFor(reloaded, returned.activeBlock.id, returned.blocks)?.weight, { value: 67.5, unit: 'kg' });
+    await finishWorkout(store, await store.listEvents(), now(), 'manual');
+    const newWorkout = commands.project(await run('start chest press'));
+    assert.equal(workingWeightFor(reloaded, newWorkout.activeBlock.id, newWorkout.blocks), null);
+  } finally {
+    db.close();
+  }
+});
 
 function connect(file) {
   const database = new DatabaseSync(file);
@@ -40,6 +236,113 @@ function connect(file) {
   };
 }
 
+test('creates a plan from chat, reopens SQLite, and starts separate workouts from its planned targets', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-plan-'));
+  const path = join(directory, 'workout.db');
+  let db = connect(path);
+  try {
+    const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+    let store = await createStore(db, migration, randomUUID, now);
+    const first = planConversation('Build a 2 day plan named Strength', null, defaultExerciseCatalogue);
+    const followUp = planConversation('Monday bench press 3x8 and squat 2x5; Thursday deadlift 3x5', first.draft, defaultExerciseCatalogue);
+    assert.equal(followUp.kind, 'save');
+    const routineEvents = await savePlan(store, followUp.plan, randomUUID, 'voice');
+    assert.deepEqual(routineEvents.map(event => event.lamport), [1, 2]);
+    assert.equal((await db.getAllAsync("SELECT * FROM streams WHERE kind = 'routine'")).length, 2);
+    db.close();
+    db = connect(path);
+    store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, clock);
+    const events = await store.listEvents();
+    const [plan] = savedPlans(events);
+    assert.equal(plan.name, 'Strength');
+    assert.deepEqual(activityRows(events).map(row => row.event), [...events].reverse());
+    assert.equal(commands.project(events), null);
+    assert.deepEqual(plan.days.map(day => day.dayName), ['Monday', 'Thursday']);
+    assert.equal(nextPlanDay(plan, events), 0);
+    const sessionClock = { ...clock, now: now(), timezone: 'UTC' };
+    const session = await startPlanDay(store, events, plan.days[0], sessionClock);
+    const sessionEvents = await store.listEvents();
+    const projection = commands.project(sessionEvents);
+    assert.deepEqual(projection.blocks.map(block => block.exercise_id), plan.days[0].blocks.map(block => block.exercise_id));
+    assert.equal(projection.activeBlock.id, projection.blocks[0].id);
+    assert.notEqual(projection.blocks[0].id, plan.days[0].blocks[0].id);
+    assert.equal(projection.sets.length, 5);
+    assert.ok(projection.sets.every(({ record }) => record.status === 'planned' && !record.actual.length));
+    assert.equal(projection.sets[0].record.targets[0].value, 8);
+    assert.equal(projection.routineId, plan.days[0].routine_id);
+    const progress = saved => activityRows(saved).filter(row => row.progress).map(({ progress: summary }) =>
+      summary.exercises.map(({ completed, planned }) => [completed, planned]));
+    assert.deepEqual(progress(sessionEvents), [[[0, 3], [0, 2]]]);
+    await assert.rejects(startPlanDay(store, sessionEvents, plan.days[1], sessionClock), /active workout/);
+    const updated = await commitCommand(store, commands, { kind: 'log', metrics: { reps: 7 } }, 'manual', 'confirmed');
+    const sets = commands.project(updated).sets;
+    assert.equal(sets.length, 5);
+    assert.equal(sets[0].record.status, 'completed');
+    assert.equal(sets[0].record.targets[0].value, 8);
+    assert.equal(sets[0].record.actual[0].value, 7);
+    assert.deepEqual(progress(updated), [[[1, 3], [0, 2]]]);
+    const withUndo = await commitCommand(store, commands, { kind: 'undo', target: 'set' }, 'manual', 'confirmed');
+    assert.equal(commands.project(withUndo).sets[0].record.status, 'planned');
+    const namedLog = await commitCommand(store, commands, {
+      kind: 'log', exercise: followUp.plan.days[0].exercises[1].exercise, metrics: { reps: 5 },
+    }, 'voice', 'confirmed');
+    assert.deepEqual(progress(namedLog), [[[0, 3], [1, 2]]]);
+    const namedUndo = await commitCommand(store, commands, { kind: 'undo', target: 'set' }, 'voice', 'confirmed');
+    assert.equal(commands.project(namedUndo).activeBlock.id, projection.blocks[1].id);
+    assert.equal(commands.project(namedUndo).sets.length, 5);
+    assert.deepEqual(progress(namedUndo), [[[0, 3], [0, 2]]]);
+    const completed = await commitCommand(store, commands, { kind: 'log', metrics: { reps: 8 } }, 'manual', 'confirmed');
+    await finishWorkout(store, completed, now(), 'manual');
+    const finished = await store.listEvents();
+    assert.equal(commands.project(finished), null);
+    assert.deepEqual(progress(finished), [[[0, 3], [1, 2]]]);
+    assert.equal(nextPlanDay(plan, finished), 1);
+    const next = await startPlanDay(store, finished, plan.days[1], sessionClock);
+    assert.notEqual(session.stream_id, next.stream_id);
+    assert.equal(commands.project(await store.listEvents()).sets.length, 3);
+    assert.deepEqual(progress(await store.listEvents()), [[[0, 3]], [[0, 3], [1, 2]]]);
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a concurrent workout start atomically rejects stale completion undo and finish writes', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+    const commands = makeWorkoutCommands(store, clock);
+    await commands.execute(parseCommand({ text: 'bench press, 80 kg for 8' }, defaultExerciseCatalogue).intent,
+      null, 'manual', 'confirmed');
+    const activeSnapshot = await store.listEvents();
+    const active = commands.project(activeSnapshot);
+    const finish = { event_type: 'command', target_event_id: null, payload: { source: 'manual', operations: [
+      { op: 'workout.update', name: active.workout.name, notes: '', started_at: active.workout.started_at,
+        timezone: 'UTC', status: 'completed', ended_at: now() },
+    ] } };
+    await store.append(active.streamId, finish);
+    let next;
+    const interrupted = makeWorkoutCommands({ ...store,
+      async append(stream, body, expectedCount) {
+        // Simulate another tab committing after execute's snapshot, before append's transaction.
+        next = await commands.execute(parseCommand({ text: 'start squat' }, defaultExerciseCatalogue).intent,
+          null, 'manual', 'confirmed');
+        return store.append(stream, body, expectedCount);
+      },
+    }, clock);
+    await assert.rejects(interrupted.execute({ kind: 'undo', target: 'action' }, null, 'manual', 'confirmed'), /data changed/);
+    const events = await store.listEvents();
+    assert.equal(commands.project(events).streamId, next.stream_id);
+    assert.equal(events.filter(event => event.event_type === 'undo').length, 0);
+    await assert.rejects(store.append(active.streamId, finish, events.length - 1), /data changed/);
+    await assert.rejects(finishWorkout(store, events, now(), 'manual', active.streamId), /active workout changed/);
+    await assert.rejects(finishWorkout(store, activeSnapshot, now(), 'manual', active.streamId), /data changed/);
+    assert.equal((await store.listEvents()).length, events.length);
+  } finally { db.close(); }
+});
+
 test('applies the accepted migration, reopens durable data and replays correction, same again and undo', async () => {
   assert.equal(assets.migration, migration);
   const directory = await mkdtemp(join(tmpdir(), 'spotr-sqlite-'));
@@ -50,6 +353,7 @@ test('applies the accepted migration, reopens durable data and replays correctio
     const run = async text => commands.execute(parseCommand({ text }, defaultExerciseCatalogue).intent,
       commands.project(await store.listEvents()), 'manual', 'confirmed');
     const start = await run('start bench press');
+    assert.ok(activityRows(await store.listEvents()).every(row => row.progress === null));
     const set = await run('60 kg for 8');
     const correction = await run('that was 7 reps');
     assert.equal(correction.payload.operations[0].corrects_event_id, set.id);
@@ -158,8 +462,8 @@ test('routine imports do not displace workout events from the Activity list', as
     await store.importRoutines(Array.from({ length: 50 }, () => routine));
     const events = await store.listEvents();
     assert.equal(events.length, 51);
-    assert.deepEqual(recentWorkoutActions(events), workoutEvents);
-    assert.deepEqual(recentWorkoutActions(events.slice(1)), []);
+    assert.deepEqual(activityRows(events).map(row => row.event), workoutEvents);
+    assert.deepEqual(activityRows(events.slice(1)), []);
   } finally {
     db.close();
   }

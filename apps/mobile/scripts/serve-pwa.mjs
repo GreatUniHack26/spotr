@@ -118,7 +118,7 @@ const server = createServer(async (request, response) => {
     if (url.pathname.startsWith('/api/voice/')) {
       const origin = request.headers.origin;
       const base = origin && new URL(origin).host === request.headers.host ? origin : `http://${request.headers.host ?? 'localhost'}`;
-      const incoming = new Request(new URL(url.pathname, base), {
+      const incoming = new Request(new URL(url.pathname + url.search, base), {
         method: request.method, headers: request.headers,
         ...(request.method === 'POST' ? { body: Readable.toWeb(request), duplex: 'half' } : {}),
       });
@@ -136,7 +136,8 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return response.writeHead(405).end();
-    const appRoutes = ['/', '/index.html', '/onboarding', '/activity', '/settings', '/voice'];
+    const appRoutes = ['/', '/index.html', '/onboarding', '/activity', '/settings', '/voice',
+      '/routines', '/workout', '/profile', '/workout-detail', '/ranking-info'];
     const name = decodeURIComponent(appRoutes.includes(url.pathname) ? '/index.html' : url.pathname);
     const path = resolve(root, `.${name}`);
     if (!path.startsWith(`${resolve(root)}${sep}`)) return response.writeHead(403).end();

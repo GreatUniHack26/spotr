@@ -21,13 +21,14 @@ export function deleteAudio(uri: string) {
   }
 }
 
-function voiceUrl(endpoint: string, route: string) {
+function voiceUrl(endpoint: string, route: string, keyterms: readonly string[] = []) {
   const url = new URL(endpoint);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) {
     throw new Error('The voice service needs an HTTPS URL.');
   }
   url.pathname = `/api/voice/${route}`;
   url.search = '';
+  for (const term of keyterms) url.searchParams.append('keyterms', term);
   return url.toString();
 }
 
@@ -45,9 +46,10 @@ export async function getProxyStatus(endpoint: string): Promise<ProxyStatus> {
   return 'unavailable';
 }
 
-async function request(settings: CloudSettings, route: string, body?: BodyInit, contentType = 'application/json', signal = AbortSignal.timeout(15_000)) {
+async function request(settings: CloudSettings, route: string, body?: BodyInit, contentType = 'application/json',
+  signal = AbortSignal.timeout(15_000), keyterms?: readonly string[]) {
   const device = await getActivationDeviceId();
-  return send(voiceUrl(settings.endpoint, route), {
+  return send(voiceUrl(settings.endpoint, route, keyterms), {
     method: 'POST', body, signal,
     headers: { 'X-Spotr-Device-Id': device, 'Content-Type': contentType },
   });
@@ -62,10 +64,10 @@ export async function realtimeTicket(settings: CloudSettings): Promise<{ token: 
   return { token, zeroRetention: zeroRetention !== false };
 }
 
-export async function transcribeAudio(settings: CloudSettings, uri: string): Promise<Transcript> {
+export async function transcribeAudio(settings: CloudSettings, uri: string, keyterms?: readonly string[]): Promise<Transcript> {
   const audio = Platform.OS === 'web' ? await (await fetch(uri)).blob() : new File(uri);
   const contentType = audio.type || (uri.endsWith('.wav') ? 'audio/wav' : 'audio/mp4');
-  const response = await request(settings, 'transcribe', audio, contentType);
+  const response = await request(settings, 'transcribe', audio, contentType, undefined, keyterms);
   if (response.status === 503) throw new Error('ElevenLabs voice service is not configured yet.');
   if (response.status === 429) throw new Error('The cloud voice service has reached its daily request limit. Try again later or type a command.');
   if (!response.ok) throw new Error('ElevenLabs transcription failed. Check the voice service settings and try again.');

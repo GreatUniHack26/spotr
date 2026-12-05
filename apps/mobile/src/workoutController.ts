@@ -1,14 +1,18 @@
 import {
   defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommandResult,
-  type CloudVoiceId, type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
+  finishWorkout, nextPlanDay, savedPlans, savePlan, startPlanDay,
+  buildCoachHistory, coachTargetText, parseWorkingWeight, workingWeightText, workingWeightTooHigh,
+  type CloudVoiceId, type Exercise, type Intent, type Parsed, type PlanDraft, type Projection, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore, type WorkingWeight,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
 import * as Speech from 'expo-speech';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, shouldRequireActivation, type Preferences } from './ui/preferences';
-import { loadPreferences, loadRestDeadline, savePreferences } from './ui/storage';
+import { loadPreferences, loadRestDeadline, loadWorkingWeights, savePreferences, saveWorkingWeights } from './ui/storage';
+import { describeWorkingWeightConfirmation, recordWorkingWeight, replaceWorkingWeight, undoWorkingWeight, workingWeightFor,
+  type SavedWorkingWeight, type SavedWorkingWeights, type WorkingWeightConfirmation } from './ui/workingWeight';
 import { useRestTimer } from './ui/useRestTimer';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
@@ -35,9 +39,11 @@ import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
 import { confirmationReply, shouldAutoListen, shouldRenewSession } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
+import { commandDiscarded, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
+type Pending = { source: InputSource } & ({ command: Parsed } | { workingWeight: WorkingWeightConfirmation });
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.';
 
 function describe(intent: Intent) {
@@ -59,11 +65,13 @@ export function useWorkoutController(openVoice?: () => void) {
   const [workout, setWorkout] = useState<{ store: WorkoutStore; commands: WorkoutCommands } | null>(null);
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
+  const [historyError, setHistoryError] = useState('');
   const [status, setStatus] = useState('Getting your workout ready…');
+  const [savedWorkingWeights, setSavedWorkingWeights] = useState<SavedWorkingWeights>([]);
   const [input, setInput] = useState('');
   const [transcript, setTranscript] = useState('');
   const [parsed, setParsed] = useState<{ command: Parsed; source: InputSource } | null>(null);
-  const [pending, setPending] = useState<{ command: Parsed; source: InputSource } | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
   const pendingCommand = useRef<typeof pending>(null);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'busy'>('idle');
   const [listeningSessionStarted, setListeningSessionStarted] = useState(false);
@@ -105,6 +113,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const latestVoiceHandler = useRef<((result: Transcript) => Promise<void>) | null>(null);
   const speechPrompt = useRef<string | undefined>(undefined);
   const speechRequest = useRef<AbortController | null>(null);
+  const planDraft = useRef<PlanDraft | null>(null);
+  const coachFocus = useRef<Exercise | undefined>(undefined);
   const capture = useRef<Awaited<ReturnType<FallbackRecognizer['start']>>>(null);
   const [feedback] = useState(() => createVoiceFeedback({
     duck: kind => duckAudio(kind, () => !!(capture.current || localContinuous.current || realtime.current)),
@@ -162,6 +172,22 @@ export function useWorkoutController(openVoice?: () => void) {
   const voiceAbort = useRef<AbortController | null>(null);
   const realtimeLevel = useRef(0);
   const state = commands?.project(events) ?? null;
+  const streamId = state?.streamId;
+  const weightUnit = preferences?.weightUnit ?? 'kg';
+  const workingWeight = workingWeightFor(savedWorkingWeights, state?.activeBlock?.id, state?.blocks);
+  const coachHistory = useMemo(() => buildCoachHistory(events, streamId), [events, streamId]);
+  const currentHistory = useMemo(() => workingWeight ? buildCoachHistory(events) : coachHistory, [workingWeight, events, coachHistory]);
+  const exerciseFor = (block: NonNullable<Projection['activeBlock']>) =>
+    exercises.find(candidate => candidate.id === block.exercise_id) ??
+      { id: block.exercise_id, name: block.exercise_name, category: block.category };
+  const targetText = (projection: Projection | null, history = coachHistory, selectedWeight?: WorkingWeight) => {
+    const block = projection?.activeBlock;
+    if (!block) return '';
+    const exercise = exerciseFor(block);
+    return selectedWeight ? workingWeightText(exercise, selectedWeight, history, weightUnit) : coachTargetText(exercise, history, weightUnit);
+  };
+  const activeTarget = targetText(state, currentHistory, workingWeight ?? undefined);
+  const plans = useMemo(() => savedPlans(events).map(plan => ({ ...plan, nextDay: nextPlanDay(plan, events) })), [events]);
   const previous = lastSet(state);
   const prior = previous ? metricsInUnit(previous.record, preferences?.weightUnit ?? 'kg') : undefined;
   const priorFor = (intent: Intent) => intent.kind === 'log' && intent.exercise &&
@@ -171,6 +197,12 @@ export function useWorkoutController(openVoice?: () => void) {
   const cloudIssue = cloudVoiceIssue(endpoint, proxyStatus);
   const settings: CloudSettings | null = cloud && endpoint && proxyStatus !== 'not-configured' ? { endpoint } : null;
   useEffect(() => () => { conversation.close(); speechRequest.current?.abort(); }, [conversation]);
+
+  useEffect(() => {
+    let active = true;
+    void loadWorkingWeights().then(value => { if (active) setSavedWorkingWeights(value); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -241,7 +273,7 @@ export function useWorkoutController(openVoice?: () => void) {
       setWorkout({ store: repository, commands });
       setEvents(saved);
       setStatus('Ready.');
-    }).catch(error => { if (active) setStatus(message(error)); });
+    }).catch(error => { if (active) { setHistoryError(message(error)); setStatus(message(error)); } });
     return () => {
       active = false;
       unsubscribe?.();
@@ -332,15 +364,96 @@ export function useWorkoutController(openVoice?: () => void) {
     if (autoListen && shouldAutoListen(handsFree, state, projection)) autoListenPending.current = true;
     setEvents(next);
     rest.afterCommit(next[next.length - 1], projection, preferences?.restSeconds ?? defaultPreferences.restSeconds);
-    return projection;
+    return { next, projection };
   }
 
   async function commit(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
-    if (!workout) return;
-    await saveIntent(command.intent, source, review);
-    const saved = review === 'check_me' ? 'Saved · check me' : 'Saved on this device.';
-    setStatus(saved);
-    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(saved);
+    if (!workout) return false;
+    const restored = undoWorkingWeight(command.intent, workingWeight, state?.activeBlock?.id, state?.lastCommandId);
+    if (restored !== undefined && workingWeight) {
+      await persistWorkingWeight(workingWeight.blockId, restored);
+      const reply = 'Working weight change undone.';
+      setStatus(reply);
+      if (source === 'voice') void speak(reply);
+      return true;
+    }
+    const saved = await saveIntent(command.intent, source, review);
+    if (!saved) return false;
+    const { next, projection } = saved;
+    if (projection?.activeBlock?.id !== state?.activeBlock?.id) coachFocus.current = undefined;
+    const resumedWeight = workingWeightFor(savedWorkingWeights, projection?.activeBlock?.id, projection?.blocks);
+    const target = command.intent.kind === 'start' && command.intent.exercise && projection
+      ? targetText(projection, buildCoachHistory(next, resumedWeight ? undefined : projection.streamId), resumedWeight ?? undefined) : '';
+    const reply = target || (review === 'check_me' ? 'Saved · check me' : 'Saved on this device.');
+    setStatus(reply);
+    if (Platform.OS === 'ios' && !(target && source === 'voice')) AccessibilityInfo.announceForAccessibility(reply);
+    if (target && source === 'voice') void speak(`${command.intent.kind === 'start' ? command.intent.exercise?.name : ''}. ${target}`);
+    return !!target;
+  }
+
+  async function commitWithFeedback(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
+    let handled = false;
+    await playSavedFeedback(async () => { handled = await commit(command, source, review); }, feedback => {
+      if (!handled) playFeedback(feedback);
+    }, review);
+  }
+
+  async function startSavedPlan(planId?: string, index?: number, label?: string) {
+    if (!workout) return '';
+    const saved = await workout.store.listEvents();
+    const plans = savedPlans(saved);
+    const plan = planId ? plans.find(candidate => candidate.id === planId) : plans[0];
+    if (!plan) return 'No workout plan saved. Tell me what you’d like to train.';
+    const day = index !== undefined ? plan.days[index] : label ?
+      plan.days.find(candidate => candidate.dayName.toLowerCase() === label) : plan.days[nextPlanDay(plan, saved)];
+    if (!day) return `“${plan.name}” has these days: ${plan.days.map(candidate => candidate.dayName).join(', ')}.`;
+    const event = await startPlanDay(workout.store, saved, day, {
+      uuid: randomUUID, now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    });
+    const next = [...saved, event];
+    const projection = workout.commands.project(next);
+    if (shouldAutoListen(handsFree, state, projection)) autoListenPending.current = true;
+    setEvents(next);
+    coachFocus.current = undefined;
+    const target = targetText(projection, buildCoachHistory(next, event.stream_id));
+    return `Started ${day.name}.${target ? ` ${projection?.activeBlock?.exercise_name}: ${target}` : ''}`;
+  }
+
+  async function completeWorkout(source: Source, expectedStreamId?: string) {
+    if (!workout) throw new Error('Workout history is not ready.');
+    const saved = await workout.store.listEvents();
+    const event = await finishWorkout(workout.store, saved, new Date().toISOString(), source, expectedStreamId);
+    if (listeningSessionStarted) await endVoice();
+    setEvents(latest => [...new Map([...saved, ...latest, event].map(entry => [entry.id, entry])).values()]);
+    rest.skip();
+    coachFocus.current = undefined;
+    return 'Workout finished.';
+  }
+
+  async function persistWorkingWeight(blockId: string, weight: SavedWorkingWeight | null) {
+    const next = replaceWorkingWeight(savedWorkingWeights, blockId, weight);
+    await saveWorkingWeights(next);
+    setSavedWorkingWeights(next);
+  }
+
+  async function applyWorkingWeight(weight: WorkingWeight & { blockId: string }, source: InputSource, history = buildCoachHistory(events)) {
+    if (weight.blockId !== state?.activeBlock?.id || !state.lastCommandId) {
+      setStatus('The exercise changed. Working weight not updated.');
+      if (source === 'voice') void speak('The exercise changed. Working weight not updated.');
+      return;
+    }
+    await persistWorkingWeight(workingWeight?.blockId ?? weight.blockId, recordWorkingWeight(weight, workingWeight, state.lastCommandId));
+    const reply = targetText(state, history, weight);
+    setStatus(reply);
+    if (source === 'voice') void speak(reply);
+  }
+
+  async function confirmPending(entry: Pending) {
+    if ('workingWeight' in entry) {
+      await applyWorkingWeight(entry.workingWeight.weight, entry.source);
+    } else {
+      await commitWithFeedback(entry.command, entry.source, 'confirmed');
+    }
   }
 
   async function handle(result: Transcript, source: InputSource) {
@@ -358,9 +471,78 @@ export function useWorkoutController(openVoice?: () => void) {
       }
       setPending(null);
       pendingCommand.current = null;
-      if (reply === 'confirm') {
-        await playSavedFeedback(() => commit(pending.command, pending.source, 'confirmed'), playFeedback, 'confirmed');
-      } else setStatus('Command discarded.');
+      if (reply === 'confirm') await confirmPending(pending);
+      else setStatus(commandDiscarded);
+      return;
+    }
+    const newWeight = parseWorkingWeight(result.text, weightUnit, !!previous);
+    if (newWeight) {
+      setParsed(null);
+      const block = state?.activeBlock;
+      if (block && block.category === 'strength' && state.lastCommandId) {
+        const history = buildCoachHistory(events);
+        const weight = { ...newWeight, blockId: block.id };
+        if (workingWeightTooHigh(exerciseFor(block), newWeight, history)) {
+          const workingWeight = { weight, exercise: block.exercise_name };
+          const prompt = describeWorkingWeightConfirmation(workingWeight);
+          pendingCommand.current = { workingWeight, source };
+          setPending(pendingCommand.current);
+          setStatus(prompt);
+          if (source === 'voice') void speak(`${prompt} ${confirmationHint}`);
+        } else {
+          await applyWorkingWeight(weight, source, history);
+        }
+        return;
+      }
+      const reply = block ? 'Working weights are only available for strength exercises.'
+        : 'Start an exercise before setting its working weight.';
+      setStatus(reply);
+      if (source === 'voice') void speak(reply);
+      return;
+    }
+    const turn = workoutConversation(result.text, planDraft.current, state?.activeBlock, coachFocus.current, coachHistory, weightUnit);
+    if (turn?.discardedCommand) {
+      setParsed(null);
+      setStatus(turn.discardedCommand);
+      if (source === 'voice') void speak(turn.discardedCommand);
+      return;
+    }
+    if (turn?.recommendation) {
+      const { recommendation } = turn;
+      coachFocus.current = recommendation.focus;
+      setParsed(null);
+      setStatus(recommendation.reply);
+      if (source === 'voice') void speak(recommendation.reply);
+      return;
+    }
+    if (turn?.questionReply) {
+      setParsed(null);
+      setStatus(turn.questionReply);
+      if (source === 'voice') void speak(turn.questionReply);
+      return;
+    }
+    if (workout && turn) {
+      const plan = 'plan' in turn ? turn.plan : null;
+      const action = 'action' in turn ? turn.action : null;
+      setParsed(null);
+      let reply: string;
+      if (plan?.kind === 'ask') {
+        planDraft.current = plan.draft;
+        reply = plan.prompt;
+      } else if (plan?.kind === 'cancel') {
+        planDraft.current = null;
+        reply = 'Plan discarded.';
+      } else if (plan?.kind === 'save') {
+        const saved = await workout.store.listEvents();
+        const created = await savePlan(workout.store, plan.plan, randomUUID, source);
+        planDraft.current = null;
+        setEvents([...saved, ...created]);
+        reply = `Saved ${plan.plan.name} · ${plan.plan.days.length} training ${plan.plan.days.length === 1 ? 'day' : 'days'}. Say or type “start today's workout” to begin.`;
+      } else {
+        reply = action?.kind === 'start' ? await startSavedPlan(undefined, action.index, action.label) : await completeWorkout(source);
+      }
+      setStatus(reply);
+      if (source === 'voice') void speak(reply);
       return;
     }
     const outcome = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
@@ -378,7 +560,9 @@ export function useWorkoutController(openVoice?: () => void) {
       if (source === 'voice') playFeedback(voiceFeedback.exerciseChoice);
       return;
     }
-    const command = outcome;
+    const command = outcome?.intent.kind === 'log' && !outcome.intent.metrics.weight && workingWeight &&
+      (!outcome.intent.exercise || outcome.intent.exercise.id === state?.activeBlock?.exercise_id)
+      ? { ...outcome, intent: { ...outcome.intent, metrics: { ...outcome.intent.metrics, weight: workingWeight.weight } } } : outcome;
     setParsed(command ? { command, source } : null);
     if (!command) {
       setStatus(`Command not recognized. ${hint}`);
@@ -386,7 +570,7 @@ export function useWorkoutController(openVoice?: () => void) {
       return;
     }
     if (source === 'manual' && !command.inferredCorrection && !command.exerciseNeedsConfirmation) {
-      return playSavedFeedback(() => commit(command, source, 'confirmed'), playFeedback, 'confirmed');
+      return commitWithFeedback(command, source, 'confirmed');
     }
     const decision = decideTranscript(command, result, priorFor(command.intent));
     if (decision === 'reask') {
@@ -399,7 +583,7 @@ export function useWorkoutController(openVoice?: () => void) {
       if (source === 'voice') playFeedback(voiceFeedback.confirm(describe(command.intent)));
     } else {
       const review = decision === 'check_me' ? 'check_me' : 'unreviewed';
-      await playSavedFeedback(() => commit(command, source, review), playFeedback, review);
+      await commitWithFeedback(command, source, review);
     }
   }
 
@@ -639,10 +823,12 @@ export function useWorkoutController(openVoice?: () => void) {
         },
         uri => {
           if (!settings) throw new Error('Cloud voice is disabled.');
-          return transcribeAudio(settings, uri);
+          return transcribeAudio(settings, uri, realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id));
         },
         deleteAudio,
         result => {
+          if (pendingCommand.current?.source !== 'voice' && (parseWorkingWeight(result.text, weightUnit, !!previous) ||
+            workoutConversation(result.text, planDraft.current, state?.activeBlock, coachFocus.current, coachHistory, weightUnit))) return false;
           const command = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
           return !!command && 'intent' in command && decideTranscript(command, result, priorFor(command.intent)) === 'reask';
         },
@@ -678,7 +864,7 @@ export function useWorkoutController(openVoice?: () => void) {
     const saved = await workout.store.listEvents();
     const latest = workout.commands.project(saved);
     if (latest && latest.workout.status === 'active' && !latest.archived) return latest;
-    return await saveIntent({ kind: 'start' }, 'manual', 'unreviewed', false) ?? null;
+    return (await saveIntent({ kind: 'start' }, 'manual', 'unreviewed', false))?.projection ?? null;
   }
 
   async function submit(text = input) {
@@ -706,10 +892,19 @@ export function useWorkoutController(openVoice?: () => void) {
     try {
       setTranscript(describe(intent));
       setParsed({ command: { intent, confidence: {} }, source: 'manual' });
-      await saveIntent(intent, 'manual', 'confirmed');
-      setStatus('Saved on this device.');
+      await commit({ intent, confidence: {} }, 'manual', 'confirmed');
       return true;
     } catch (error) { setStatus(message(error)); return false; }
+    finally { busy.current = false; setPhase(realtime.current || localContinuous.current ? 'recording' : 'idle'); }
+  }
+
+  async function runPlanButton(run: () => Promise<string>) {
+    if (!workout || busy.current || pending) return;
+    busy.current = true;
+    setPhase('busy');
+    stopFeedback();
+    try { setStatus(await run()); }
+    catch (error) { setStatus(message(error)); }
     finally { busy.current = false; setPhase(realtime.current || localContinuous.current ? 'recording' : 'idle'); }
   }
 
@@ -722,7 +917,7 @@ export function useWorkoutController(openVoice?: () => void) {
     setPending(null);
     pendingCommand.current = null;
     try {
-      await playSavedFeedback(() => commit(pending.command, pending.source, 'confirmed'), playFeedback, 'confirmed');
+      await confirmPending(pending);
     } catch (error) {
       setStatus(message(error));
       return false;
@@ -770,7 +965,22 @@ export function useWorkoutController(openVoice?: () => void) {
   });
 
   return {
-    state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
+    historyReady: !!commands, historyError,
+    state, events, status, input, setInput, transcript, phase,
+    pending: !pending ? null : 'workingWeight' in pending ? describeWorkingWeightConfirmation(pending.workingWeight) : describe(pending.command.intent),
+    plans, activeTarget, workingWeight: workingWeight?.weight,
+    startPlan: (id: string) => runPlanButton(() => startSavedPlan(id)),
+    async finishWorkout(expectedStreamId: string) {
+      if (!workout || pending || phase !== 'idle' || busy.current) return false;
+      busy.current = true;
+      setPhase('busy');
+      void stopFeedback();
+      try {
+        setStatus(await completeWorkout('manual', expectedStreamId));
+        return true;
+      } catch (error) { setStatus(message(error)); return false; }
+      finally { busy.current = false; setPhase('idle'); }
+    },
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,
     activationRequired,
@@ -803,6 +1013,6 @@ export function useWorkoutController(openVoice?: () => void) {
       const db = recorder.getStatus().metering;
       return db === undefined ? 0 : Math.min(1, Math.pow(10, db / 20) * 7);
     },
-    cancel() { void stopFeedback(); pendingCommand.current = null; setPending(null); setStatus('Command discarded.'); },
+    cancel() { void stopFeedback(); pendingCommand.current = null; setPending(null); setStatus(commandDiscarded); },
   };
 }

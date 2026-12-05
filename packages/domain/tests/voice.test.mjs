@@ -46,6 +46,96 @@ test('recognizes the core commands and ignores confidence on non-numeric words',
   assert.equal(parse('I did some reps'), null);
 });
 
+test('relative clauses and equipment notes do not turn set commands into questions', () => {
+  for (const text of [
+    'I did 10 reps, which felt easy',
+    'Log 10 reps on bench press, the machine is busy',
+    'The machine is busy. Please log 10 reps on bench press.',
+  ]) {
+    const command = parse(text);
+    assert.equal(command?.intent.kind, 'log', text);
+    assert.equal(command.intent.metrics.reps, 10, text);
+  }
+  for (const text of ['Which exercise can I do for 10 reps', 'The machine is busy. What can I do for 10 reps', 'Is 10 reps enough?']) {
+    assert.equal(parse(text), null, text);
+  }
+  for (const text of [
+    'The chest press is busy. Log 10 reps on leg press',
+    'Log 10 reps on leg press. The chest press is not available.',
+  ]) {
+    const words = text.split(' ').map(word => ({ text: word, confidence: word === '10' ? 96 : 99 }));
+    const command = parseCommand({ text, words }, defaultExerciseCatalogue);
+    assert.equal(command?.intent.exercise?.name, 'Leg Press');
+    assert.equal(command.confidence.reps, 96);
+  }
+  const text = 'The chest press is busy. Log twenty one reps on leg press';
+  const words = text.split(' ').map(word => ({ text: word, confidence: word === 'one' ? null : 96 }));
+  const command = parseCommand({ text, words, recognition: 'on_device' }, defaultExerciseCatalogue);
+  assert.equal(command?.partialConfidence, true);
+  assert.equal(command.intent.metrics.reps, 21);
+});
+
+test('a busy right now note does not change the set exercise', () => {
+  const text = 'Log 60 kg for 8 reps, the leg press is busy right now';
+  assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent,
+    { kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 } });
+});
+
+test('a busy note does not discard the weight before its conjunction', () => {
+  const command = parse('Log 8 reps, at 60 kg but the machine is busy right now',
+    [99, 97, 99, 99, 96, 99, 99, 99, 99, 99, 99, 99, 99]);
+  assert.deepEqual(command, {
+    intent: { kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 } },
+    confidence: { weight: 96, reps: 97 },
+    weightUnitConfidence: 99,
+  });
+});
+
+test('a busy note can identify equipment by weight without changing the logged weight', () => {
+  for (const text of ['Log 60 kg for 8 reps, the 20 kg dumbbells are taken', 'Log 60 kg for 8 reps, but 20 kg dumbbells are taken']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), {
+      intent: { kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 } },
+      confidence: { weight: null, reps: null },
+      weightUnitConfidence: null,
+    }, text);
+  }
+});
+
+test('a busy note preserves the load when the lifter says they used it', () => {
+  for (const usage of ['I used', 'I was using']) {
+    const text = `Log 8 reps, the 20 kg dumbbells ${usage} are taken now`;
+    const scores = text.split(' ').map(word => word === '20' ? 96 : word === '8' ? 97 : 99);
+    assert.deepEqual(parse(text, scores), {
+      intent: { kind: 'log', metrics: { weight: { value: 20, unit: 'kg' }, reps: 8 } },
+      confidence: { weight: 96, reps: 97 },
+      weightUnitConfidence: 99,
+    }, text);
+  }
+});
+
+test('the weight of plates used is not the weight of the set', () => {
+  const text = 'Log 8 reps, the 20 kg plates I used are taken now';
+  assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } });
+});
+
+test('an equipment note repeating the set weight does not add another load', () => {
+  for (const text of ['Log 60 kg for 8 reps, the 60 kg dumbbells are taken',
+    'Log 60 kg for 8 reps, the 60 kg dumbbells I used are taken']) {
+    assert.deepEqual(parse(text)?.intent,
+      { kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 } }, text);
+  }
+  assert.deepEqual(parseCommandResult({ text: 'Log 60 kg for 8 reps, the 20 kg dumbbells I used are taken' }, [bench]),
+    { multipleSets: true });
+});
+
+test('equipment notes do not hide a cancellation or second set', () => {
+  for (const note of ['', 'the cable station is busy, ']) {
+    assert.equal(parseCommandResult({ text: `Log 55 kg for 8 reps, ${note}actually cancel that` }, [bench]), null);
+    assert.deepEqual(parseCommandResult({ text: `Log 55 kg for 8 reps, ${note}log 50 kg for 10 reps` }, [bench]),
+      { multipleSets: true });
+  }
+});
+
 test('gates threshold boundaries, unknown confidence, and implausible changes', () => {
   const scored = score => parse('100 kg for 8', [score, 99, 1, 99]);
   for (const [score, decision] of [[69, 'reask'], [70, 'reask'], [79, 'reask'], [80, 'confirm'],
@@ -176,6 +266,17 @@ test('ignores workout metadata numbers and requires context for an unlabeled wei
   }
 });
 
+test('an explicit weight-only log cannot borrow proposed reps from its follow-up question', () => {
+  const text = 'Log 60 kg, the bench is busy, can I do 10 reps?';
+  assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true });
+});
+
+test('a self-correction after an explicit set is not stripped as a question', () => {
+  for (const phrase of ['what I meant was', 'I meant', 'actually']) {
+    assert.deepEqual(parseCommandResult({ text: `Log 8 reps, ${phrase} 10 reps` }, [bench]), { multipleSets: true }, phrase);
+  }
+});
+
 test('asks for clarification instead of interpreting a batch as one set', () => {
   for (const text of ['bench 26kg 3 sets of 8 reps', 'three sets of 8 reps', 'log twenty five sets of eight reps',
     'bench 3 sets of 8', 'bench 3x8', 'bench 3×8', '8 reps for three sets', '60 kg for 8 reps for 3 sets',
@@ -268,6 +369,11 @@ test('allows plain fillers before a correction marker without allowing a log pre
   }
 });
 
+test('a completed-set statement logs independently of a following question', () => {
+  assert.deepEqual(parse('I did 10 reps, can I rest now', [99, 99, 96, 99, 99, 99, 99, 99]),
+    { intent: { kind: 'log', metrics: { reps: 10 } }, confidence: { reps: 96 } });
+});
+
 test('never writes when an utterance contains a negation or cancellation', () => {
   for (const text of ["After my warm-up, don't log 60 kg for 8 reps", 'Do not log 60 kg for 8 reps',
     'Never mind, 8x60kg', '60 kg for 8 reps, cancel', '8 reps at 60 kg, not actually',
@@ -296,6 +402,25 @@ test('re-asks rather than converting signed quantities to positive values', () =
   }
 });
 
+test('does not save a multi-set report as one set', () => {
+  for (const text of ['I did 3 sets, 8 reps of bench press', 'I did three sets of eight reps', 'three sets of 8 reps']) {
+    assert.equal(parse(text), null, text);
+  }
+});
+
+test('sets left or remaining are context, not a multi-set report', () => {
+  for (const text of ['Log 8 reps, 2 sets left', 'Log 8 reps, two sets remaining']) {
+    assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } }, text);
+  }
+  assert.equal(parse('two sets remaining'), null);
+});
+
+test('completing multiple sets left is not a single-set report', () => {
+  for (const text of ['I finished the 2 sets left, 8 reps each', 'I completed two sets remaining, 8 reps']) {
+    assert.equal(parse(text), null, text);
+  }
+});
+
 test('rejects unsupported undo targets rather than dispatching a different command', () => {
   assert.deepEqual(parse('please, scratch that').intent, { kind: 'undo' });
   assert.deepEqual(parse('undo last set please').intent, { kind: 'undo', target: 'set' });
@@ -303,6 +428,12 @@ test('rejects unsupported undo targets rather than dispatching a different comma
     'scratch that workout', 'delete the last set', 'remove the exercise with 8 reps', 'take that back']) {
     assert.equal(parse(text), null, text);
   }
+});
+
+test('exercise-prefaced questions do not log sets without a question mark', () => {
+  const text = 'For leg press, can I do 10 reps instead';
+  assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null);
+  assert.deepEqual(parse('I did 10 reps, which felt easy').intent.metrics, { reps: 10 });
 });
 
 test('re-asks for corrections that target a numbered set instead of correcting the latest', () => {

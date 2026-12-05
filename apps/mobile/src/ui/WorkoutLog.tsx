@@ -13,6 +13,7 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
   return <View style={styles.exercise} accessibilityLiveRegion="polite">
     <View style={s.spread}><View style={{ flex: 1, gap: 4 }}>
       <Text style={[s.heading, s.accent]}>{block.exercise_name}</Text>
+      {!!app.activeTarget && <Text style={s.caption}>{app.activeTarget}</Text>}
     </View></View>
     <SetTable state={app.state} exerciseId={block.exercise_id} unit={app.preferences?.weightUnit ?? 'kg'} compact={compact} />
     {!compact && <QuickSet key={block.id} />}
@@ -32,7 +33,8 @@ export function SetTable({ state, exerciseId, unit, compact = false }: { state: 
 
 function SetLine({ record, number, previous, compact, unit }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean; unit: WeightUnit }) {
   const { reps, weight } = metricsInUnit(record, unit);
-  const prior = previous ? metricsInUnit(previous, unit) : null;
+  const planned = record.status === 'planned';
+  const prior = previous?.status === 'completed' ? metricsInUnit(previous, unit) : null;
   const [entry] = useState(() => new Animated.Value(1));
   useEffect(() => {
     let mounted = true;
@@ -47,25 +49,30 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
     {!compact && <Text style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight ? `${weightText(prior.weight.value)} ${unit}` : '—'} × ${prior.reps ?? '—'}` : '—'}</Text>}
     <Text accessibilityLabel={weight ? `${weightText(weight.value)} ${unit}` : undefined} style={[s.body, s.numbers, styles.metric]}>{weight ? weightText(weight.value) : '—'}</Text>
-    <Text style={[s.body, s.numbers, styles.metric]}>{reps ?? '—'}</Text>
-    <Text accessibilityLabel={record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{record.review_state === 'check_me' ? '?' : '✓'}</Text>
+    <Text style={[s.body, s.numbers, styles.metric]}>{planned ? record.targets.find(target => target.code === 'reps')?.value ?? '—' : reps}</Text>
+    <Text accessibilityLabel={planned ? 'Planned set' : record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{planned ? '○' : record.review_state === 'check_me' ? '?' : '✓'}</Text>
   </Animated.View>;
 }
 
 function QuickSet() {
   const app = useWorkout();
-  const [weight, setWeight] = useState('');
+  const [weight, setWeight] = useState<string | null>(null);
   const [reps, setReps] = useState('');
   const unit = app.preferences?.weightUnit ?? 'kg';
-  const normalizedWeight = weight.trim().replace(',', '.');
+  const working = app.workingWeight;
+  const suggestedWeight = working ? weightText(working.unit === unit ? working.value :
+    unit === 'kg' ? working.value * 0.45359237 : working.value / 0.45359237) : '';
+  const weightInput = weight ?? suggestedWeight;
+  const normalizedWeight = weightInput.trim().replace(',', '.');
   const valid = /^\d+(\.\d+)?$/.test(normalizedWeight) && Number.isFinite(Number(normalizedWeight)) && /^\d+$/.test(reps) && Number(reps) > 0;
   async function save() {
-    if (valid && await app.submitIntent({ kind: 'log', metrics: { weight: { value: Number(normalizedWeight), unit }, reps: Number(reps) } })) { setWeight(''); setReps(''); }
+    if (valid && await app.submitIntent({ kind: 'log', metrics: { weight: weight === null && working ? working :
+      { value: Number(normalizedWeight), unit }, reps: Number(reps) } })) { setWeight(null); setReps(''); }
   }
   return <View style={{ gap: 8 }}>
     <View style={[styles.columns, styles.draftRow]}>
       <Text style={[s.body, styles.setNumber]}>+</Text><Text style={[s.caption, styles.previous]}>New</Text>
-      <TextInput value={weight} onChangeText={setWeight} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <TextInput value={weightInput} onChangeText={setWeight} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <TextInput value={reps} onChangeText={setReps} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <Pressable accessibilityRole="button" accessibilityLabel="Save set" disabled={app.disabled || !valid} onPress={save} style={[styles.tickSpace, styles.saveSet, (!valid || app.disabled) && { opacity: 0.35 }]}><Text style={s.accent}>✓</Text></Pressable>
     </View>

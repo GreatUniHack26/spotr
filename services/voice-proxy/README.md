@@ -34,7 +34,7 @@ share one deliberately if multiple deployments should share the same caps.
 | Method and path | Request | Success response |
 |---|---|---|
 | `GET /api/voice/status` | No body or device ID | `{"status":"ready"}`; a missing server configuration gives 503 with `{"status":"not-configured"}`. |
-| `POST /api/voice/transcribe` | Raw WAV, MP4/M4A, AAC, WebM or Ogg bytes with the audio MIME type (up to 3 MB). | Scribe batch JSON, including `text` and word timestamps. |
+| `POST /api/voice/transcribe` | Raw WAV, MP4/M4A, AAC, WebM or Ogg bytes with the audio MIME type (up to 3 MB). Optional repeated `keyterms` query parameters (up to 1,000 characters total) bias transcription. | Scribe batch JSON, including `text` and word timestamps. |
 | `POST /api/voice/realtime-token` | No body | `{"token":"<single-use realtime token>","zeroRetention":true}`. Client uses it with the ElevenLabs realtime socket; sessions are capped at 300 seconds. |
 | `POST /api/voice/speak` | JSON `{"text":"Ready when you are.","voiceId":null}`. Text is capped at 300 characters. Omit the ID or pass null for the default; unknown IDs receive 400. | Streamed `audio/mpeg`. |
 
