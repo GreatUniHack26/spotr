@@ -3,7 +3,7 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Environment, Lightformer, MeshTransmissionMaterial, useGLTF } from '@react-three/drei';
 import type { MotionValue } from 'motion/react';
-import { Suspense, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 // Built in Blender by apps/web/blender/build_models.py. Draco decoder is served locally.
@@ -122,6 +122,33 @@ function Rig({
   const born = useRef<number | null>(null);
   const { size, viewport, gl } = useThree();
 
+  // The slot's offset from the canvas centre, in CSS px. Both live in the sticky hero stage,
+  // so it only changes on resize: measure then, not every frame (layout reads per frame are
+  // costly, Safari especially).
+  const slotBox = useRef<{ dx: number; dy: number; w: number } | null>(null);
+  useEffect(() => {
+    const el = anchor?.current;
+    if (!el) return;
+    const measure = () => {
+      const cr = gl.domElement.getBoundingClientRect();
+      const ar = el.getBoundingClientRect();
+      slotBox.current = {
+        dx: ar.left + ar.width / 2 - (cr.left + cr.width / 2),
+        dy: ar.top + ar.height / 2 - (cr.top + cr.height / 2),
+        w: ar.width,
+      };
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    ro.observe(gl.domElement);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [anchor, gl]);
+
   useFrame((state, delta) => {
     const g = ref.current;
     if (!g) return;
@@ -135,14 +162,12 @@ function Rig({
     let ax = 0;
     let ay = 0;
     let s0 = 1;
-    const el = anchor?.current;
-    if (el) {
-      const cr = gl.domElement.getBoundingClientRect();
-      const ar = el.getBoundingClientRect();
+    const box = slotBox.current;
+    if (box) {
       const upp = viewport.width / size.width;
-      ax = (ar.left + ar.width / 2 - (cr.left + cr.width / 2)) * upp;
-      ay = -(ar.top + ar.height / 2 - (cr.top + cr.height / 2)) * upp;
-      s0 = (ar.width * upp * 0.94) / BUBBLE_UNITS;
+      ax = box.dx * upp;
+      ay = -box.dy * upp;
+      s0 = (box.w * upp * 0.94) / BUBBLE_UNITS;
     }
     const sEnd = Math.min(s0 * 3.2, (viewport.height * 0.62) / BUBBLE_UNITS, (viewport.width * 0.7) / BUBBLE_UNITS);
 
