@@ -1,36 +1,48 @@
-import { Link, router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityState } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityState } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
+import { colors } from './colors';
+import { useMotion } from './MotionProvider';
+import { VoiceButton } from './VoiceButton';
+import { NativeTabScene } from './NativeTabScene';
+import { TabSceneInset } from './TabSceneInset';
+import { RaisedButton } from './RaisedButton';
+import { surfaces } from './surfaces';
 
-export const colors = { ink: '#000000', text: '#F5F5F7', muted: '#A0A0A4', quiet: '#858589', lime: '#B4F22E', line: '#232325' };
+export { colors } from './colors';
 
 export function Wordmark() {
   return <Image source={require('../../assets/brand-wordmark.png')} style={{ width: 102, height: 32 }} resizeMode="contain" accessibilityLabel="spotr" />;
 }
 
-export function Screen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
-  return <SafeAreaView style={s.page}>
+export function Screen({ children, footer, voiceOverlay = false }: { children: ReactNode; footer?: ReactNode; voiceOverlay?: boolean }) {
+  const nativeTabScene = useContext(NativeTabScene);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const hasFooter = !!footer;
+  useEffect(() => {
+    if (!hasFooter) return;
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => { show.remove(); hide.remove(); };
+  }, [hasFooter]);
+  return <SafeAreaView style={s.page} edges={nativeTabScene ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}><TabSceneInset>
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        {children}
-      </ScrollView>
-      {footer}
+        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          {children}
+        </ScrollView>
+      {voiceOverlay && !keyboardVisible && <View pointerEvents="box-none" style={s.voiceDock}><VoiceButton /></View>}
+      {(!voiceOverlay || !keyboardVisible) && footer}
     </KeyboardAvoidingView>
-  </SafeAreaView>;
+  </TabSceneInset></SafeAreaView>;
 }
 
 export function Button({ label, onPress, disabled = false, secondary = false, accessibilityState }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
   accessibilityState?: Pick<AccessibilityState, 'busy' | 'expanded' | 'selected'>;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, ...accessibilityState }}
-    aria-busy={accessibilityState?.busy} aria-pressed={Platform.OS === 'web' ? accessibilityState?.selected : undefined}
-    disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [s.button, secondary && s.secondaryButton, pressed && s.pressed, disabled && s.disabled]}>
-    <Text style={[s.buttonText, secondary && s.secondaryButtonText]}>{label}</Text>
-  </Pressable>;
+  return <RaisedButton label={label} onPress={onPress} disabled={disabled} secondary={secondary} accessibilityState={accessibilityState} />;
 }
 
 export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' | '/onboarding' | '/profile'; label?: string }) {
@@ -39,16 +51,78 @@ export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' 
   </Pressable>;
 }
 
-export function Tabs({ active }: { active: 'workout' | 'activity' | 'profile' | 'settings' }) {
-  return <Glass radius={999} style={s.tabBar}>
-    {([{ key: 'workout', href: '/', label: 'Workout' }, { key: 'profile', href: '/profile', label: 'Profile' },
-      { key: 'settings', href: '/settings', label: 'Settings' }] as const).map(tab =>
-      <Link key={tab.key} href={tab.href} replace asChild>
-        <Pressable accessibilityRole="tab" accessibilityState={{ selected: active === tab.key }} style={StyleSheet.flatten([s.tab, active === tab.key && s.activeTab])}>
-          <Text style={[s.tabText, active === tab.key && s.activeTabText]}>{tab.label}</Text>
-        </Pressable>
-      </Link>)}
+export function Tabs({ active }: { active: 'workout' | 'profile' | 'settings' }) {
+  const nativeTabScene = useContext(NativeTabScene);
+  return nativeTabScene ? null : <PreviewTabs active={active} />;
+}
+
+function PreviewTabs({ active }: { active: 'workout' | 'profile' | 'settings' }) {
+  const { reducedMotion, tabPosition } = useMotion();
+  const [width, setWidth] = useState(0);
+  const track = useRef<ComponentRef<typeof View>>(null);
+  const left = useRef(0);
+  const start = useRef({ x: 0, y: 0 });
+  const suppressClickUntil = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  const tabs = [{ key: 'workout', href: '/', label: 'Workout' }, { key: 'profile', href: '/profile', label: 'Profile' },
+    { key: 'settings', href: '/settings', label: 'Settings' }] as const;
+  const index = tabs.findIndex(tab => tab.key === active);
+  function position(pageX: number) { return Math.max(0, Math.min(2, (pageX - left.current) / (width / 3) - 0.5)); }
+  function reset() {
+    setDragging(false);
+    if (reducedMotion) tabPosition.setValue(index);
+    else Animated.spring(tabPosition, { toValue: index, speed: 24, bounciness: 3, useNativeDriver: true }).start();
+  }
+  useFocusEffect(useCallback(() => {
+    if (reducedMotion) { tabPosition.stopAnimation(); tabPosition.setValue(index); return; }
+    const animation = Animated.spring(tabPosition, { toValue: index, speed: 20, bounciness: 3, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [index, reducedMotion, tabPosition]));
+  return <Glass radius={32} style={s.tabBar}>
+    <View ref={track} role="tablist" accessibilityLabel="Main navigation" style={s.tabTrack}
+      onStartShouldSetResponderCapture={event => { start.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }; return false; }}
+      onMoveShouldSetResponderCapture={event => width > 0 && Math.abs(event.nativeEvent.pageX - start.current.x) > 7
+        && Math.abs(event.nativeEvent.pageX - start.current.x) > Math.abs(event.nativeEvent.pageY - start.current.y)}
+      onResponderGrant={event => { tabPosition.stopAnimation(); setDragging(true); tabPosition.setValue(position(event.nativeEvent.pageX)); }}
+      onResponderMove={event => tabPosition.setValue(position(event.nativeEvent.pageX))}
+      onResponderRelease={event => {
+        suppressClickUntil.current = Date.now() + 150;
+        if (Math.abs(event.nativeEvent.pageY - start.current.y) > 80) { reset(); return; }
+        const destination = Math.round(position(event.nativeEvent.pageX));
+        setDragging(false);
+        if (destination === index) reset();
+        else router.replace(tabs[destination].href);
+      }}
+      onResponderTerminate={reset} onResponderTerminationRequest={() => false}
+      onLayout={event => { setWidth(event.nativeEvent.layout.width); track.current?.measureInWindow(x => { left.current = x; }); }}>
+      <Animated.View pointerEvents="none" style={[s.tabIndicator, { width: width / 3, opacity: width ? 1 : 0,
+        transform: [{ translateX: Animated.multiply(tabPosition, width / 3) }, { scale: dragging && !reducedMotion ? 1.035 : 1 }] }]} />
+      {tabs.map((tab, i) => <Pressable key={tab.key} role="tab" aria-selected={active === tab.key} accessibilityLabel={tab.label}
+        onPress={() => { if (Date.now() >= suppressClickUntil.current) router.replace(tab.href); }} style={s.tab}>
+          <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [
+            { translateY: reducedMotion ? 0 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [0, -2, 0], extrapolate: 'clamp' }) },
+            { scale: reducedMotion ? 1 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [1, 1.08, 1], extrapolate: 'clamp' }) },
+          ] }}><TabIcon name={tab.key} selected={active === tab.key} /></Animated.View>
+          <Text selectable={false} style={[s.tabText, active === tab.key && s.activeTabText]}>{tab.label}</Text>
+        </Pressable>)}
+    </View>
   </Glass>;
+}
+
+function TabIcon({ name, selected }: { name: 'workout' | 'profile' | 'settings'; selected: boolean }) {
+  const color = selected ? colors.ink : colors.muted;
+  if (name === 'profile') return <View style={s.tabIcon}>
+    <View style={{ position: 'absolute', top: 0, width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: color }} />
+    <View style={{ position: 'absolute', bottom: 0, width: 21, height: 10, borderTopLeftRadius: 10, borderTopRightRadius: 10, borderWidth: 2, borderBottomWidth: 0, borderColor: color }} />
+  </View>;
+  if (name === 'settings') return <View style={[s.tabIcon, { flexDirection: 'column', gap: 5 }]}>{[6, 13, 5].map((left, i) =>
+    <View key={i} style={{ width: 22, height: 2, backgroundColor: color, borderRadius: 1 }}>
+      <View style={{ position: 'absolute', left, top: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
+    </View>)}</View>;
+  return <View style={s.tabIcon}><View style={{ position: 'absolute', width: 24, height: 3, backgroundColor: color }} />
+    {[10, 19, 19, 10].map((height, i) => <View key={i} style={{ width: 4, height, borderRadius: 1.5, backgroundColor: color }} />)}
+  </View>;
 }
 
 export function Waveform({ active = false }: { active?: boolean }) {
@@ -60,6 +134,7 @@ export function Waveform({ active = false }: { active?: boolean }) {
 
 export const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.ink },
+  voiceDock: { width: '100%', maxWidth: 560, alignSelf: 'center' },
   content: { flexGrow: 1, width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 16, paddingBottom: 28, gap: 24 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   display: { color: colors.text, fontSize: 46, lineHeight: 48, letterSpacing: -2.1, fontWeight: '600' },
@@ -72,7 +147,7 @@ export const s = StyleSheet.create({
   gap: { gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   spread: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  card: { padding: 24, gap: 20, borderRadius: 28, borderWidth: 1, borderColor: '#303033', backgroundColor: '#0D0D0F' },
+  card: { ...surfaces.card, padding: 24, gap: 20, borderRadius: 28 },
   divider: { height: 1, backgroundColor: colors.line },
   button: { minHeight: 56, paddingHorizontal: 22, paddingVertical: 16, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.lime },
   buttonText: { fontSize: 16, fontWeight: '600', color: '#000000', textAlign: 'center' },
@@ -81,13 +156,15 @@ export const s = StyleSheet.create({
   pressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
   disabled: { opacity: 0.4 },
   back: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 16 },
-  input: { color: colors.text, fontSize: 16, lineHeight: 22, minHeight: 54, padding: 16, borderWidth: 1, borderColor: '#454549', borderRadius: 24, backgroundColor: '#101012' },
+  input: { ...surfaces.inset, color: colors.text, fontSize: 16, lineHeight: 22, minHeight: 54, padding: 16, borderColor: '#454951', borderRadius: 24 },
   numbers: { fontVariant: ['tabular-nums'] },
   badge: { color: colors.muted, fontSize: 12, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: '#353538', borderRadius: 999, overflow: 'hidden' },
-  tabBar: { alignSelf: 'center', width: '94%', maxWidth: 512, flexDirection: 'row', flexWrap: 'wrap', padding: 6, marginBottom: Platform.OS === 'web' ? 16 : 8 },
-  tab: { flexGrow: 1, flexBasis: 'auto', minWidth: 80, maxWidth: '100%', minHeight: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 12 },
-  activeTab: { backgroundColor: '#F5F5F7' },
-  tabText: { fontSize: 14, fontWeight: '500', color: colors.muted, textAlign: 'center', flexShrink: 1, maxWidth: '100%' },
+  tabBar: { alignSelf: 'center', width: '90%', maxWidth: 480, padding: 5, marginBottom: Platform.OS === 'web' ? 16 : 8, backgroundColor: 'rgba(30,31,34,0.72)' },
+  tabTrack: { flexDirection: 'row' },
+  tabIndicator: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 27, backgroundColor: 'rgba(240,242,246,0.92)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)', boxShadow: 'inset 0 1px 0 #FFFFFF, 0 3px 8px rgba(0,0,0,0.3)' },
+  tab: { flex: 1, minHeight: 60, borderRadius: 27, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4, paddingVertical: 9 },
+  tabIcon: { width: 24, height: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  tabText: { fontSize: 11, lineHeight: 15, fontWeight: '600', color: colors.muted, textAlign: 'center', flexShrink: 1, maxWidth: '100%' },
   activeTabText: { color: '#000000' },
   wave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 44, gap: 4 },
 });

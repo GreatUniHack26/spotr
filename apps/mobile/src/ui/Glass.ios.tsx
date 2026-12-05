@@ -5,7 +5,7 @@ export function Glass({ children, style, radius = 28 }: Parameters<typeof Fallba
   if (!isGlassEffectAPIAvailable() || !isLiquidGlassAvailable()) {
     return <FallbackGlass style={style} radius={radius}>{children}</FallbackGlass>;
   }
-  return <GlassView glassEffectStyle="regular" style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
+  return <GlassView glassEffectStyle="regular" colorScheme="dark" style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
     {children}
   </GlassView>;
 }

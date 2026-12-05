@@ -22,13 +22,13 @@ export function normalizeWakePhrase(text: string) {
   return normalize(text.slice(0, 60)) || defaultWakePhrase;
 }
 
-export function afterWakePhrase(transcript: Transcript, phrase: string): Transcript | null {
+export function afterWakePhrase(transcript: Transcript, phrase: string, { leadingOnly = false } = {}): Transcript | null {
   const normalized = normalizeWakePhrase(phrase);
   const phraseWords = normalized.split(' ');
   const wakeWord = phraseWords.pop()!;
   const tokens = parts(transcript.text);
   const heard = tokens.map(token => token[0].toLowerCase());
-  for (let start = 0; start < tokens.length && start <= maxLeadingFillers; start++) {
+  for (let start = 0; start < tokens.length && start <= (leadingOnly ? 0 : maxLeadingFillers); start++) {
     if (start > 0 && !filler.test(heard[start - 1])) break;
     const alias = normalized === defaultWakePhrase
       ? defaultAliases.find(words => words.every((word, index) => heard[start + index] === word) &&

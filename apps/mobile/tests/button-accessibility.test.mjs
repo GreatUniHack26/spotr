@@ -9,16 +9,32 @@ import * as web from 'react-native-web';
 import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
-const source = readFileSync(new URL('../src/ui/components.tsx', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-});
-const exports = {};
-runInNewContext(outputText, {
-  exports,
-  require: name => name === 'react-native' ? web :
-    ['expo-router', 'react-native-safe-area-context', './Glass'].includes(name) ? {} : require(name),
-});
+// Exercise the real raised button as well as its public wrapper; native-only
+// scene/voice dependencies are irrelevant to this rendered accessibility contract.
+function loadUi(file) {
+  const source = readFileSync(new URL(`../src/ui/${file}`, import.meta.url), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require: name => {
+      if (name === 'react-native') return web;
+      if (name === 'expo-linear-gradient') return { LinearGradient: web.View };
+      if (name === './colors') return loadUi('colors.ts');
+      if (name === './surfaces') return loadUi('surfaces.ts');
+      if (name === './RaisedButton') return loadUi('RaisedButton.tsx');
+      if (name === './MotionProvider') return { useMotion: () => ({ reducedMotion: true }) };
+      if (name === './haptics') return { feedback() {} };
+      if (name === './motion') return { MotionPressable: web.Pressable };
+      if (name.startsWith('./') || ['expo-router', 'react-native-safe-area-context'].includes(name)) return {};
+      return require(name);
+    },
+  });
+  return exports;
+}
+const exports = loadUi('components.tsx');
 
 test('shared buttons expose selected and busy states in React Native Web markup', () => {
   const render = accessibilityState => renderToStaticMarkup(createElement(exports.Button, {
@@ -36,7 +52,7 @@ test('shared buttons expose selected and busy states in React Native Web markup'
   assert.doesNotMatch(render(undefined), /aria-(?:pressed|busy)=/);
 });
 
-test('Routines back and Voice toolbar controls have at least 48×48 layout targets', () => {
+test('Routines back and Voice buttons have at least 48×48 layout targets', () => {
   const voice = {};
   const voiceSource = readFileSync(new URL('../src/app/voice.tsx', import.meta.url), 'utf8');
   runInNewContext(ts.transpileModule(voiceSource, {
@@ -52,6 +68,7 @@ test('Routines back and Voice toolbar controls have at least 48×48 layout targe
       if (name === 'react-native-safe-area-context') return { SafeAreaView: web.View };
       if (name === '../App') return { useWorkout: () => ({ preferences: {}, events: [], input: 'test', status: 'Ready.' }) };
       if (name === '../ui/components') return exports;
+      if (name === '../ui/motion') return { MotionPressable: web.Pressable };
       if (name === '../ui/preferences') return { canOpenWorkout: () => true };
       return name.startsWith('../') ? {} : require(name);
     },
@@ -60,7 +77,7 @@ test('Routines back and Voice toolbar controls have at least 48×48 layout targe
     if (Array.isArray(node)) {
       for (const child of node) yield* controls(child);
     } else if (node?.props) {
-      if (typeof node.type === 'function' && node.type.name === 'VoiceControls') {
+      if (typeof node.type === 'function' && node.type !== web.Pressable && ['VoiceControls', 'Pressable'].includes(node.type.name)) {
         yield* controls(node.type(node.props));
         return;
       }
@@ -73,7 +90,7 @@ test('Routines back and Voice toolbar controls have at least 48×48 layout targe
     ...controls(voice.default()),
   ];
   assert.deepEqual(targets.map(props => props.accessibilityLabel),
-    [undefined, 'Voice settings', 'Send message', 'Start listening', 'End voice session', undefined]);
+    [undefined, 'Voice settings', 'Start voice agent', 'Send message', 'Start listening', 'End voice session', undefined]);
   for (const props of targets) {
     const style = web.StyleSheet.flatten(props.style);
     const name = props.accessibilityLabel ?? props.children.props.children;

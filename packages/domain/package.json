@@ -3,7 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./exerciseEquipment": "./src/exerciseEquipment.ts",
+    "./equipmentPreference": "./src/equipmentPreference.ts",
+    "./exerciseImages": "./src/exerciseImages.ts",
+    "./exerciseLookup": "./src/exerciseLookup.ts",
+    "./exerciseMuscleRegions": "./src/exerciseMuscleRegions.ts",
+    "./loadGuidance": "./src/loadGuidance.ts"
+  },
   "scripts": {
     "lint": "eslint src tests",
     "typecheck": "tsc --noEmit",

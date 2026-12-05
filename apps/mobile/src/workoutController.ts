@@ -10,7 +10,13 @@ import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, shouldRequireActivation, type Preferences } from './ui/preferences';
-import { loadPreferences, loadRestDeadline, loadWorkingWeights, savePreferences, saveWorkingWeights } from './ui/storage';
+import { feedback as hapticFeedback, setHapticsEnabled } from './ui/haptics';
+import { continuousVoiceEntry, singleCommandTranscript } from './ui/voiceEntry';
+import { isWakePhraseDraftValid } from './ui/wakePhraseDraft';
+import { resolveDeviceVoiceIdentifier } from './ui/deviceVoice';
+import type { VoiceCheckResult } from './voice/check';
+import type { PermissionKind, VoicePermission } from './voice/permissions';
+import { loadOnboardingStep, loadPreferences, loadRestDeadline, loadWorkingWeights, saveOnboardingStep, savePreferences, saveWorkingWeights } from './ui/storage';
 import { describeWorkingWeightConfirmation, recordWorkingWeight, replaceWorkingWeight, undoWorkingWeight, workingWeightFor,
   type SavedWorkingWeight, type SavedWorkingWeights, type WorkingWeightConfirmation } from './ui/workingWeight';
 import { useRestTimer } from './ui/useRestTimer';
@@ -44,7 +50,7 @@ import { voiceLog } from './voice/debugLog';
 import { workoutAnswer } from './voice/questions';
 import { draftCommand, draftMs, exerciseNamed, fillDraft, nextSlot, slotQuestions, weightWithoutReps, type SetDraft, type Slot } from './voice/missingSet';
 import { commandDiscarded, greeting, workoutConversation } from './workoutConversation';
-import { metricsInUnit } from './workoutPresentation';
+import { commandMetricContext } from './workoutPresentation';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
 type Pending = { source: InputSource } & ({ command: Parsed } | { workingWeight: WorkingWeightConfirmation });
@@ -84,9 +90,16 @@ const fixedPhrases: ReadonlySet<string> = new Set([
 
 export function useWorkoutController(openVoice?: () => void) {
   const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [onboardingStep, setOnboardingStep] = useState(1);
+  const rememberOnboardingStep = useCallback((step: number) => {
+    setOnboardingStep(step);
+    return saveOnboardingStep(step);
+  }, []);
   const [preferenceError, setPreferenceError] = useState('');
   const feedbackEnabled = useRef(true);
   const [onboardingSound, setOnboardingSound] = useState(true);
+  const [onboardingVoiceCheck, setOnboardingVoiceCheck] = useState<VoiceCheckResult | null>(null);
+  const [onboardingPermissions, setOnboardingPermissions] = useState<Partial<Record<PermissionKind, VoicePermission>>>({});
   const [workout, setWorkout] = useState<{ store: WorkoutStore; commands: WorkoutCommands } | null>(null);
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
@@ -114,7 +127,10 @@ export function useWorkoutController(openVoice?: () => void) {
       ? 'Conversation active. Speak without the wake phrase.' : 'Conversation ended. Say the wake phrase to start again.');
   }, () => wakeCue.current()));
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
-  const cloud = preferences?.cloud ?? defaultPreferences.cloud;
+  // Cloud voice (ElevenLabs speech and Claude command reading) is on unless switched off in Settings.
+  const [cloud, setCloudEnabled] = useState(true);
+  /** Tester token field kept for the Settings screen; the tryspotr.com proxy doesn't need one. */
+  const [token, setToken] = useState('');
   /** Hands-free listening is always on; the setting was removed. */
   const handsFree = true;
   const autoListenPending = useRef(false);
@@ -235,14 +251,20 @@ export function useWorkoutController(openVoice?: () => void) {
   const activeTarget = targetText(state, currentHistory, workingWeight ?? undefined);
   const plans = useMemo(() => savedPlans(events).map(plan => ({ ...plan, nextDay: nextPlanDay(plan, events) })), [events]);
   const previous = lastSet(state);
-  const prior = previous ? metricsInUnit(previous.record, preferences?.weightUnit ?? 'kg') : undefined;
+  const { canonical: prior, preferred: parsePrior } = commandMetricContext(previous?.record, preferences?.weightUnit ?? 'kg');
   const priorFor = (intent: Intent) => intent.kind === 'log' && intent.exercise &&
     intent.exercise.id !== state?.activeBlock?.exercise_id ? undefined : prior;
+  function prepareSingleCommand(result: Transcript) {
+    return singleCommandTranscript(result, wakePhrase,
+      candidate => parseCommandResult(candidate, exercises, weightUnit, parsePrior));
+  }
   const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL?.trim() ||
     (Platform.OS === 'web' ? globalThis.location?.origin ?? '' : '');
   const cloudIssue = cloudVoiceIssue(endpoint, proxyStatus);
   const settings: CloudSettings | null = cloud && endpoint && proxyStatus !== 'not-configured' ? { endpoint } : null;
   useEffect(() => () => { conversation.close(); speechRequest.current?.abort(); }, [conversation]);
+  useEffect(() => { setHapticsEnabled(preferences?.hapticsEnabled ?? true); }, [preferences?.hapticsEnabled]);
+  useEffect(() => { if (phase === 'recording') hapticFeedback('start'); }, [phase]);
 
   useEffect(() => {
     let active = true;
@@ -252,8 +274,9 @@ export function useWorkoutController(openVoice?: () => void) {
 
   useEffect(() => {
     let active = true;
-    void loadPreferences().then(value => {
+    void Promise.all([loadPreferences(), loadOnboardingStep().catch(() => 1)]).then(([value, step]) => {
       if (active) {
+        setOnboardingStep(step);
         feedbackEnabled.current = value.feedbackEnabled;
         setOnboardingSound(value.feedbackEnabled);
         setPreferences(value);
@@ -272,7 +295,7 @@ export function useWorkoutController(openVoice?: () => void) {
     try {
       await savePreferences(next);
       feedbackEnabled.current = next.feedbackEnabled;
-      setOnboardingSound(next.feedbackEnabled);
+      if (typeof patch.feedbackEnabled === 'boolean') setOnboardingSound(patch.feedbackEnabled);
       setPreferences(next);
       setPreferenceError('');
       return true;
@@ -358,7 +381,7 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  function speak(text: string, options?: FeedbackSpeechOptions) {
+  function speak(text: string, options: FeedbackSpeechOptions = { voiceIdentifier: preferences?.deviceVoiceIdentifier }) {
     // About 2.6 words a second, plus time to fetch and start the clip.
     spokenUntil.current = { text, end: Date.now() + 1500 + text.split(/\s+/).length * 380 };
     voiceLog('speak', { text: text.slice(0, 60), enabled: feedbackEnabled.current, cloud: !!settings });
@@ -419,6 +442,7 @@ export function useWorkoutController(openVoice?: () => void) {
     if (autoListen && shouldAutoListen(handsFree, state, projection)) autoListenPending.current = true;
     setEvents(next);
     rest.afterCommit(next[next.length - 1], projection);
+    hapticFeedback(intent.kind === 'log' || intent.kind === 'same' ? 'success' : 'selection');
     return { next, projection };
   }
 
@@ -751,7 +775,7 @@ export function useWorkoutController(openVoice?: () => void) {
     try {
       const result = await session.stop();
       if (generation !== voiceGeneration.current) return;
-      if (result) await handle(result, 'voice');
+      if (result) await handle(prepareSingleCommand(result), 'voice', true);
       else setStatus(routineRemoval.current?.request.text ?? 'No speech recognized. Try again or type a command.');
     } catch (error) {
       if (generation === voiceGeneration.current) setStatus(routineRemoval.current?.request.text ?? message(error));
@@ -933,7 +957,7 @@ export function useWorkoutController(openVoice?: () => void) {
           if (pendingCommand.current?.source !== 'voice' && (parseWorkingWeight(result.text, weightUnit, !!previous) ||
             routineConversation(result.text, plans, exercises, routinePreview.current, !!planDraft.current, routineRemoval.current?.request) ||
             workoutConversation(result.text, planDraft.current, state?.activeBlock, coachFocus.current, coachHistory, weightUnit))) return false;
-          const command = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
+          const command = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', parsePrior);
           return !!command && 'intent' in command && decideTranscript(command, result, priorFor(command.intent)) === 'reask';
         },
         false,
@@ -1419,13 +1443,15 @@ export function useWorkoutController(openVoice?: () => void) {
     },
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,
+    onboardingStep, rememberOnboardingStep,
+    onboardingVoiceCheck, setOnboardingVoiceCheck, onboardingPermissions, setOnboardingPermissions,
     activationRequired,
     conversationActive, cloudWakeListening, previewCloudVoice, stopVoicePreview: stopFeedback,
     restTimer: rest.timer, adjustRest: rest.adjust, skipRest: rest.skip,
     disabled: !commands || phase === 'starting' || phase === 'busy' || !!capture.current || !!pending,
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
-    cloud, cloudIssue, handsFree, wakePhrase, wakeInput, setWakeInput,
-    setCloud(value: boolean) { if (value) setProxyStatus(null); void updatePreferences({ cloud: value }); },
+    cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree() {}, wakePhrase, wakeInput, setWakeInput,
+    setCloud(value: boolean) { if (value) setProxyStatus(null); setCloudEnabled(value); },
     toggleFeedback() {
       void stopFeedback();
       if (restChime.playing) restChime.pause();
@@ -1437,10 +1463,11 @@ export function useWorkoutController(openVoice?: () => void) {
         if (!saved) feedbackEnabled.current = preferences?.feedbackEnabled ?? true;
       });
     },
-    async saveWake() {
-      const phrase = normalizeWakePhrase(wakeInput);
-      try { await saveWakePhrase(phrase); setWakePhrase(phrase); setWakeInput(phrase); setStatus('Wake phrase saved.'); }
-      catch (error) { setStatus(message(error)); }
+    async saveWake(value = wakeInput) {
+      if (!isWakePhraseDraftValid(value)) { setStatus('Use English letters or numbers for the wake phrase.'); return false; }
+      const phrase = normalizeWakePhrase(value);
+      try { await saveWakePhrase(phrase); setWakePhrase(phrase); setWakeInput(phrase); setStatus('Wake phrase saved.'); return true; }
+      catch (error) { setStatus(message(error)); return false; }
     },
     submit, submitIntent, accept, startVoice, stopVoice, endVoice,
     switchToChat: () => endVoice('chat'),
