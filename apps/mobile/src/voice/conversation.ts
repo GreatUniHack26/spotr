@@ -3,6 +3,11 @@ import { confirmationReply } from './session.ts';
 
 /** How long Spotr waits for an answer after asking a question. */
 const replyMs = 12_000;
+/**
+ * After a command, Spotr stays in the conversation this long, so the next set (after a normal
+ * rest) needs no wake phrase. Each command renews it; "that's all" ends it.
+ */
+export const followUpMs = 120_000;
 const words = (text: string) => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
 const endPhrases = new Set(['that s all', 'thats all', 'that is all', 'stop listening', 'thanks spotr', 'thanks spotter']);
 
@@ -57,15 +62,22 @@ export function afterWakeWordAnywhere(transcript: Transcript): Transcript | null
 export function createConversation(onChange: (active: boolean) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active = false;
+  let deadline = 0;
   function close() {
     clearTimeout(timer);
+    deadline = 0;
     if (!active) return;
     active = false;
     onChange(false);
   }
-  function touch() {
-    clearTimeout(timer);
-    timer = setTimeout(close, replyMs);
+  /** Keeps the window open at least `ms` from now; never shortens it. */
+  function touch(ms = replyMs) {
+    const until = Math.max(deadline, Date.now() + ms);
+    if (until !== deadline) {
+      deadline = until;
+      clearTimeout(timer);
+      timer = setTimeout(close, until - Date.now());
+    }
     if (!active) {
       active = true;
       onChange(true);
@@ -75,7 +87,7 @@ export function createConversation(onChange: (active: boolean) => void) {
     close,
     isActive: () => active,
     /** Spotr just asked a question: accept the answer without the wake phrase. */
-    expectReply: touch,
+    expectReply: () => touch(),
     partial(text: string, prompt: string | undefined, stopSpeech: () => void, awaitingConfirmation = false) {
       if (!active || !words(text).length || (prompt && isUnexpectedPromptEcho(text, prompt, awaitingConfirmation))) return false;
       if (prompt) stopSpeech();
@@ -84,8 +96,8 @@ export function createConversation(onChange: (active: boolean) => void) {
     },
     /**
      * A final transcript. Returns the command to handle, or null. With the wake phrase it's
-     * always a command; without it, only while Spotr is waiting for a reply. Either way the
-     * window closes: background talk after a logged set is never treated as a command.
+     * always a command; without it, only while the conversation is open (a question, or the
+     * two minutes after a command). A command keeps the conversation open; "that's all" ends it.
      */
     final(transcript: Transcript, wakePhrase: string) {
       const woken = afterWakePhrase(transcript, wakePhrase) ?? afterWakeWordAnywhere(transcript);
@@ -96,9 +108,10 @@ export function createConversation(onChange: (active: boolean) => void) {
         touch();
         return null;
       }
-      close();
-      if (endPhrases.has(words(command.text).join(' '))) return null;
-      return command.text.trim() ? command : null;
+      if (endPhrases.has(words(command.text).join(' '))) { close(); return null; }
+      if (!command.text.trim()) return null;
+      touch(followUpMs);
+      return command;
     },
   };
 }

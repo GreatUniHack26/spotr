@@ -8,45 +8,43 @@ test('prompt echo matches both spoken and transcribed number formats', () => {
   assert.equal(isPromptEcho('9 reps', 'Aim for eight reps.'), false);
 });
 
-test('a wake-phrase command is handled once; background talk afterwards is ignored; the wake phrase alone listens once', t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+test('after a command Spotr stays in the conversation for two minutes; "that\'s all" ends it', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const changes = [];
   const conversation = createConversation(active => changes.push(active));
   const say = text => conversation.final({ text }, 'hey spotr');
-  assert.equal(say('log 6 reps'), null);
+  assert.equal(say('log 6 reps'), null, 'no wake phrase, no conversation');
   assert.equal(say('Hey sporter, log 6 reps')?.text, 'log 6 reps');
+  t.mock.timers.tick(100_000);
+  assert.equal(say('same again')?.text, 'same again', 'the next set needs no wake phrase');
+  t.mock.timers.tick(119_000);
+  assert.equal(say('pec deck 50 for 10')?.text, 'pec deck 50 for 10', 'each command renews the two minutes');
+  conversation.partial('talking', undefined, () => {});
+  t.mock.timers.tick(119_999);
+  assert.equal(conversation.isActive(), true, 'talking never shortens it');
+  t.mock.timers.tick(1);
   assert.equal(conversation.isActive(), false);
-  assert.equal(say('same again'), null, 'no follow-up without the wake phrase or a question');
-  assert.equal(say('hey spotr same again')?.text, 'same again');
-  assert.deepEqual(changes, []);
-  // "Hey Spotr" on its own listens for the next sentence, once.
-  assert.equal(say('Hey, spotter!'), null);
-  assert.equal(conversation.isActive(), true);
+  assert.equal(say('chatter after a long break'), null);
+  assert.equal(say('Hey, spotter!'), null, 'the wake phrase alone opens it');
   assert.equal(say('bench 80 for 8')?.text, 'bench 80 for 8');
-  assert.equal(say('and another'), null);
-  assert.deepEqual(changes, [true, false]);
+  assert.equal(say("that's all"), null);
+  assert.equal(conversation.isActive(), false, 'an end phrase closes it');
+  assert.deepEqual(changes, [true, false, true, false]);
 });
 
-test('after Spotr asks a question the answer needs no wake phrase, once, within the reply window', t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const changes = [];
-  const conversation = createConversation(active => changes.push(active));
+test('after Spotr asks a question the answer needs no wake phrase', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const conversation = createConversation(() => {});
   const say = text => conversation.final({ text }, 'hey spotr');
   conversation.expectReply();
+  t.mock.timers.tick(11_000);
   assert.equal(say('eight')?.text, 'eight');
-  assert.equal(say('and another'), null, 'the window closes after the answer');
+  conversation.close();
   conversation.expectReply();
-  t.mock.timers.tick(11_900);
-  conversation.partial('ten', undefined, () => assert.fail('nothing is speaking'));
-  t.mock.timers.tick(11_900);
-  assert.equal(conversation.isActive(), true, 'speech keeps the window open');
-  t.mock.timers.tick(100);
-  assert.equal(conversation.isActive(), false);
-  assert.equal(say('ten'), null);
-  conversation.expectReply();
-  assert.equal(say("that's all"), null, 'an end phrase is not a command');
-  assert.deepEqual(changes, [true, false, true, false, true, false]);
+  t.mock.timers.tick(12_000);
+  assert.equal(conversation.isActive(), false, 'an unanswered question closes after 12 s');
 });
+
 
 test('an exact confirmation reply is not mistaken for an echo of the prompt that mentions it', () => {
   const prompt = 'Say confirm to save, or discard to cancel.';

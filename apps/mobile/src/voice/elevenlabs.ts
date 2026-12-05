@@ -98,7 +98,7 @@ async function request(settings: CloudSettings, route: string, body?: BodyInit, 
 /** Claude reads a spoken sentence against the workout state (POST /api/voice/understand). */
 export async function understandCommand(settings: CloudSettings, text: string, context: unknown, signal?: AbortSignal) {
   const response = await request(settings, 'understand', JSON.stringify({ text, context }), 'application/json',
-    signal ?? AbortSignal.timeout(8_000));
+    signal ?? AbortSignal.timeout(12_000));
   if (!response.ok) throw new Error(response.status === 503 ? 'Command reading is not set up.' : 'Could not read that command.');
   return await response.json() as import('./understand').Understood;
 }

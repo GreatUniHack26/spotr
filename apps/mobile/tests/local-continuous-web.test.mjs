@@ -57,7 +57,7 @@ test('web hands-free does not start browser-managed cloud speech when a local mo
   assert.equal(await adapter.start({ saveAudio: false, onTranscript() {} }), null);
 });
 
-test('web hands-free ignores speech while Spotr talks and takes the reply after its question', async t => {
+test('web hands-free ignores speech while Spotr talks and stays in the conversation after a command', async t => {
   let recognition;
   class Recognition {
     static async available() { return 'available'; }
@@ -97,7 +97,7 @@ test('web hands-free ignores speech while Spotr talks and takes the reply after 
   assert.deepEqual(commands, ['log six reps'], 'interim results never dispatch');
   say('ten');
   say('and again');
-  assert.deepEqual(commands, ['log six reps', 'ten']);
+  assert.deepEqual(commands, ['log six reps', 'ten', 'and again'], 'the conversation stays open after a command');
 });
 
 test('browser confidence placeholders use parser-only logging without bypassing ambiguity checks', () => {

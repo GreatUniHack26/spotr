@@ -645,8 +645,13 @@ export function useWorkoutController(openVoice?: () => void) {
     const plain = source === 'voice' ? withoutSetChatter(result.text) : result.text;
     const parseable = plain === result.text ? result : { ...result, text: plain, words: undefined };
     const outcome = parseCommandResult(parseable, exercises, preferences?.weightUnit ?? 'kg', prior);
-    if (source === 'voice' && (!outcome || 'multipleSets' in outcome || ('options' in outcome && !outcome.options.length)) &&
-      !startsKnownExercise(result.text) && await claudeCommand(result.text)) { setParsed(null); return; }
+    // Claude reads every voice command except a short, clean one the patterns fully read
+    // ("bench 80 for 8"): longer sentences carry context the patterns would drop.
+    const shortAndClean = !!outcome && 'intent' in outcome && plain.trim().split(/\s+/).length <= 6;
+    if (source === 'voice' && !shortAndClean && !startsKnownExercise(result.text) && await claudeCommand(result.text)) {
+      setParsed(null);
+      return;
+    }
     if (outcome && 'multipleSets' in outcome) {
       setParsed(null);
       const prompt = 'Reps and weight for that set?';
@@ -678,7 +683,7 @@ export function useWorkoutController(openVoice?: () => void) {
       return commitWithFeedback(command, source, 'confirmed');
     }
     const decision = decideTranscript(command, parseable, priorFor(command.intent));
-    if (decision === 'reask' && source === 'voice' && await claudeCommand(result.text)) return;
+    if ((decision === 'reask' || decision === 'confirm') && source === 'voice' && await claudeCommand(result.text)) return;
     if (decision === 'reask') {
       setStatus('I’m not sure about the numbers. Please say the command again.');
       if (source === 'voice') playFeedback(voiceFeedback.reask);
@@ -1065,6 +1070,7 @@ export function useWorkoutController(openVoice?: () => void) {
     let current = before?.activeBlock ? { id: before.activeBlock.exercise_id, category: before.activeBlock.category } : undefined;
     let spoke = false;
     let saved = false;
+    const resolved = new Map<string, Exercise>();
     for (const action of actions) {
       if (action.type === 'finish') {
         setStatus(await completeWorkout('voice'));
@@ -1084,9 +1090,12 @@ export function useWorkoutController(openVoice?: () => void) {
         if (answer) { setStatus(answer); void speak(answer); spoke = true; }
         continue;
       }
-      const exercise = action.exercise
-        ? exerciseNamed(action.exercise, exercises) ?? customExercise(newExerciseName(action.exercise) ?? action.exercise, randomUUID)
+      // Same name, same exercise: a new one Claude both starts and logs is created once.
+      const key = action.exercise?.trim().toLowerCase();
+      const exercise = key
+        ? resolved.get(key) ?? exerciseNamed(action.exercise!, exercises) ?? customExercise(newExerciseName(action.exercise!) ?? action.exercise!, randomUUID)
         : undefined;
+      if (key && exercise) resolved.set(key, exercise);
       if (action.type === 'start') {
         if (exercise) {
           await saveIntent({ kind: 'start', exercise }, 'voice', 'unreviewed');
