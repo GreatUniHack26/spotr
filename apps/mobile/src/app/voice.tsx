@@ -47,7 +47,7 @@ function VoiceControls({ app, preferences }: {
   const status = recording ? 'Listening' : starting ? 'Connecting' : processing ? 'Processing' : 'Microphone off';
   return <SafeAreaView style={s.page}>
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
       <View style={styles.header}>
         <Wordmark />
         <View accessibilityLiveRegion="polite" style={styles.sessionLabel}><View style={[styles.dot, recording && { backgroundColor: colors.lime }]} /><Text style={[s.caption, { flexShrink: 1 }]}>{status}</Text></View>
@@ -64,7 +64,7 @@ function VoiceControls({ app, preferences }: {
       </View>
       <View style={styles.bottom}>
         <RestCountdown />
-        {details && <Glass style={{ padding: 16, maxHeight: 180 }}><View style={s.spread}><Text style={s.caption}>Exercise</Text><Pressable accessibilityRole="button" accessibilityLabel="Hide exercise details" onPress={() => setDetails(false)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text style={s.body}>Close</Text></Pressable></View><ScrollView><CurrentExercise compact /></ScrollView></Glass>}
+        {details && <Glass style={{ padding: 16, maxHeight: 180 }}><View style={s.spread}><Text style={s.caption}>Exercise</Text><Pressable accessibilityRole="button" accessibilityLabel="Hide exercise details" onPress={() => setDetails(false)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text style={s.body}>Close</Text></Pressable></View><ScrollView nestedScrollEnabled><CurrentExercise compact /></ScrollView></Glass>}
         {!!app.pending ? <Glass style={styles.confirm}>
           <Text style={s.body}>{app.pending}</Text>
           <Text style={s.caption}>{recording && app.handsFree
