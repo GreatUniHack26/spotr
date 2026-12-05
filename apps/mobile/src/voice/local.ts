@@ -51,6 +51,7 @@ export const localRecognizer: SpeechRecognizer = {
       native.start({
         lang: 'en-US', interimResults: true, maxAlternatives: 1, requiresOnDeviceRecognition: true,
         recordingOptions: { persist: saveAudio && native.supportsRecording() },
+        iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth', 'mixWithOthers'] },
       });
     } catch (error) {
       listeners.forEach(listener => listener.remove());

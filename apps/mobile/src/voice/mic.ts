@@ -1,5 +1,5 @@
-import { setAudioModeAsync } from 'expo-audio';
 import { Platform, TurboModuleRegistry } from 'react-native';
+import { mixAudio } from './audioMode';
 import { sampleRate, type PcmInput } from './pcm';
 
 export const supportsPcm = () => Platform.OS === 'ios' && !!TurboModuleRegistry.get('AudioAPIModule');
@@ -22,7 +22,7 @@ export const microphone: PcmInput = {
       AudioManager.observeAudioInterruptions(false);
       recorder.clearOnAudioReady();
       recorder.clearOnError();
-      stopped = recorder.stop().then(() => {}).finally(() => setAudioModeAsync({ allowsRecording: false }));
+      stopped = recorder.stop().then(() => {}).finally(() => mixAudio());
       return stopped;
     }
     if (callback.status === 'error') {
