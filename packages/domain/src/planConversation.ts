@@ -96,7 +96,9 @@ export function planConversation(
   }
   if (negated(raw) || (!creating && /^(?:start|begin|switch to|move on to|log|undo|same again|that was)\b/i.test(raw.trim()))) return null;
   if (!creating) {
-    if (!name && !describedPlan && isWorkoutQuestion(raw)) return null;
+    const proposesDay = matches.length > 0 && isPlanTarget &&
+      /^(?:(?:can|could|should) (?:i|we) do|let['’]s do)?$/.test(text.slice(0, matches[0].index).trim());
+    if (!name && !describedPlan && !proposesDay && isWorkoutQuestion(raw)) return null;
     const action = planAction(raw);
     const isDayCount = !previous?.count && /^\d+[.!]?$/.test(text);
     if (action && !(action.kind === 'start' && matches.length && isPlanTarget)) return null;
@@ -170,6 +172,8 @@ export function planAction(raw: string) {
     return { kind: 'finish' } as const;
   }
   if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
+  if (isWorkoutQuestion(text) &&
+    !/^(?:(?:can|could|should|would|will) (?:i|we|you)\s+|let's\s+)?(?:please\s+)?(?:start|begin|do|run|ready for)\b/.test(text)) return null;
   const day = /\bday\s+(\d+)\b/.exec(text);
   const label = new RegExp(`\\b(${weekdays}|${splits})\\s+(?:day|session|workout)\\b`).exec(text)?.[1];
   if (!day && !label && !/\b(?:today's (?:session|workout)|(?:the |my )?(?:next|saved|planned) (?:session|workout|day)|(?:my|the|today's) (?:plan|routine))\b/.test(text)) return null;

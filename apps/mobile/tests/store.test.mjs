@@ -48,6 +48,17 @@ test('an explicit draft rename wins over workout commands while exercising', () 
   }
 });
 
+test('a tentative day proposal updates the open draft instead of starting a saved workout', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  const route = text => workoutConversation(text, draft, undefined, undefined, new Map(), 'kg');
+  const result = route('Can we do Day 1 bench press 3x8?');
+  assert.equal(result?.plan?.kind, 'ask');
+  assert.deepEqual(result.plan.draft.days[0].exercises[0].target, { sets: 3, reps: 8 });
+  assert.equal(result.plan.draft.days[0].exercises[0].exercise.name, 'Barbell Bench Press - Medium Grip');
+  assert.deepEqual(route('Start Day 1'), { action: { kind: 'start', index: 0, label: undefined } });
+  assert.ok(route('How many reps should I do for Day 1?')?.questionReply);
+});
+
 test('a workout question is acknowledged without adding exercises to the draft', () => {
   const draft = { name: 'Strength', count: 2, days: [] };
   const text = 'How many reps should I do for 3 sets on bench press?';
