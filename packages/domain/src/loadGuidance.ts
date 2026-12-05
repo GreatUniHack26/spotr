@@ -11,7 +11,7 @@ const standardPlates = { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10
 
 function handHeldCount(exerciseName: string, implement: 'dumbbell' | 'kettlebell'): 1 | 2 | undefined {
   const name = exerciseName.toLowerCase().trim();
-  if (/\b(?:double|twin|two) (?:dumbbells?|kettlebells?)\b/.test(name)) return 2;
+  if (/\b(?:double|twin|two)[ -](?:dumbbells?|kettlebells?)\b/.test(name)) return 2;
   if (/\b(?:(?:one|single)[ -]arm|unilateral|single (?:dumbbell|kettlebell)|goblet|turkish get[ -]?up)\b/.test(name)) return 1;
   if (implement === 'dumbbell' && /^(?:(?:flat|incline|decline|seated|standing) )?dumbbell (?:bench press|shoulder press|flyes|bicep curl)$/.test(name)) return 2;
   if (implement === 'dumbbell' && name === 'incline dumbbell press') return 2;

@@ -10,6 +10,8 @@ test('splits the combined load only for known pairs and keeps single-implement l
     text: '20 kg dumbbell in each hand', speech: 'Grab a 20-kilo dumbbell in each hand.',
   });
   assert.equal(loadGuidance(['kettlebell'], 50, 'lb', null, 'Double Kettlebell Push Press').text, '25 lb kettlebell in each hand');
+  const row = defaultExerciseCatalogue.find(exercise => exercise.name === 'Bent Over Two-Dumbbell Row');
+  assert.equal(loadGuidance(exerciseEquipment[row.id], 40, 'kg', null, row.name).text, '20 kg dumbbell in each hand');
   assert.equal(loadGuidance(['dumbbell'], 40, 'kg', null, 'One-Arm Dumbbell Row').speech, 'Grab a 40-kilo dumbbell.');
   assert.equal(loadGuidance(['kettlebell'], 25, 'lb', null, 'Goblet Squat').text, '25 lb kettlebell');
   assert.equal(loadGuidance([], 40, 'kg', { equipment: 'dumbbell' }, 'Custom Press').text, '40 kg total · dumbbell');
