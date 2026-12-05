@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { startBackgroundWorkout } from '../src/native/backgroundWorkoutStart.ts';
+import { observeForegroundWorkoutShortcut } from '../src/native/foregroundWorkoutShortcut.ts';
 import { workoutActivity } from '../src/native/workoutActivity.ts';
 
 const now = Date.now();
@@ -44,6 +45,44 @@ test('the Live Activity uses the selected display unit without rewriting stored 
   assert.equal(workoutActivity(workout, 'Listening', 'lb').lastSet, '8 × 176.37 lb');
   assert.equal(workoutActivity(workout, 'Listening', 'kg').lastSet, '8 × 80 kg');
   assert.equal(workout.sets.at(-1).record.actual[1].unit, 'kg');
+});
+
+test('foreground shortcuts queued before or during activation are consumed without replay', async () => {
+  let queued = true;
+  let started = 0;
+  let notify;
+  const bridge = {
+    addListener(name, listener) {
+      assert.equal(name, 'onStartWorkoutIntent');
+      notify = listener;
+      return { remove() { notify = undefined; } };
+    },
+    async consumeStartWorkoutIntent() {
+      const requested = queued;
+      queued = false;
+      return requested;
+    },
+  };
+  const start = () => { started++; };
+  observeForegroundWorkoutShortcut(bridge, 'wait', start);
+  assert.equal(queued, true);
+  assert.equal(notify, undefined);
+
+  const stopDiscarding = observeForegroundWorkoutShortcut(bridge, 'discard', start);
+  assert.equal(queued, false);
+  queued = true;
+  notify();
+  stopDiscarding();
+
+  const stopStarting = observeForegroundWorkoutShortcut(bridge, 'start', start);
+  await Promise.resolve();
+  assert.equal(started, 0);
+
+  queued = true;
+  notify();
+  await Promise.resolve();
+  assert.equal(started, 1);
+  stopStarting();
 });
 
 test('a background shortcut commits the workout before authorizing activity and microphone', async () => {
