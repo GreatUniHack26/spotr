@@ -85,8 +85,10 @@ export function parseCommand(
 }
 
 const normalizeName = (name: string) => tokens(name).join(' ');
+const unorderedName = (name: string) => tokens(name).sort().join(' ');
+const withoutDefaultGrip = (name: string) => name.replace(/\s+[-–—]\s+Medium Grip$/i, '');
 function exerciseAliases(exercise: Exercise): readonly string[] {
-  const baseName = exercise.name.replace(/\s+[-–—]\s+Medium Grip$/i, '');
+  const baseName = withoutDefaultGrip(exercise.name);
   return baseName === exercise.name ? exercise.aliases : [...exercise.aliases, baseName];
 }
 
@@ -183,13 +185,21 @@ export function parseCommandResult(
     if (!name) return null;
     const exact = catalogue.find(exercise => normalizeName(exercise.name) === name);
     if (exact) return { intent: { kind: 'start', exercise: exact }, confidence: {} };
-    const matches = new Map<string, Exercise>();
-    for (const exercise of catalogue) {
-      if (!exerciseAliases(exercise).some(alias => normalizeName(alias) === name)) continue;
-      const label = normalizeName(exercise.name);
-      if (!matches.has(label)) matches.set(label, exercise);
+    function collectMatches(matchesName: (exercise: Exercise) => boolean) {
+      const matches = new Map<string, Exercise>();
+      for (const exercise of catalogue) {
+        if (!matchesName(exercise)) continue;
+        const label = normalizeName(exercise.name);
+        if (!matches.has(label)) matches.set(label, exercise);
+      }
+      return [...matches.values()];
     }
-    const options = [...matches.values()];
+    let options = collectMatches(exercise => exerciseAliases(exercise).some(alias => normalizeName(alias) === name));
+    if (!options.length) {
+      const key = unorderedName(name);
+      options = collectMatches(exercise =>
+        unorderedName(exercise.name) === key || unorderedName(withoutDefaultGrip(exercise.name)) === key);
+    }
     if (options.length > 1) return { options };
     return options.length ? { intent: { kind: 'start', exercise: options[0] }, confidence: {} } : null;
   }

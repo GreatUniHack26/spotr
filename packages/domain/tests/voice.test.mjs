@@ -83,6 +83,23 @@ test('resolves equipment-qualified bench names with an optional medium-grip suff
   assert.equal(parseCommandResult({ text: 'start barbell bench press with bands' }, defaultExerciseCatalogue), null);
 });
 
+test('starts an equipment-qualified exercise in either word order without guessing between matches', () => {
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Barbell Incline Bench Press - Medium Grip');
+  assert.ok(exercise);
+  for (const text of ['start incline barbell bench press', 'start barbell incline bench press']) {
+    const words = text.split(' ').map(text => ({ text, confidence: 98 }));
+    for (const transcript of [{ text }, { text, words }]) {
+      assert.deepEqual(parseCommandResult(transcript, defaultExerciseCatalogue)?.intent, { kind: 'start', exercise });
+    }
+  }
+  const transcript = { text: 'start incline barbell bench press' };
+  const reordered = { ...exercise, id: 'reordered', name: 'Incline Bench Press Barbell', aliases: [] };
+  assert.deepEqual(parseCommandResult(transcript, [exercise, reordered]), { options: [exercise, reordered] });
+  const exact = { ...exercise, id: 'exact', name: 'Incline Barbell Bench Press', aliases: [] };
+  assert.deepEqual(parseCommandResult(transcript, [exercise, reordered, exact])?.intent, { kind: 'start', exercise: exact });
+  assert.equal(parseCommandResult({ text: 'start incline barbell press' }, [exercise]), null);
+});
+
 test('finds command intent and numeric confidence within natural sentences', () => {
   const metrics = { reps: 8, weight: { value: 60, unit: 'kg' } };
   for (const sentence of [
