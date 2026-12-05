@@ -59,29 +59,13 @@ struct StartWorkoutRecordingIntent: AudioRecordingIntent, LiveActivityIntent {
 /// "Hey Siri, start a Spotr workout" and close variants. Every phrase must contain the app
 /// name. Siri usually hears "Spotr" as "spotter"; app.json maps that back to the app with
 /// CFBundleSpokenName and INAlternativeAppNames.
-// Siri reads these phrases at build time, so each provider must be one fixed list: no
+// Siri reads these phrases at build time, so the provider must be one fixed list: no
 // `if #available` or other runtime branches, or the build registers no phrases at all.
-// The choice between the two intents is made at compile time instead.
-#if SPOTR_WIDGET_ENABLED
-@available(iOS 18.0, *)
-struct SpotrShortcuts: AppShortcutsProvider {
-  @AppShortcutsBuilder static var appShortcuts: [AppShortcut] {
-    AppShortcut(
-      intent: StartWorkoutRecordingIntent(),
-      phrases: [
-        "Start a \(.applicationName) workout",
-        "Start a workout with \(.applicationName)",
-        "Start a workout in \(.applicationName)",
-        "Start my \(.applicationName) workout",
-        "\(.applicationName), start a workout",
-        "\(.applicationName) start workout",
-      ],
-      shortTitle: "Start workout",
-      systemImageName: "dumbbell"
-    )
-  }
-}
-#else
+//
+// The phrases open Spotr (StartWorkoutIntent). Starting the mic from the background doesn't
+// survive Siri: on a device, Siri interrupts the new recording within milliseconds and iOS
+// then refuses every restart until the app is in the foreground. Opened by Siri, Spotr
+// starts the workout and the mic in the foreground, and listening then continues locked.
 @available(iOS 16.0, *)
 struct SpotrShortcuts: AppShortcutsProvider {
   @AppShortcutsBuilder static var appShortcuts: [AppShortcut] {
@@ -100,4 +84,3 @@ struct SpotrShortcuts: AppShortcutsProvider {
     )
   }
 }
-#endif

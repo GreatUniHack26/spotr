@@ -192,6 +192,25 @@ export function planDayChoice(raw: string, plan: SavedPlan, events: readonly Wor
   return nextDay.test(text) ? nextPlanDay(plan, events) : null;
 }
 
+/** Renames the active workout, e.g. to the training focus said in reply to the greeting. */
+export async function renameWorkout(store: WorkoutStore, events: readonly WorkoutEvent[], name: string, source: Source) {
+  const state = currentWorkout(events);
+  if (!state) throw new Error('There is no active workout to rename.');
+  const { notes, started_at, timezone, ended_at, status } = state.workout;
+  return store.append(state.streamId, command([{ op: 'workout.update', name, notes, started_at, timezone,
+    ended_at, status }], source), events.length);
+}
+
+const focusWords = /\b(full body|upper body|lower body|push|pull|legs?|upper|lower|chest|back|arms?|shoulders?|glutes?|core|abs|cardio)\b/;
+
+/** The training focus in a free reply like "we're doing push please" → "Push", or null. */
+export function trainingFocus(raw: string) {
+  const focus = focusWords.exec(dayWords(raw))?.[1];
+  if (!focus) return null;
+  const name = focus === 'leg' ? 'legs' : focus === 'arm' ? 'arms' : focus;
+  return name.replace(/\b[a-z]/g, letter => letter.toUpperCase());
+}
+
 export async function finishWorkout(store: WorkoutStore, events: readonly WorkoutEvent[], now: string, source: Source,
   expectedStreamId?: string) {
   const state = currentWorkout(events);

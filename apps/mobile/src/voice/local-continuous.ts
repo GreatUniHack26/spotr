@@ -5,6 +5,8 @@ export type LocalContinuousOptions = {
   wakePhrase?: string;
   keyterms?: string[];
   silenceMs?: number;
+  /** How long to keep trying to get the mic before giving up (default 5 s). */
+  startupMs?: number;
   signal?: AbortSignal;
   isFeedbackPlaying?(): boolean;
   conversation?: {
@@ -14,6 +16,8 @@ export type LocalContinuousOptions = {
     isComplete?(text: string): boolean;
   };
   onCommand(transcript: Transcript): void;
+  /** Diagnostics for test builds. */
+  log?(event: string, detail?: unknown): void;
 };
 
 export function createLocalContinuousRecognizer(_options: LocalContinuousOptions): SpeechRecognizer {

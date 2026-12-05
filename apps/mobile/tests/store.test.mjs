@@ -772,3 +772,26 @@ test('the answer to "what are we training today?" picks the plan day and replace
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('a free answer to the greeting names the workout by its focus', async () => {
+  const { trainingFocus, renameWorkout } = await import('@spotr/domain');
+  assert.equal(trainingFocus("We're doing push please"), 'Push');
+  assert.equal(trainingFocus('legs today'), 'Legs');
+  assert.equal(trainingFocus('upper body'), 'Upper Body');
+  assert.equal(trainingFocus('Today'), null);
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-focus-'));
+  const db = connect(join(directory, 'workout.db'));
+  try {
+    const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, clock);
+    const events = await commitCommand(store, commands, { kind: 'start' }, 'manual', 'unreviewed');
+    await renameWorkout(store, events, 'Push', 'voice');
+    const projection = commands.project(await store.listEvents());
+    assert.equal(projection.workout.name, 'Push');
+    assert.equal(projection.workout.status, 'active');
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

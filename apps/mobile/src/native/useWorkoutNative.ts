@@ -1,3 +1,4 @@
+import { voiceLog } from '../voice/debugLog';
 import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -52,13 +53,17 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
   const data = JSON.stringify(activeListening || active ? workoutActivity(options.state, listening, options.weightUnit) : null);
 
   useEffect(() => {
-    const listener = native?.addListener('onAudioPlaybackInterrupted', () => current.current.stopFeedback());
+    const listener = native?.addListener('onAudioPlaybackInterrupted', () => {
+      voiceLog('audioInterrupted');
+      current.current.stopFeedback();
+    });
     return () => listener?.remove();
   }, []);
 
   useEffect(() => {
     if (!native) return;
     const listener = AppState.addEventListener('change', status => {
+      voiceLog('appState', { status, phase: current.current.phase, listening: current.current.listeningSessionStarted });
       setForeground(status === 'active');
       const { phase, state, listeningSessionStarted, stopListening } = current.current;
       const hasWorkout = state?.workout.status === 'active' && !state.archived;

@@ -1,6 +1,6 @@
 import {
   defaultExerciseCatalogue, lastSet, makeWorkoutCommands, parseCommandResult,
-  finishWorkout, nextPlanDay, planDayChoice, savedPlans, savePlan, startPlanDay, restPrompt, routineConversation, routineRemovalReply,
+  finishWorkout, nextPlanDay, planDayChoice, renameWorkout, trainingFocus, savedPlans, savePlan, startPlanDay, restPrompt, routineConversation, routineRemovalReply,
   buildCoachHistory, coachTargetText, parseWorkingWeight, workingWeightText, workingWeightTooHigh,
   type CloudVoiceId, type Exercise, type Intent, type Parsed, type PlanDraft, type Projection, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore, type WorkingWeight, type RoutineRemoval, type WorkoutPlan,
 } from '@spotr/domain';
@@ -39,6 +39,7 @@ import { afterWakePhrase, commandTranscript, defaultWakePhrase, normalizeWakePhr
 import { canFinishWhileListening, confirmationReply, nextExerciseCue, shouldAutoListen, voiceCaptureFallback } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
 import { customExercise, knownExercises, newExerciseName } from './voice/customExercise';
+import { voiceLog } from './voice/debugLog';
 import { draftCommand, draftMs, exerciseNamed, fillDraft, nextSlot, slotQuestions, weightWithoutReps, type SetDraft, type Slot } from './voice/missingSet';
 import { commandDiscarded, greeting, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
@@ -331,6 +332,7 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   function speak(text: string, options?: FeedbackSpeechOptions) {
+    voiceLog('speak', { text: text.slice(0, 60), enabled: feedbackEnabled.current, cloud: !!settings });
     void stopFeedback();
     if (!feedbackEnabled.current) return;
     speechPrompt.current = text;
@@ -507,6 +509,7 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   async function handle(transcript: Transcript, source: InputSource, wakeHandled = false) {
+    voiceLog('handle', { source, wakeHandled, text: transcript.text.slice(0, 80) });
     const result = wakeHandled ? transcript : commandTranscript(transcript, source, wakePhrase);
     const pending = pendingCommand.current;
     setTranscript(result.text);
@@ -675,6 +678,7 @@ export function useWorkoutController(openVoice?: () => void) {
   });
 
   async function stopVoice() {
+    voiceLog('stopVoice', { local: !!localContinuous.current, appState: AppState.currentState });
     autoListenPending.current = false;
     setListeningSessionStarted(false);
     if (localContinuous.current) { await endVoice('mute'); return; }
@@ -702,6 +706,7 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   async function endVoice(mode: 'close' | 'chat' | 'mute' = 'close', keepBusy = false) {
+    voiceLog('endVoice', { mode, keepBusy, appState: AppState.currentState });
     autoListenPending.current = false;
     setListeningSessionStarted(false);
     setCloudWakeListening(false);
@@ -739,6 +744,8 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   async function startVoice(continuous = handsFree, automatic = false) {
+    voiceLog('startVoice', { continuous, automatic, busy: busy.current, commands: !!commands, pending: !!pending,
+      local: !!localContinuous.current, capture: !!capture.current, appState: AppState.currentState });
     if (busy.current || !commands || pending || localContinuous.current || realtime.current || capture.current) return;
     if (feedbackEnabled.current) tone.prepare();
     if (settings && feedbackEnabled.current) void warmPhrases(settings, fixedPhrases, preferences?.cloudVoiceId);
@@ -765,7 +772,9 @@ export function useWorkoutController(openVoice?: () => void) {
         let ended = false;
         const session = await createLocalContinuousRecognizer({
           wakePhrase, keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
-          silenceMs: voiceSilenceMs, signal,
+          silenceMs: voiceSilenceMs, signal, log: voiceLog,
+          // Started by Siri: Siri may still hold the mic for a moment, so keep trying a while.
+          startupMs: automatic ? 10_000 : 5_000,
           conversation: {
             acceptSpeech: acceptConversationSpeech,
             command: result => busy.current ? null : conversation.final(result, wakePhrase),
@@ -897,6 +906,7 @@ export function useWorkoutController(openVoice?: () => void) {
 
   /** Asks what we're training whenever a workout starts empty. */
   function greet(projection: Projection | null) {
+    voiceLog('greet', { projection: !!projection, blocks: projection?.blocks.length, routine: !!projection?.routineId });
     if (!workout || !projection || projection.blocks.length || projection.routineId) return;
     awaitingDay.current = Date.now();
     setStatus(greeting);
@@ -915,10 +925,21 @@ export function useWorkoutController(openVoice?: () => void) {
     const plan = savedPlans(saved)[0];
     const index = plan ? planDayChoice(text, plan, saved) : null;
     if (!plan || index === null) {
-      // No routine day named: an exercise name ("bench press") starts that exercise.
-      const exercise = exerciseNamed(text.replace(/^\s*(?:let'?s do|let'?s start|start|doing)\s+/i, ''), exercises);
-      if (!exercise) return false;
-      await commitWithFeedback({ intent: { kind: 'start', exercise }, confidence: {} }, 'voice', 'unreviewed');
+      // No routine day named. Answers are free speech, so look for what matters in them:
+      // an exercise ("bench press") starts it; a focus ("we're doing push please") names
+      // the workout. Anything else is still an answer: beep and listen, never "Say that again?".
+      const exercise = exerciseNamed(text.replace(/^\s*(?:(?:we'?re|i'?m|let'?s)\s+)?(?:doing|do|start|starting|training)\s+/i, ''), exercises);
+      if (exercise) {
+        await commitWithFeedback({ intent: { kind: 'start', exercise }, confidence: {} }, 'voice', 'unreviewed');
+        return true;
+      }
+      const focus = trainingFocus(text);
+      if (focus) {
+        const event = await renameWorkout(workout.store, saved, focus, 'voice');
+        setEvents([...saved, event]);
+        setStatus(`${focus} day. Say your first set.`);
+      }
+      playFeedback(voiceFeedback.beep);
       return true;
     }
     const reply = await startSavedPlan(plan.id, index);
@@ -980,6 +1001,13 @@ export function useWorkoutController(openVoice?: () => void) {
   /** The answer to "How many reps?" and the like: logs the set once nothing is missing. */
   /** "Start moon jumps" with a name Spotr doesn't know creates that exercise and starts it. */
   async function startNewExercise(text: string, source: InputSource) {
+    // Just an exercise name, said naturally ("bench press", "let's do bench press"): start it.
+    const bare = exerciseNamed(text.replace(/^\s*(?:(?:ok(?:ay)?|now|so|i just said|next)[,\s]+)*(?:(?:we'?re|i'?m|let'?s|let us)\s+)?(?:doing|do|go(?:ing)?(?: to)?|on|to)?\s*/i, '')
+      .replace(/\s+(?:now|please|next)[.!?]*$/i, ''), exercises);
+    if (bare) {
+      await commitWithFeedback({ intent: { kind: 'start', exercise: bare }, confidence: {} }, source === 'voice' ? 'voice' : 'manual', 'unreviewed');
+      return true;
+    }
     const named = /^\s*(?:start|begin|switch to|move on to|moving on to)\s+(?:exercise\s+)?(.+)$/i.exec(text)?.[1];
     const name = named && !/^(?:(?:a|the|my)\s+)?workout\b/i.test(named) ? newExerciseName(named) : null;
     if (!name) return false;
@@ -1102,9 +1130,13 @@ export function useWorkoutController(openVoice?: () => void) {
       catch (error) { setStatus(message(error)); return; }
       openVoice?.();
       if (!listeningSessionStarted && handsFree) await startVoice(true, true);
-      greet(started);
+      voiceLog('siriStart', { recording: !!localContinuous.current, appState: AppState.currentState });
+      // Let Siri finish its own reply first, or it cuts the greeting off.
+      setTimeout(() => greet(started), 1200);
     },
     async onBackgroundWorkoutIntent(prepare, complete) {
+      voiceLog('backgroundIntent', { workout: !!workout, access: workoutAccess, busy: busy.current, pending: !!pending,
+        capture: !!capture.current, appState: AppState.currentState });
       if (!workout || !workoutAccess || busy.current || pending || capture.current) { await complete(false); return; }
       let started: Projection | null = null;
       await startBackgroundWorkout({
@@ -1122,6 +1154,7 @@ export function useWorkoutController(openVoice?: () => void) {
           setStatus('Microphone unavailable for the workout shortcut. Tap the microphone to speak, or type a command.');
         },
       });
+      voiceLog('backgroundIntent.done', { recording: !!(realtime.current || localContinuous.current), started: !!started });
       if (realtime.current || localContinuous.current) greet(started);
     },
   });

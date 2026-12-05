@@ -13,11 +13,12 @@ const completeSilenceMs = 400;
 // for comes from iOS taking the mic (Siri finishing, a call) and listening should resume.
 const permanentErrors = new Set(['bad-grammar', 'language-not-supported', 'not-allowed', 'service-not-allowed']);
 /** Restarts after errors keep a workout listening through Siri, calls and route changes. */
-const maxRetries = 20;
+const maxRetries = 40;
 const maxBackoffMs = 3000;
+const steadyRetries = 20;
 
 export function createLocalContinuousRecognizer({
-  wakePhrase = defaultWakePhrase, keyterms, silenceMs = 900, signal, isFeedbackPlaying, conversation, onCommand,
+  wakePhrase = defaultWakePhrase, keyterms, silenceMs = 900, startupMs = 5000, signal, isFeedbackPlaying, conversation, onCommand, log = () => {},
 }: LocalContinuousOptions): SpeechRecognizer {
   const phrase = normalizeWakePhrase(wakePhrase);
   let inUse = false;
@@ -65,6 +66,7 @@ export function createLocalContinuousRecognizer({
           lastPartial = '';
           feedbackUtterance = false;
           lastFinal = undefined;
+          log('recognizer.begin', { ducking, retries });
           native.start({
             lang: 'en-US', continuous: true, interimResults: true, maxAlternatives: 1,
             requiresOnDeviceRecognition: true, contextualStrings: keyterms ?? [phrase],
@@ -86,10 +88,11 @@ export function createLocalContinuousRecognizer({
         function restart(delay: number) {
           timer = setTimeout(() => {
             if (closed) return;
-            try { begin(); } catch {
+            try { begin(); } catch (error) {
+              log('recognizer.restartFailed', { message: error instanceof Error ? error.message : String(error), retries });
               running = false;
               if (retries >= maxRetries) { terminate(); return; }
-              restart(Math.min(250 * 2 ** retries++, maxBackoffMs));
+              restart(retries < steadyRetries ? (retries++, 500) : Math.min(250 * 2 ** retries++, maxBackoffMs));
             }
           }, delay);
         }
@@ -119,6 +122,7 @@ export function createLocalContinuousRecognizer({
         }
 
         function terminate() {
+          log('recognizer.terminate', { closed, retries, terminal });
           if (closed) return;
           void stop().then(() => { if (ready) onEnd?.(); }, () => { if (ready) onEnd?.(); });
         }
@@ -131,6 +135,7 @@ export function createLocalContinuousRecognizer({
           native.addListener('start', () => {
             if (closed) return;
             allowRecordingHaptics();
+            log('recognizer.start', { ready });
             retries = 0;
             if (ready) return;
             clearTimeout(startupTimer);
@@ -173,6 +178,7 @@ export function createLocalContinuousRecognizer({
                 text: word.segment, confidence: normalizeLocalConfidence(word.confidence),
               })),
             };
+            log('recognizer.final', { text: text.slice(0, 80) });
             if (conversation) {
               const command = conversation.command(transcript);
               if (command) { onTranscript(command.text); onCommand(command); }
@@ -192,23 +198,29 @@ export function createLocalContinuousRecognizer({
             }
           }),
           native.addListener('error', ({ error }) => {
+            log('recognizer.error', { error, running, closed });
             if (!running || closed || error === 'no-speech' || error === 'speech-timeout') return;
             failed = true;
             armedUntil = 0;
             terminal = permanentErrors.has(error);
           }),
           native.addListener('end', () => {
+            log('recognizer.end', { running, closed, failed, terminal, retries });
             if (!running) return;
             running = false;
             clearTimeout(timer);
             if (closed) { acknowledgeStop?.(); return; }
-            if (terminal || (failed && retries >= maxRetries)) { terminate(); return; }
-            restart(failed ? Math.min(250 * 2 ** retries++, maxBackoffMs) : 0);
+            if (terminal || (ready && failed && retries >= maxRetries)) { terminate(); return; }
+            // Until the mic has started once (e.g. Siri still holds it), retry steadily.
+            // Retry every half second at first: on a locked phone the mic can't restart while
+            // Spotr is talking, and it should be back the moment Spotr stops. Back off only
+            // after that (a call, another app holding the mic).
+            restart(!failed ? 0 : retries < steadyRetries ? (retries++, 500) : Math.min(250 * 2 ** retries++, maxBackoffMs));
           }),
         ];
 
         signal?.addEventListener('abort', cancel, { once: true });
-        startupTimer = setTimeout(terminate, 5000);
+        startupTimer = setTimeout(terminate, startupMs);
         try { begin(); } catch (error) { cancel(); throw error; }
         return startup;
       }
