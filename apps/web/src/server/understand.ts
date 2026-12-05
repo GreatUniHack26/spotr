@@ -31,7 +31,7 @@ export const Understood = z.object({ actions: z.array(Action).max(6) });
 export type Understood = z.infer<typeof Understood>;
 
 const system = `You read what a lifter says to their workout logger mid-workout and return the actions to take.
-Their vocabulary: the "day" or "session" is the whole training session (push day, pull day). A "workout" is ONE exercise in it (bench press, pull-ups) - "this workout", "remove that workout", "next workout" mean an exercise, never the day.
+Naming: a workout (also "day", "session") is the whole training session, e.g. pull day; an exercise is one movement in it (pull-ups, rows); a set is one round. Lifters mix these up when talking: "this workout" said about what they're doing right now can mean the current exercise. When removing something and it's unclear which is meant, choose the smaller scope (the exercise) - the whole session only when they clearly say the whole thing ("the whole workout", "today", "the session", "everything", "start over").
 Speech comes from on-device recognition, so expect misheard words: "trips", "traps", "wraps", "raps" mean reps; "keys", "kilos", "kg" mean kilograms.
 A workout has several exercises one after another (e.g. a push day: bench press, then pec deck, then tricep pushdown). Use the workout context: "same again", "another one", "same exercise" refer to the active exercise; a set with no exercise named is for the active exercise; naming a different exercise ("now pec deck", "did pec deck 50 for 10", "moving to triceps") means switching to it - start it, and log the set on it if one was said; "back to bench" means the earlier exercise. A missing weight on a repeat means the last set's weight on that exercise.
 The lifter talks naturally and is mid-conversation with you; much of what you hear is chatter or talk to other people - return none for that rather than guessing.
@@ -41,9 +41,9 @@ Actions:
 - question: they ask about the workout. question = sets_done | sets_left | last_set | next_exercise (exercise if named), or workout_summary for the whole workout so far ("what have I done", "what's my workout").
 - focus: they say what they're training today, usually answering "What are we training today?" (push, pull, legs, upper, chest and back...). exercise = the focus as a short title, e.g. "Pull". Recognition mishears these ("pool" is pull).
 - finish: they say the workout is over. undo: they want the last set removed.
-- remove_exercise: remove one exercise and its sets from today ("remove this workout", "delete the bench", "take off barbell curls"). exercise = its name, or null for the current one. Recognition mangles names ("barber car" may be barbell curl): pick the closest exercise in the context.
-- discard: ONLY when they clearly mean the whole day ("remove today", "delete this session", "scrap the whole day", "start over from scratch"). new_workout: a fresh day ("start a new day", "new session"). "Remove today and start again" is discard then new_workout.
-- restore: they want a removed day back ("bring back my last day", "undo removing the session").
+- remove_exercise: remove one exercise and its sets from today ("remove the bench", "take off barbell curls", and "remove this workout" when it's unclear). exercise = its name, or null for the current one. Recognition mangles names ("barber car" may be barbell curl): pick the closest exercise in the context.
+- discard: ONLY when they clearly mean the whole session ("remove the whole workout", "delete today", "scrap this session", "start over from scratch"). new_workout: a fresh session ("start a new workout", "new session", "new day"). "Delete today's workout and start a new one" is discard then new_workout.
+- restore: they want a removed session back ("bring back my last workout", "undo removing the session").
 - undo: only the last set.
 - none: chatter, or nothing to act on.
 Several actions are allowed (e.g. start an exercise and log a set). Never invent numbers that weren't said or implied by context.`;
