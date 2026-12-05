@@ -42,7 +42,19 @@ instructions or media later, we write or commission our own. The importer never 
 
 The profile separately bundles factual primary-muscle tags through
 `scripts/catalogue/bundle_muscles.py`, using the same pinned source and UUIDs.
-No prose or images are included; see [profile rankings](profile-rankings.md).
+No Free Exercise DB prose or images are included; see [profile rankings](profile-rankings.md).
+
+## Exercise thumbnails
+
+Spotr uses remotely hosted [wger exercise images](https://wger.de/) for matched
+exercises. Run `python3 tools/bundle_exercise_images.py` to refresh the
+image metadata keyed by existing Spotr exercise IDs. The generator uses English
+names and aliases, skips ambiguous matches, and accepts only imagery with a
+named author and a CC BY, CC BY-SA, or CC0 license. It does not import wger
+exercise descriptions or photos into the bundle. Image credits, the source
+link, and the applicable license are available by tapping a thumbnail.
+Unmatched exercises and images unavailable offline show a placeholder; exercise
+search, creation, and logging do not require a connection.
 
 ## Normalisation rules
 

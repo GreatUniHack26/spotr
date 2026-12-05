@@ -1,4 +1,4 @@
-import { metricsFor, type Projection, type SetRecord } from '@spotr/domain';
+import { metricsFor, type Projection, type SetRecord, type Weight } from '@spotr/domain';
 
 export type WeightUnit = 'kg' | 'lb';
 
@@ -12,6 +12,12 @@ export function metricsInUnit(record: SetRecord, unit: WeightUnit) {
 
 export function weightText(value: number) {
   return String(Number(value.toFixed(2)));
+}
+
+export function nextPlannedWeight(state: Projection, blockIds: ReadonlySet<string>): Weight | undefined {
+  const next = state.sets.find(({ record }) => record.status === 'planned' && blockIds.has(record.block_id))?.record;
+  const weight = next?.targets.find(target => target.code === 'weight');
+  if (weight && (weight.unit === 'kg' || weight.unit === 'lb')) return { value: weight.value, unit: weight.unit };
 }
 
 export function workoutExercises(state: Projection) {

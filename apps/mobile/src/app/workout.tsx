@@ -2,10 +2,11 @@ import { Redirect, router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Back, Button, colors, Screen, s, Tabs, Wordmark } from '../ui/components';
+import { ExerciseLabel } from '../ui/ExerciseLabel';
 import { canOpenWorkout } from '../ui/preferences';
 import { RestCountdown } from '../ui/RestCountdown';
 import { CurrentExercise, ExercisePicker, SetTable } from '../ui/WorkoutLog';
-import { workoutExercises } from '../workoutPresentation';
+import { nextPlannedWeight, workoutExercises } from '../workoutPresentation';
 
 export default function WorkoutScreen() {
   const app = useWorkout();
@@ -36,7 +37,8 @@ export default function WorkoutScreen() {
       {state.blocks.length === 0 && <Text style={s.muted}>No exercises yet.</Text>}
       <CurrentExercise />
       {workoutExercises(state).filter(exercise => exercise.exerciseId !== state.activeBlock?.exercise_id).map(exercise => <View key={exercise.exerciseId} style={[s.gap, { paddingVertical: 12, borderTopWidth: 1, borderColor: colors.line }]}>
-        <Text style={s.heading}>{exercise.name}</Text>
+        <ExerciseLabel id={exercise.exerciseId} name={exercise.name} labelStyle={s.heading} editable
+          weight={nextPlannedWeight(state, new Set(state.blocks.filter(block => block.exercise_id === exercise.exerciseId).map(block => block.id)))} />
         <SetTable state={state} exerciseId={exercise.exerciseId} unit={unit} />
       </View>)}
     </View>}

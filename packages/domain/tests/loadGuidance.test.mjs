@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { defaultExerciseCatalogue } from '@spotr/domain';
+import { extractEquipmentPreference } from '@spotr/domain/equipmentPreference';
+import { exerciseEquipment } from '@spotr/domain/exerciseEquipment';
+import { loadGuidance } from '@spotr/domain/loadGuidance';
+
+test('gives per-hand and stack guidance, and stays quiet for bodyweight', () => {
+  assert.deepEqual(loadGuidance(['dumbbell'], 20, 'kg'), {
+    text: '20 kg dumbbell in each hand', speech: 'Grab a 20-kilo dumbbell in each hand.',
+  });
+  assert.equal(loadGuidance(['kettlebell'], 25, 'lb').text, '25 lb kettlebell in each hand');
+  assert.equal(loadGuidance(['machine'], 40, 'kg').text, 'Set the stack to 40 kg');
+  assert.equal(loadGuidance(['cable'], 40, 'kg').speech, 'Set the stack to 40 kilos.');
+  assert.equal(loadGuidance(['bodyweight'], 0, 'kg'), null);
+  assert.equal(loadGuidance([], 50, 'lb').text, '50 lb');
+  assert.equal(loadGuidance(['barbell'], -1, 'kg'), null);
+});
+
+test('expresses barbell plate totals per side, including inexact and bar-only targets', () => {
+  assert.equal(loadGuidance(['barbell'], 45, 'kg').text, '20 kg bar + 10 kg + 2.5 kg per side');
+  assert.equal(loadGuidance(['barbell'], 135, 'lb').text, '45 lb bar + 45 lb per side');
+  assert.equal(loadGuidance(['barbell'], 20, 'kg').text, '20 kg bar only');
+  assert.match(loadGuidance(['barbell'], 42, 'kg').text, /42 kg target · closest available: 42.5 kg/);
+  assert.match(loadGuidance(['barbell'], 15, 'kg').text, /lighter than the 20 kg bar/);
+});
+
+test('stored equipment overrides the default and Smith never assumes a bar weight', () => {
+  assert.equal(loadGuidance(['barbell'], 40, 'kg', { equipment: 'smith_machine' }).text,
+    'Smith machine · 20 kg per side (bar not counted)');
+  assert.equal(loadGuidance(['barbell'], 40, 'kg', { equipment: 'smith_machine', smithBarWeight: { value: 10, unit: 'kg' } }).text,
+    '10 kg bar + 15 kg per side');
+  assert.equal(loadGuidance(['smith_machine'], 0, 'kg').text, 'Smith machine · no plates (bar not counted)');
+  const smith = defaultExerciseCatalogue.find(exercise => exercise.name === 'Smith Machine Bench Press');
+  const squat = defaultExerciseCatalogue.find(exercise => exercise.name === 'Barbell Squat');
+  assert.deepEqual(exerciseEquipment[smith.id], ['smith_machine']);
+  assert.deepEqual(exerciseEquipment[squat.id], ['barbell']);
+});
+
+test('extracts equipment from explicit exercise phrases without guessing', () => {
+  assert.deepEqual(extractEquipmentPreference('bench press on Smith machine'), { equipment: 'smith_machine' });
+  assert.deepEqual(extractEquipmentPreference('smith machine bench'), { equipment: 'smith_machine' });
+  assert.deepEqual(extractEquipmentPreference('dumbbell press'), { equipment: 'dumbbell' });
+  assert.deepEqual(extractEquipmentPreference('barbell squat'), { equipment: 'barbell' });
+  assert.equal(extractEquipmentPreference('squat'), undefined);
+  assert.equal(extractEquipmentPreference('dumbbell or barbell press'), undefined);
+  assert.equal(extractEquipmentPreference('bench press, not Smith machine'), undefined);
+});

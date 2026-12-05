@@ -93,6 +93,10 @@ and all optional contract checks in isolated CI; a local skip is not evidence of
 ### Workout sync
 
 Apply `database/postgres/001_initial.sql` to a disposable PostgreSQL 17 database.
+
+Exercise equipment overrides use the existing owner-scoped `user_preferences.settings`
+column; no Postgres migration is necessary. Deploy the updated sync API before
+shipping a client that sends `equipment_preferences`.
 Set `DATABASE_URL` to a **non-owner**, non-`BYPASSRLS` login with schema usage,
 `SELECT, INSERT` on `users, devices, streams, events, exercises`, and `SELECT` on
 `stream_shares` (needed by the stream/event RLS policies). The API will not sync

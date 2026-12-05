@@ -1,0 +1,150 @@
+import type { Weight } from '@spotr/domain';
+import type { EquipmentPreference } from '@spotr/domain/equipmentPreference';
+import { exerciseEquipment } from '@spotr/domain/exerciseEquipment';
+import { exerciseImages } from '@spotr/domain/exerciseImages';
+import { customEquipmentOptions, loadGuidance, type CustomEquipment } from '@spotr/domain/loadGuidance';
+import { Image } from 'expo-image';
+import { useEffect, useState } from 'react';
+import { Linking, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
+import { openStore } from '../data';
+import { Button, colors, s } from './components';
+
+export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight, editable = false }: {
+  id: string; name: string; labelStyle?: StyleProp<TextStyle>; onSelect?: () => void; disabled?: boolean; weight?: Weight; editable?: boolean;
+}) {
+  const image = exerciseImages[id];
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const [creditId, setCreditId] = useState<string>();
+  const [saved, setSaved] = useState<{ id: string; equipment: readonly string[]; preference: EquipmentPreference | null }>();
+  const [draft, setDraft] = useState<{ choice: CustomEquipment; bar: string; unit: Weight['unit'] }>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const bundledEquipment = exerciseEquipment[id];
+  const needsEquipment = !!weight || editable;
+  useEffect(() => {
+    if (!needsEquipment) return;
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void openStore().then(store => {
+      if (!active) return;
+      function refresh() {
+        void Promise.all([store.getEquipmentPreference(id), bundledEquipment ?? store.getCustomExerciseEquipment(id)])
+          .then(([preference, equipment]) => { if (active) setSaved({ id, equipment, preference }); }, () => {});
+      }
+      unsubscribe = store.subscribeToEquipmentPreferences(changed => { if (id === changed) refresh(); });
+      refresh();
+    }, () => {});
+    return () => { active = false; unsubscribe?.(); };
+  }, [id, needsEquipment, bundledEquipment]);
+  const equipment = (saved?.id === id ? saved.equipment : undefined) ?? bundledEquipment ?? [];
+  const preference = saved?.id === id ? saved.preference : null;
+  const guidance = weight && loadGuidance(equipment, weight.value, weight.unit, preference);
+  const selectedName = customEquipmentOptions.find(([option]) => option === (preference?.equipment ?? equipment[0]))?.[1] ?? 'Unknown';
+  async function saveEquipment() {
+    if (!draft || saving) return;
+    const value = Number(draft.bar.trim().replace(',', '.'));
+    if (draft.choice === 'smith_machine' && draft.bar.trim() && (!Number.isFinite(value) || value < 0 || value > 100)) {
+      setError('Enter a bar weight between 0 and 100.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      const store = await openStore();
+      await store.setEquipmentPreference(id, draft.choice === 'unknown' ? null : {
+        equipment: draft.choice,
+        ...(draft.choice === 'smith_machine' && draft.bar.trim() && { smithBarWeight: { value, unit: draft.unit } }),
+      });
+      setDraft(undefined);
+    } catch {
+      setError('Could not save equipment. Try again.');
+    } finally { setSaving(false); }
+  }
+  const showCredit = Boolean(image && creditId === id);
+  const url = image?.url;
+  const thumbnail = <View style={styles.thumbnail} accessible={false}>
+    <Text style={styles.placeholder} accessibilityElementsHidden importantForAccessibility="no">—</Text>
+    {!!url && url !== failedUrl && <Image source={url} recyclingKey={url} cachePolicy="disk"
+      contentFit="contain" style={styles.image} onError={() => setFailedUrl(url)} />}
+  </View>;
+  const label = <View style={styles.label}>
+    <Text style={[s.body, labelStyle]}>{name}</Text>
+    {guidance && <Text style={s.caption}>{guidance.text}</Text>}
+  </View>;
+  return <View>
+    <View style={styles.row}>
+      {image ? <Pressable accessibilityRole="button" accessibilityLabel={`Image credits for ${name}`}
+        accessibilityState={{ expanded: showCredit }} onPress={() => setCreditId(showCredit ? undefined : id)}>
+        {thumbnail}
+      </Pressable> : thumbnail}
+      {onSelect ? <Pressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled}
+        onPress={onSelect} style={styles.select}>{label}<Text style={s.muted}>+</Text></Pressable> : label}
+    </View>
+    {showCredit && image && <View style={styles.credit}>
+      <Text style={s.caption}>{image.title ? `${image.title} · ` : ''}{image.author} · via wger</Text>
+      <View style={s.row}>
+        <CreditLink label="Image source" url={image.sourceUrl} />
+        <CreditLink label={image.license} url={image.licenseUrl} />
+      </View>
+    </View>}
+    {editable && <View style={styles.credit}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Equipment: ${selectedName}`}
+        accessibilityState={{ expanded: !!draft }} disabled={saving}
+        onPress={() => {
+          setError('');
+          setDraft(draft ? undefined : {
+            choice: preference?.equipment ?? 'unknown', bar: preference?.smithBarWeight?.value.toString() ?? '',
+            unit: preference?.smithBarWeight?.unit ?? weight?.unit ?? 'kg',
+          });
+        }} style={styles.equipmentButton}>
+        <Text style={s.caption}>Equipment · {selectedName} ▾</Text>
+      </Pressable>
+      {draft && <View style={styles.editor}>
+        <EquipmentOptions value={draft.choice} onChange={choice => setDraft({ ...draft, choice })} disabled={saving} resetLabel="Default" />
+        {draft.choice === 'smith_machine' && <TextInput value={draft.bar} keyboardType="decimal-pad"
+          onChangeText={bar => setDraft({ ...draft, bar })} editable={!saving}
+          accessibilityLabel={`Optional Smith bar weight in ${draft.unit}`} placeholder={`Bar weight (${draft.unit}, optional)`}
+          placeholderTextColor={colors.quiet} style={s.input} />}
+        {!!error && <Text style={s.caption} accessibilityLiveRegion="polite">{error}</Text>}
+        <Button label="Save equipment" secondary disabled={saving} onPress={() => { void saveEquipment(); }} />
+      </View>}
+    </View>}
+  </View>;
+}
+
+export function EquipmentOptions({ value, onChange, disabled, resetLabel = 'Unknown' }: {
+  value: CustomEquipment; onChange: (equipment: CustomEquipment) => void; disabled?: boolean; resetLabel?: string;
+}) {
+  return <View style={styles.equipmentOptions} accessibilityRole="radiogroup">
+    {customEquipmentOptions.map(([option, label]) => <Pressable key={option} accessibilityRole="radio"
+      accessibilityState={{ checked: value === option, disabled }} disabled={disabled}
+      style={[styles.equipmentOption, value === option && styles.equipmentSelected]} onPress={() => onChange(option)}>
+      <Text style={value === option ? s.accent : s.body}>{option === 'unknown' ? resetLabel : label}</Text>
+    </Pressable>)}
+  </View>;
+}
+
+function CreditLink({ label, url }: { label: string; url: string }) {
+  return <Pressable accessibilityRole="link" style={styles.link} onPress={() => { void Linking.openURL(url).catch(() => {}); }}>
+    <Text style={[s.caption, s.accent]}>{label}</Text>
+  </Pressable>;
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  label: { flex: 1, gap: 4 },
+  select: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 8 },
+  thumbnail: {
+    width: 48, height: 48, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: colors.line,
+    backgroundColor: '#242427', alignItems: 'center', justifyContent: 'center',
+  },
+  placeholder: { color: colors.quiet },
+  image: { ...StyleSheet.absoluteFill, backgroundColor: '#fff' },
+  credit: { paddingTop: 4, paddingLeft: 60 },
+  equipmentButton: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+  editor: { gap: 8 },
+  equipmentOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  equipmentOption: { minHeight: 48, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: 12 },
+  equipmentSelected: { borderColor: colors.lime },
+  link: { minHeight: 48, justifyContent: 'center' },
+});

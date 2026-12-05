@@ -1,20 +1,32 @@
-import { defaultExerciseCatalogue, type Projection, type SetRecord } from '@spotr/domain';
-import { useEffect, useState } from 'react';
+import { buildCoachHistory, coachTarget, defaultExerciseCatalogue, type Exercise, type Projection, type SetRecord } from '@spotr/domain';
+import { exerciseNameKey, exerciseNameMatches, searchExercises } from '@spotr/domain/exerciseLookup';
+import type { CustomEquipment } from '@spotr/domain/loadGuidance';
+import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Animated, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
+import { openStore } from '../data';
 import { Button, colors, s } from './components';
-import { exerciseSetRows, metricsInUnit, weightText, type WeightUnit } from '../workoutPresentation';
+import { EquipmentOptions, ExerciseLabel } from './ExerciseLabel';
+import { exerciseSetRows, metricsInUnit, nextPlannedWeight, weightText, type WeightUnit } from '../workoutPresentation';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
 export function CurrentExercise({ compact = false }: { compact?: boolean }) {
   const app = useWorkout();
   const block = app.state?.activeBlock;
+  const streamId = app.state?.streamId;
+  const unit = app.preferences?.weightUnit ?? 'kg';
+  const planned = block && app.state ? nextPlannedWeight(app.state, new Set([block.id])) : undefined;
+  const exercise = defaultExerciseCatalogue.find(candidate => candidate.id === block?.exercise_id);
+  const explicitWeight = app.workingWeight ?? planned;
+  const targetWeight = useMemo(() => explicitWeight ?? (exercise &&
+    coachTarget(exercise, buildCoachHistory(app.events, streamId), unit)?.weight), [app.events, exercise, explicitWeight, streamId, unit]);
   if (!block || !app.state) return null;
   return <View style={styles.exercise} accessibilityLiveRegion="polite">
-    <View style={s.spread}><View style={{ flex: 1, gap: 4 }}>
-      <Text style={[s.heading, s.accent]}>{block.exercise_name}</Text>
+    <View style={{ gap: 4 }}>
+      <ExerciseLabel key={block.exercise_id} id={block.exercise_id} name={block.exercise_name} labelStyle={[s.heading, s.accent]}
+        weight={targetWeight && { ...targetWeight, value: Number(targetWeight.value.toFixed(2)) }} editable={!compact} />
       {!!app.activeTarget && <Text style={s.caption}>{app.activeTarget}</Text>}
-    </View></View>
+    </View>
     <SetTable state={app.state} exerciseId={block.exercise_id} unit={app.preferences?.weightUnit ?? 'kg'} compact={compact} />
     {!compact && <QuickSet key={block.id} />}
   </View>;
@@ -80,21 +92,72 @@ function QuickSet() {
   </View>;
 }
 
-export function ExercisePicker() {
+export function ExercisePicker({ label, onSelected }: { label?: string; onSelected?: () => void } = {}) {
   const app = useWorkout();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const results = defaultExerciseCatalogue.filter(exercise => exercise.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const [custom, setCustom] = useState<Exercise[]>([]);
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [equipment, setEquipment] = useState<CustomEquipment>('unknown');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void openStore().then(store => store.listCustomExercises()).then(exercises => {
+      if (active) { setCustom(exercises); setReady(true); }
+    }, () => { if (active) setError('Custom exercises could not be loaded.'); });
+    return () => { active = false; };
+  }, [open]);
+  const catalogue = useMemo(() => [...defaultExerciseCatalogue, ...custom].sort((a, b) => a.name.localeCompare(b.name)), [custom]);
+  const results = useMemo(() => searchExercises(query, catalogue), [query, catalogue]);
+  const name = query.trim().replace(/\s+/g, ' ');
+  const canCreate = ready && !!exerciseNameKey(name) && !exerciseNameMatches(name, catalogue).length;
+  const disabled = app.disabled || saving;
+  async function select(exercise: Exercise) {
+    if (await app.submitIntent({ kind: 'start', exercise })) { setOpen(false); onSelected?.(); }
+    else setError('Could not select that exercise. Try again.');
+  }
+  async function create() {
+    if (!canCreate || disabled) return;
+    setSaving(true);
+    setError('');
+    try {
+      const store = await openStore();
+      const exercise = await store.createCustomExercise(name, equipment);
+      setCreating(false);
+      setCustom(await store.listCustomExercises());
+      await select(exercise);
+    } catch {
+      setError('Could not create the exercise. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
   return <>
-    <Button label={app.state?.activeBlock ? 'Switch exercise  +' : 'Choose an exercise  +'} secondary disabled={app.disabled} onPress={() => { setQuery(''); setOpen(true); }} />
+    <Button label={label ?? (app.state?.activeBlock ? 'Switch exercise  +' : 'Choose an exercise  +')} secondary disabled={app.disabled}
+      onPress={() => { setQuery(''); setError(''); setReady(false); setCreating(false); setEquipment('unknown'); setOpen(true); }} />
     <Modal visible={open} animationType="fade" transparent onRequestClose={() => setOpen(false)}>
       <View style={styles.backdrop}><View accessibilityViewIsModal style={styles.sheet}>
-        <View style={s.spread}><Text style={s.heading}>Choose an exercise</Text><Pressable accessibilityRole="button" accessibilityLabel="Close exercise picker" onPress={() => setOpen(false)} style={styles.dismiss}><Text style={s.body}>✕</Text></Pressable></View>
-        <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Search exercises" placeholder="Search exercises" placeholderTextColor={colors.quiet} style={s.input} autoCorrect={false} />
-        <FlatList data={results} keyExtractor={exercise => exercise.id} keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}
-          renderItem={({ item: exercise }) => <Pressable accessibilityRole="button" disabled={app.disabled} style={styles.option}
-            onPress={() => { setOpen(false); void app.submitIntent({ kind: 'start', exercise }); }}><Text style={[s.body, { flex: 1 }]}>{exercise.name}</Text><Text style={s.muted}>+</Text></Pressable>}
-          ListEmptyComponent={<Text style={s.muted}>No matching exercise. Try another name.</Text>} />
+        <View style={s.spread}><Text style={s.heading}>{creating ? 'Create exercise' : 'Choose an exercise'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close exercise picker" onPress={() => setOpen(false)} style={styles.dismiss}><Text style={s.body}>✕</Text></Pressable></View>
+        {creating ? <>
+          <Text style={s.body}>{name}</Text>
+          <View style={{ gap: 8 }}>
+            <Text style={s.caption}>Equipment</Text>
+            <EquipmentOptions value={equipment} onChange={setEquipment} disabled={saving} />
+          </View>
+          <Button label="Create exercise" onPress={() => { void create(); }} disabled={disabled} />
+          <Button label="Back to search" secondary disabled={saving} onPress={() => setCreating(false)} />
+        </> : <>
+          <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Search exercises" placeholder="Search exercises" placeholderTextColor={colors.quiet} style={s.input} autoCorrect={false} maxLength={100} />
+          {canCreate && <Button label={`Create exercise: ${name}`} disabled={disabled} secondary onPress={() => setCreating(true)} />}
+          <FlatList data={results} keyExtractor={exercise => exercise.id} keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}
+            renderItem={({ item: exercise }) => <View style={styles.option}><ExerciseLabel id={exercise.id} name={exercise.name}
+              disabled={disabled} onSelect={() => { void select(exercise); }} /></View>}
+            ListEmptyComponent={<Text style={s.muted}>No matching exercises.</Text>} />
+        </>}
+        {!!error && <Text style={s.caption} accessibilityLiveRegion="polite">{error}</Text>}
       </View></View>
     </Modal>
   </>;
@@ -116,6 +179,6 @@ const styles = StyleSheet.create({
   addSet: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   backdrop: { flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.8)' },
   sheet: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: 24, gap: 18, backgroundColor: '#111113', borderWidth: 1, borderColor: '#454549', borderRadius: 28 },
-  option: { minHeight: 56, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderColor: colors.line, gap: 12 },
+  option: { borderBottomWidth: 1, borderColor: colors.line },
   dismiss: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,11 +1,18 @@
 import type { Exercise, WorkoutEvent } from '@spotr/domain';
+import type { EquipmentPreference } from '@spotr/domain/equipmentPreference';
 
 export type SyncStream = { id: string; owner_id: string; kind: 'workout' | 'routine'; created_at: string };
 export type SyncExercise = {
   id: string; owner_id: string; name: string; category: Exercise['category']; equipment: string[];
   instructions: string | null; archived_at: string | null; created_at: string; updated_at: string;
 };
-export type SyncRows = { streams: SyncStream[]; exercises: SyncExercise[]; events: WorkoutEvent[] };
+export type SyncEquipmentPreference = {
+  id: string; owner_id: string; exercise_id: string; revision: number; preference: EquipmentPreference | null;
+};
+export type SyncRows = {
+  streams: SyncStream[]; exercises: SyncExercise[]; events: WorkoutEvent[];
+  equipment_preferences?: SyncEquipmentPreference[];
+};
 export type SyncState = { pull_cursor: string | null; last_pushed_at: string | null; last_pulled_at: string | null };
 export type PushResult = {
   accepted_event_ids: string[]; duplicate_event_ids: string[];
@@ -21,6 +28,8 @@ export interface SyncStore {
   listPendingSyncBatch(limit: number, now: string): Promise<SyncRows & { attempts: number; nextRetryAt: string | null }>;
   markEventsSynced(ids: readonly string[], now: string): Promise<void>;
   markExercisesSynced(ids: readonly string[], now: string): Promise<void>;
+  markEquipmentPreferencesSynced(ids: readonly string[]): Promise<void>;
+  rejectEquipmentPreferenceSync(id: string, reason: string): Promise<void>;
   recordSyncFailures(ids: readonly string[], reason: string, nextRetryAt: string | null): Promise<void>;
   rejectExerciseSync(id: string, reason: string): Promise<void>;
   getSyncState(): Promise<SyncState>;
@@ -138,11 +147,12 @@ export function createSyncEngine({
     let pushError: string | null = null;
     try {
       while (epoch === generation) {
-        const { streams, exercises, events, attempts, nextRetryAt } = await store.listPendingSyncBatch(pushLimit, now());
+        const { streams, exercises, events, equipment_preferences: equipment = [], attempts, nextRetryAt } =
+          await store.listPendingSyncBatch(pushLimit, now());
         retryAt = nextRetryAt;
-        if (!events.length && !exercises.length) break;
+        if (!events.length && !exercises.length && !equipment.length) break;
         try {
-          const result = await transport.push({ streams, exercises, events });
+          const result = await transport.push({ streams, exercises, events, ...(equipment.length && { equipment_preferences: equipment }) });
           const confirmed = new Set([...result.accepted_event_ids, ...result.duplicate_event_ids]);
           const refused = new Map(result.rejected.map(item => [item.event_id, item.reason]));
           const accepted = events.filter(event => confirmed.has(event.id)).map(event => event.id);
@@ -155,15 +165,18 @@ export function createSyncEngine({
             } else missing.push(event.id);
           }
           await store.markExercisesSynced(exercises.map(exercise => exercise.id), now());
+          await store.markEquipmentPreferencesSynced(equipment.map(preference => preference.id));
           await store.markEventsSynced(accepted, now());
           if (missing.length) throw new Error('Sync server did not acknowledge every event.');
         } catch (error) {
           if (isPermanent(error)) {
             if (error instanceof SyncHttpError && [400, 409, 413, 422].includes(error.status)) {
-              if (events.length + exercises.length > 1) {
+              if (events.length + exercises.length + equipment.length > 1) {
                 pushLimit = 1;
               } else if (exercises.length) {
                 await store.rejectExerciseSync(exercises[0].id, error.message);
+              } else if (equipment.length) {
+                await store.rejectEquipmentPreferenceSync(equipment[0].id, error.message);
               } else {
                 await store.recordSyncFailures(events.map(event => event.id), error.message, null);
               }
