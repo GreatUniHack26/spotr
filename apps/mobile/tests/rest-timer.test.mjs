@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { defaultExerciseCatalogue, makeWorkoutCommands, parseCommand } from '@spotr/domain';
 import { commitCommand } from '../src/data/commands.ts';
-import { adjustRestTimer, remainingRestSeconds, restTimerAfterCommit } from '../src/restTimer.ts';
+import { adjustRestTimer, remainingRestSeconds, restTimerAfterCommit, restoreRestTimer } from '../src/restTimer.ts';
 
 test('a committed completed set starts rest, a correction preserves it, and repeating restarts it', async () => {
   let now = 10_000;
@@ -27,6 +27,11 @@ test('a committed completed set starts rest, a correction preserves it, and repe
   assert.equal(await run('start bench press'), null);
   const first = await run('60 kg for 8');
   assert.equal(first.endsAt, 100_000);
+  const persisted = JSON.stringify({ setId: first.setId, endsAt: first.endsAt });
+  assert.deepEqual(restoreRestTimer(persisted, commands.project(events), 35_000), first);
+  assert.equal(restoreRestTimer(persisted, commands.project(events), first.endsAt), null);
+  assert.equal(restoreRestTimer(persisted, null, 35_000), null);
+  assert.equal(restoreRestTimer('invalid', commands.project(events), 35_000), null);
   now += 3_000;
   assert.equal(await run('that was 7 reps', 'voice'), first);
   const repeat = await run('same again', 'voice');
@@ -50,4 +55,9 @@ test('countdown uses the deadline despite delayed ticks and adjustment never rev
   assert.equal(adjustRestTimer(timer, -1, 84_000).endsAt, 85_000);
   assert.equal(adjustRestTimer(timer, -1, 89_500).endsAt, 90_000);
   assert.equal(adjustRestTimer(timer, 1, 90_000), timer);
+  const nearCap = { ...timer, endsAt: 595_000 };
+  const capped = adjustRestTimer(nearCap, 1, 0);
+  assert.equal(capped.endsAt, 600_000);
+  assert.equal(adjustRestTimer(capped, 1, 0), capped);
+  assert.equal(adjustRestTimer(capped, -1, 0).endsAt, 585_000);
 });

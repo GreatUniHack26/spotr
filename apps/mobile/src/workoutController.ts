@@ -8,7 +8,7 @@ import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, type Preferences } from './ui/preferences';
-import { loadPreferences, savePreferences } from './ui/storage';
+import { loadPreferences, loadRestDeadline, savePreferences } from './ui/storage';
 import { useRestTimer } from './ui/useRestTimer';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
@@ -72,6 +72,7 @@ export function useWorkoutController(openVoice?: () => void) {
       if (feedbackEnabled.current) restChime.play();
     }).catch(() => {});
   });
+  const restoreRest = rest.restore;
   const spoken = useAudioPlayer(null);
   const feedbackVersion = useRef(0);
   const busy = useRef(false);
@@ -152,12 +153,14 @@ export function useWorkoutController(openVoice?: () => void) {
   useEffect(() => {
     let active = true;
     openStore().then(async repository => {
-      const saved = await repository.listEvents();
+      const [saved, savedRest] = await Promise.all([repository.listEvents(), loadRestDeadline().catch(() => null)]);
       if (!active) return;
-      setWorkout({ store: repository, commands: makeWorkoutCommands(repository, {
+      const commands = makeWorkoutCommands(repository, {
         uuid: randomUUID, now: () => new Date().toISOString(),
         timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-      }) });
+      });
+      restoreRest(savedRest, commands.project(saved));
+      setWorkout({ store: repository, commands });
       setEvents(saved);
       setStatus('Ready.');
     }).catch(error => { if (active) setStatus(message(error)); });
@@ -170,7 +173,7 @@ export function useWorkoutController(openVoice?: () => void) {
       realtime.current?.stop(true);
       void Speech.stop();
     };
-  }, []);
+  }, [restoreRest]);
 
   useEffect(() => {
     const listener = spoken.addListener('playbackStatusUpdate', playback => {

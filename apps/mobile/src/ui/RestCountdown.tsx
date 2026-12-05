@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWorkout } from '../App';
-import { remainingRestSeconds, restAdjustmentSeconds } from '../restTimer';
+import { maxRestSeconds, remainingRestSeconds, restAdjustmentSeconds } from '../restTimer';
 import { Glass } from './Glass';
 import { s } from './components';
 
@@ -27,16 +27,18 @@ export function RestCountdown() {
     <View style={styles.controls}>
       {!restTimer.complete && <>
         <TimerButton label={`−${restAdjustmentSeconds}s`} accessibilityLabel={`Subtract ${restAdjustmentSeconds} seconds`} onPress={() => adjustRest(-1)} />
-        <TimerButton label={`+${restAdjustmentSeconds}s`} accessibilityLabel={`Add ${restAdjustmentSeconds} seconds`} onPress={() => adjustRest(1)} />
+        <TimerButton label={`+${restAdjustmentSeconds}s`} accessibilityLabel={`Add ${restAdjustmentSeconds} seconds`} disabled={seconds >= maxRestSeconds} onPress={() => adjustRest(1)} />
       </>}
       <TimerButton label={restTimer.complete ? 'Dismiss' : 'Skip'} accessibilityLabel={restTimer.complete ? 'Dismiss rest timer' : 'Skip rest'} onPress={skipRest} />
     </View>
   </Glass>;
 }
 
-function TimerButton({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress}
-    style={({ pressed }) => [s.secondaryButton, styles.control, pressed && s.pressed]}>
+function TimerButton({ label, accessibilityLabel, onPress, disabled = false }: {
+  label: string; accessibilityLabel: string; onPress: () => void; disabled?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} accessibilityState={{ disabled }} onPress={onPress}
+    style={({ pressed }) => [s.secondaryButton, styles.control, pressed && s.pressed, disabled && s.disabled]}>
     <Text style={[s.caption, s.secondaryButtonText]}>{label}</Text>
   </Pressable>;
 }

@@ -1,7 +1,8 @@
 import type { Projection, WorkoutEvent } from '@spotr/domain';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { adjustRestTimer, restTimerAfterCommit, type RestDuration, type RestTimer } from '../restTimer';
+import { adjustRestTimer, restCompletionMs, restTimerAfterCommit, restoreRestTimer, type RestDuration, type RestTimer } from '../restTimer';
+import { saveRestDeadline } from './storage';
 
 export function useRestTimer(announceEnd: () => void) {
   const [timer, setTimer] = useState<RestTimer | null>(null);
@@ -9,13 +10,26 @@ export function useRestTimer(announceEnd: () => void) {
   const announce = useRef(announceEnd);
   useEffect(() => { announce.current = announceEnd; }, [announceEnd]);
 
-  function update(next: RestTimer | null) {
+  const update = useCallback((next: RestTimer | null) => {
+    if (current.current === next) return;
     current.current = next;
     setTimer(next);
-  }
+    void saveRestDeadline(next && !next.complete ? JSON.stringify({ setId: next.setId, endsAt: next.endsAt }) : null).catch(() => {});
+  }, []);
+
+  const restore = useCallback((value: string | null, workout: Projection | null) => {
+    if (value === null || current.current !== null) return;
+    const saved = restoreRestTimer(value, workout, Date.now());
+    if (saved) update(saved);
+    else void saveRestDeadline(null).catch(() => {});
+  }, [update]);
 
   useEffect(() => {
-    if (!timer || timer.complete) return;
+    if (!timer) return;
+    if (timer.complete) {
+      const timeout = setTimeout(() => { if (current.current === timer) update(null); }, restCompletionMs);
+      return () => clearTimeout(timeout);
+    }
     let timeout: ReturnType<typeof setTimeout>;
     function check() {
       clearTimeout(timeout);
@@ -31,10 +45,11 @@ export function useRestTimer(announceEnd: () => void) {
     check();
     const listener = AppState.addEventListener('change', status => { if (status === 'active') check(); });
     return () => { clearTimeout(timeout); listener.remove(); };
-  }, [timer]);
+  }, [timer, update]);
 
   return {
     timer,
+    restore,
     afterCommit(event: WorkoutEvent, workout: Projection | null, duration: RestDuration) {
       update(restTimerAfterCommit(current.current, event, workout, duration, Date.now()));
     },
