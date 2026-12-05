@@ -111,6 +111,9 @@ test('handles active-exercise equipment reports and avoids unrelated exercises o
   assert.doesNotMatch(coachRequest('The chest press is busy and I have dumbbells and a bench', active, undefined, history, 'kg').reply,
     /Barbell Bench Press/);
   assert.equal(coachRequest('I have just done 8 reps', active, undefined, history, 'kg'), undefined);
+  const text = 'I have done 10 reps on leg press';
+  assert.equal(coachRequest(text, active, undefined, history, 'kg'), undefined);
+  assert.equal(parseCommand({ text }, catalogue).intent.kind, 'log');
   assert.equal(coachRequest('The machine is busy', undefined, undefined, history, 'kg').reply,
     'Which exercise do you need an alternative for?');
 });

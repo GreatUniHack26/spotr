@@ -1,6 +1,6 @@
 import { defaultExerciseCatalogue } from './exercises.ts';
 import { estimatedOneRepMax, progressiveLoad, repsAtLoad, rpeToRir } from './strength.ts';
-import { parseWeightQuantity, type Exercise, type Metrics, type Unit, type Weight } from './voice.ts';
+import { parseCommandResult, parseWeightQuantity, type Exercise, type Metrics, type Unit, type Weight } from './voice.ts';
 import { metricsFor, replay, type Block, type WorkoutEvent } from './workout.ts';
 
 const equipmentTerms = {
@@ -198,6 +198,10 @@ export function coachRequest(
   const open = clauses.filter(clause => !busyCue.test(clause) && availableCue.test(clause) &&
     (equipment(clause).length || names(clause)));
   if (!busy.length && !open.length && !alternativeCue.test(query)) return undefined;
+  if (!busy.length && !alternativeCue.test(query) && !open.some(clause => /\b(?:free|available|open)\b/.test(clause))) {
+    const command = parseCommandResult({ text }, defaultExerciseCatalogue, unit);
+    if (command && ('options' in command || command.intent.kind === 'log')) return undefined;
+  }
   const activeExercise = defaultExerciseCatalogue.find(exercise => exercise.id === active?.exercise_id);
   const focus = busy.map(clause => names(clause)).find(Boolean) ?? (alternativeCue.test(query) ? names(query) : undefined) ??
     priorFocus ?? activeExercise;
