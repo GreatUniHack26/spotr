@@ -44,6 +44,7 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
     clearTimeout(commitTimeout);
     clearTimeout(finalTimeout);
     stopMic?.();
+    stopMic = undefined;
     buffer.length = 0;
     socket?.close();
     if (running) onEnd(error);
