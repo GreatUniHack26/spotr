@@ -5,7 +5,7 @@ const requestPrefix = "(?:(?:can|could|would|will) you\\s+(?:please\\s+)?|let['�
 const addressedRequest = new RegExp(`^(?:please\\s+)?(?:${requestPrefix}(?:help me (?:with|(?:to )?(?:${createVerb}))|(?:${createVerb}))|i (?:need|want|would like)|i['’]d like)\\b`, 'i');
 const question = /^(?:how|what|which|can|could|would|will|should|do)\b/i;
 export const loggingRequest = /^(?:(?:i\s+(?:want|need|would like)\s+to|i['’]d\s+like\s+to|(?:can|could|would|will) you|let['’]s)\s+)?(?:please\s+)?(?:log|record|track|add\s+a\s+set)\b/i;
-const planDirectObject = new RegExp(`^\\s+(?:(?:a|the|my|our|this|that)\\s+)?(?:(?:workout|training)\\s+)?${planNoun.source}`, 'i');
+const planDirectObject = new RegExp(`^\\s+(?:(?:a|the|my|our|this|that)\\s+)?(?:(?:workout|training)\\s+)?${planNoun.source}(?!\\s+(?:results|history|log|progress)\\b)`, 'i');
 export const mentionsCreation = new RegExp(`\\b(?:${createVerb}|created|made|built|designed|saved)\\b.*${planNoun.source}`, 'i');
 
 export function requestedPlanEnd(text: string) {
@@ -22,5 +22,5 @@ export function requestedPlanEnd(text: string) {
 
 export function isPlanCreationQuestion(raw: string) {
   const text = raw.trim();
-  return requestedPlanEnd(text) !== undefined || (question.test(text) && mentionsCreation.test(text));
+  return requestedPlanEnd(text) !== undefined || (!loggingRequest.test(text) && question.test(text) && mentionsCreation.test(text));
 }

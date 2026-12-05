@@ -260,6 +260,18 @@ test('when a logging verb acts on a plan itself, it requests a draft rather than
   }
 });
 
+test('recording plan results, history, log, or progress logs a set without replacing the draft', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const noun of ['results', 'history', 'log', 'progress']) {
+    const text = `Record my workout plan ${noun}: bench press for 8 reps`;
+    assert.equal(turn(text), null, text);
+    assert.equal(turn(text, initial.draft), null, text);
+    const command = parseCommand({ text }, defaultExerciseCatalogue);
+    assert.equal(command?.intent.kind, 'log', text);
+    assert.equal(command.intent.metrics.reps, 8, text);
+  }
+});
+
 test('for me does not make a routine description a request', () => {
   const initial = turn('Make a one day plan called Strength');
   const text = 'A routine for me usually looks like this: Monday bench 3x8';
