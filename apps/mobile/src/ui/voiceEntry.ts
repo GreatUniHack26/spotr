@@ -25,9 +25,13 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
     ('exercise' in prefix.intent && prefix.intent.exercise) ||
     (prefix.intent.kind !== 'log' && !prefix.inferredCorrection)));
   const prefixHasMeaning = prefixIsNumeric || prefixHasStrongMeaning;
+  const prefixDelimited = /[,;:.!?]\s*$/.test(result.text.slice(0, result.text.length - stripped.text.length));
   // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
   if (bare && 'multipleSets' in bare) {
-    if (prefixHasMeaning) return result;
+    const explicitCorrection = prefixed && 'intent' in prefixed && prefixed.intent.kind === 'correct' && !prefixed.inferredCorrection;
+    // "Eight reps, ten reps" is still two sets; "Zero, actually six reps" is an addressed correction.
+    const numericAddress = prefixDelimited && quantityText === wakePhrase.trim();
+    if (prefixHasStrongMeaning || (prefixIsNumeric && !explicitCorrection && !numericAddress)) return result;
   }
   // Keep the clarification result type, including an unresolved target with no options.
   if (bare && 'options' in bare) {
@@ -39,9 +43,9 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
     if (bare.exerciseNeedsConfirmation && !prefixed.exerciseNeedsConfirmation) return result;
     if ('exercise' in bare.intent && bare.intent.exercise &&
       (!('exercise' in prefixed.intent) || prefixed.intent.exercise?.id !== bare.intent.exercise.id)) return result;
-    if ('metrics' in bare.intent && 'metrics' in prefixed.intent && prefixHasMeaning) {
+    if ('metrics' in bare.intent && 'metrics' in prefixed.intent && prefixHasMeaning && !prefixDelimited) {
       const before = bare.intent.metrics, after = prefixed.intent.metrics;
-      // Protect a meaningful numeric/command prefix, not a number inside an inert assistant name.
+      // Protect a numeric span, not a number fused across an explicit address delimiter.
       if (before.reps !== undefined && after.reps !== undefined && before.reps !== after.reps) return result;
       if (before.weight && after.weight &&
         (before.weight.value !== after.weight.value || before.weight.unit !== after.weight.unit)) return result;

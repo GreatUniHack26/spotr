@@ -243,3 +243,21 @@ test('a fallback rep count inside an assistant name is not a standalone set pref
     }
   }
 });
+
+test('separated numeric addresses cannot fuse into metrics or block an explicit correction', () => {
+  const prior = { reps: 10, weight: { value: 60, unit: 'kg' } };
+  for (const [wake, body, expected] of [
+    ['one hundred and', 'five kilos for eight reps', { kind: 'log', metrics: { reps: 8, weight: { value: 5, unit: 'kg' } } }],
+    ['twenty', 'five kilos for eight reps', { kind: 'log', metrics: { reps: 8, weight: { value: 5, unit: 'kg' } } }],
+    ['zero', 'actually six reps', { kind: 'correct', metrics: { reps: 6 } }],
+    ['zero point five', 'actually six reps', { kind: 'correct', metrics: { reps: 6 } }],
+    ['zero', 'add one set of eight reps at sixty kilos', { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } }],
+  ]) {
+    const text = `${wake}, ${body}`;
+    const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+    const prepared = prepare(spoken, wake, prior);
+    assert.equal(prepared.text, body);
+    assert.deepEqual(prepared.words, spoken.words.slice(wake.split(' ').length));
+    assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent, expected);
+  }
+});
