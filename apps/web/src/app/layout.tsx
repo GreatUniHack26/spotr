@@ -24,9 +24,19 @@ export const viewport: Viewport = {
   colorScheme: 'dark',
 };
 
+/**
+ * Marks touch devices before first paint with a `touch` class on <html>. Phones and tablets
+ * get the still bubble and no background blur. maxTouchPoints is checked as well as the
+ * media query because Safari can report a fine pointer (e.g. "Request Desktop Website").
+ */
+const TOUCH_SCRIPT = `try{if(navigator.maxTouchPoints>0||matchMedia('(pointer: coarse)').matches)document.documentElement.classList.add('touch')}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: TOUCH_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

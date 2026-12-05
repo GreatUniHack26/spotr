@@ -12,7 +12,8 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 const isChromium = () =>
   /Chrome|Chromium|Edg\//.test(navigator.userAgent) &&
   !/Firefox/.test(navigator.userAgent) &&
-  window.matchMedia('(pointer: fine)').matches;
+  window.matchMedia('(pointer: fine)').matches &&
+  !document.documentElement.classList.contains('touch');
 const noSubscribe = () => () => {};
 
 export default function LiquidGlass({

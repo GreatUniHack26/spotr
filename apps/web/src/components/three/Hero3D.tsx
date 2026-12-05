@@ -24,6 +24,8 @@ export function hasWebGL() {
  * get the still render instead: it looks the same and costs no JavaScript.
  */
 function wants3D() {
+  // Set before first paint by app/layout.tsx for any touch screen (phones, tablets).
+  if (document.documentElement.classList.contains('touch')) return false;
   if (!hasWebGL()) return false;
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   const narrow = window.matchMedia('(max-width: 900px)').matches;

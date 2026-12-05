@@ -62,16 +62,15 @@ h3 {
 
 /* Phones and tablets: background blur is redrawn every scroll frame (Safari especially),
    and over a black page it barely shows. Glass keeps its fill, rim and sheen without it. */
-@media (pointer: coarse) {
-  .liquid-glass {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: rgb(255 255 255 / 0.05);
-  }
-  /* The nav too: a near-opaque fill reads the same and Safari never re-blurs it. */
-  nav.liquid-glass {
-    background: rgb(14 14 14 / 0.88);
-  }
+/* `.touch` is set on <html> before first paint (see app/layout.tsx). */
+.touch .liquid-glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgb(255 255 255 / 0.05);
+}
+/* The nav too: a near-opaque fill reads the same and Safari never re-blurs it. */
+.touch nav.liquid-glass {
+  background: rgb(14 14 14 / 0.88);
 }
 
 .cv-auto {
@@ -113,10 +112,8 @@ h3 {
     transform: translateX(var(--from, 0));
   }
 }
-@media (pointer: coarse) {
-  .glyph-in {
-    animation-name: glyph-in-lite;
-  }
+.touch .glyph-in {
+  animation-name: glyph-in-lite;
 }
 
 /* Hero lines: fade up. */
