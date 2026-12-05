@@ -67,6 +67,19 @@ test('weight-bearing wake prefixes never become metrics for the spoken set', () 
   }
 });
 
+test('a prefixed explicit correction wins over a generic bare log without losing word confidence', () => {
+  const text = 'hey spotr that was 8 reps';
+  const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 99 })) };
+  const prior = { reps: 10, weight: { value: 60, unit: 'kg' } };
+  assert.equal(parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior).intent.kind, 'log');
+  const prepared = prepare(spoken, 'hey spotr', prior);
+  assert.equal(prepared.text, 'that was 8 reps');
+  assert.deepEqual(prepared.words, spoken.words.slice(2));
+  const parsed = parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior);
+  assert.deepEqual(parsed.intent, { kind: 'correct', metrics: { reps: 8 } });
+  assert.equal(parsed.confidence.reps, 99);
+});
+
 test('a wake phrase cannot remove a bare correction action or ambiguous exercise reference', () => {
   const correction = { text: 'actually six reps' };
   assert.equal(prepare(correction, 'actually', { reps: 8 }), correction);

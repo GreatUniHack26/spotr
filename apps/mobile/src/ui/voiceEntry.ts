@@ -20,8 +20,9 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
     if (!remaining?.length || remaining.some(candidate => !bare.options.some(option => option.id === candidate.id))) return result;
   }
   if (bare && 'intent' in bare) {
-    // An exercise name or an action such as "actually" can itself be the wake phrase.
-    if (!prefixed || !('intent' in prefixed) || bare.intent.kind !== prefixed.intent.kind) return result;
+    if (!prefixed || !('intent' in prefixed)) return result;
+    // Explicit actions beat generic logs in either direction; "actually" can itself be the wake phrase.
+    if (bare.intent.kind !== prefixed.intent.kind) return bare.intent.kind === 'log' ? stripped : result;
     if ('exercise' in bare.intent && bare.intent.exercise &&
       (!('exercise' in prefixed.intent) || prefixed.intent.exercise?.id !== bare.intent.exercise.id)) return result;
   }
