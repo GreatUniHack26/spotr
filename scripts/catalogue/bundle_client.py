@@ -15,9 +15,13 @@ catalogue = catalogue_import.build_catalogue(
 aliases: dict[str, list[str]] = {}
 for alias in catalogue["aliases"]:
     aliases.setdefault(alias["exercise_id"], []).append(alias["alias"])
+rep_based_ids = {
+    entry["exercise_id"] for entry in catalogue["exercise_measurements"] if entry["measurement_code"] == "reps"
+}
 exercises = [
     {"id": exercise["id"], "name": exercise["name"], "category": exercise["category"],
-     "aliases": sorted(aliases.get(exercise["id"], []))}
+     "aliases": sorted(aliases.get(exercise["id"], [])),
+     **({"repBased": False} if exercise["id"] not in rep_based_ids else {})}
     for exercise in catalogue["exercises"]
 ]
 schema = (root / "database/sqlite/001_initial.sql").read_text()
