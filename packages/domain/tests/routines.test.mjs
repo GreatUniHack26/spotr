@@ -186,6 +186,62 @@ test('rename comparisons ignore case and trailing punctuation and new names are 
   assert.equal(day.plan.days[0].name, 'Heavy Push');
 });
 
+async function renameFixture(...names) {
+  const { store, uuid, events } = memory();
+  for (const name of names) {
+    await savePlan(store, { ...routinePreset('Upper / Lower', 'Rep range'), name }, uuid, 'manual');
+  }
+  return savedPlans(events);
+}
+
+test('rename grammar preserves Back to Basics after a plan selector', async () => {
+  const plans = await renameFixture('Strength');
+  for (const selector of ['plan', 'my plan Strength']) {
+    const reply = routineConversation(`Rename ${selector} to Back to Basics`, plans, catalogue, null);
+    assert.equal(reply?.kind, 'save', selector);
+    assert.equal(reply.plan.name, 'Back to Basics');
+  }
+});
+
+test('rename grammar gives an explicit day selector priority over a routine named Day 1', async () => {
+  const plans = await renameFixture('Day 1');
+  const reply = routineConversation('Rename day 1 to Heavy Push', plans, catalogue, null);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.name, 'Day 1');
+  assert.equal(reply.plan.days[0].name, 'Heavy Push');
+});
+
+test('rename grammar asks for clarification rather than falling back after an unknown scope', async () => {
+  const plans = await renameFixture('Strength');
+  const namedDay = { ...plans[0], days: [{ ...plans[0].days[0], dayName: 'one in routine Missing' }, plans[0].days[1]] };
+  const reply = routineConversation('Rename day one in routine Missing to Heavy Push', [namedDay], catalogue, null);
+  assert.equal(reply?.kind, 'say');
+  assert.match(reply.text, /which routine/i);
+  const unmatched = routineConversation('Rename day Unknown to Heavy Push', plans, catalogue, null);
+  assert.equal(unmatched?.kind, 'say');
+  assert.match(unmatched.text, /which day/i);
+});
+
+test('rename grammar accepts possessive scopes containing to', async () => {
+  const plans = await renameFixture('Back to Basics', 'Strength');
+  const reply = routineConversation('Rename day one in my routine Back to Basics to Heavy Push', plans, catalogue, null);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.prior.name, 'Back to Basics');
+  assert.equal(reply.plan.days[0].name, 'Heavy Push');
+});
+
+test('rename grammar preserves routine-looking text in the replacement name', async () => {
+  const plans = await renameFixture('Strength', '2027');
+  const routine = routineConversation('Rename Strength to Training in Routine 2027.', plans, catalogue, null);
+  assert.equal(routine?.kind, 'save');
+  assert.equal(routine.prior.name, 'Strength');
+  assert.equal(routine.plan.name, 'Training in Routine 2027');
+  const day = routineConversation('Rename day one in routine Strength to Training in Routine 2027.', plans, catalogue, null);
+  assert.equal(day?.kind, 'save');
+  assert.equal(day.prior.name, 'Strength');
+  assert.equal(day.plan.days[0].name, 'Training in Routine 2027');
+});
+
 test('removing saved days and exercises requires explicit confirmation first', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), uuid, 'manual');

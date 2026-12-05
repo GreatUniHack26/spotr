@@ -33,61 +33,72 @@ export function routineTarget(text: string): Pick<PlanExercise, 'failure' | 'rep
 
 const say = (text: string): Reply => ({ kind: 'say', text });
 const singleSetEdit = new RegExp(`^${singleSetCount} set of (.+?\\s+reps?) to (.+)$`, 'i');
-const renameRoutineSuffix = /\s+(?:in|for|from)\s+(?:routine|plan)\s+/gi;
 const trimRenameName = (name: string) => name.trim().replace(/[\s.!?]+$/, '');
 const renameKey = (name: string) => trimRenameName(name).toLowerCase();
 const namedRoutines = (plans: readonly SavedPlan[], name: string) =>
   plans.filter(plan => renameKey(plan.name) === renameKey(name));
 
-function renameTarget(detail: string, plans: readonly SavedPlan[]) {
-  for (const marker of detail.matchAll(renameRoutineSuffix)) {
-    const scope = namedRoutines(plans, detail.slice(marker.index + marker[0].length));
-    if (scope.length) return { detail: detail.slice(0, marker.index), scope };
+type RenameMatch = { prior: SavedPlan; day?: number };
+type RenameResolution = { matches: RenameMatch[]; trailingScope?: 'day' | 'routine'; needsRoutine?: boolean };
+
+function dayRenameMatches(plans: readonly SavedPlan[], selector: string, explicit: boolean): RenameMatch[] {
+  return plans.flatMap(prior => {
+    const names = prior.days.map(day => day.dayName);
+    const exact = (name: string) => names.findIndex(candidate => renameKey(candidate) === renameKey(name));
+    const index = explicit ? findDayIndex(names, selector, renameKey) : exact(selector);
+    const day = index < 0 && explicit ? exact(`day ${selector}`) : index;
+    return day >= 0 && day < names.length ? [{ prior, day }] : [];
+  });
+}
+
+function resolveRenameSelector(selector: string, plans: readonly SavedPlan[]): RenameResolution {
+  const day = /^day\s+(.+)$/i.exec(selector);
+  if (day) {
+    const scope = /\s+(?:in|for|from)\s+(?:(?:my|the)\s+)?(?:(?:routine|plan)\s+)?/i.exec(day[1]);
+    if (!scope) return { matches: dayRenameMatches(plans, day[1], true), trailingScope: 'day' };
+    const scoped = namedRoutines(plans, day[1].slice(scope.index + scope[0].length));
+    if (scoped.length !== 1) return { matches: [], needsRoutine: true };
+    return { matches: dayRenameMatches(scoped, trimRenameName(day[1].slice(0, scope.index)), true) };
   }
-  return { detail, scope: undefined };
+  const routine = /^(?:(?:my|the)\s+)?(?:routine|plan)(?:\s+(.+))?$/i.exec(selector);
+  if (routine && !routine[1]) return { matches: plans.map(prior => ({ prior })), trailingScope: 'routine' };
+  const exact = namedRoutines(plans, selector);
+  if (exact.length) return { matches: exact.map(prior => ({ prior })) };
+  if (routine) return { matches: namedRoutines(plans, routine[1]).map(prior => ({ prior })) };
+  return { matches: dayRenameMatches(plans, selector, false) };
 }
 
 function renameRoutine(detail: string, plans: readonly SavedPlan[], catalogue: readonly Exercise[]): Reply {
-  const target = renameTarget(detail, plans);
-  const scope = target.scope ?? plans;
-  for (const delimiter of target.detail.matchAll(/\s+to(?=\s)/gi)) {
-    let selector = trimRenameName(target.detail.slice(0, delimiter.index));
-    const newName = trimRenameName(target.detail.slice(delimiter.index + delimiter[0].length));
-    if (!newName) break;
-
-    const generic = /^(?:(?:my|the)\s+)?routine$/i.test(selector);
-    const named = namedRoutines(scope, selector);
-    const prefix = /^(?:(?:my|the)\s+)?routine\s+/i;
-    const matches = generic ? scope : named.length ? named :
-      prefix.test(selector) ? namedRoutines(scope, selector.replace(prefix, '')) : [];
-    if (matches.length || generic) {
-      if (matches.length > 1) return say(generic && !target.scope
-        ? 'Which routine? Add “in routine” and its name to your request.'
-        : 'More than one routine has that name. Rename one in Routines first.');
-      const prior = matches[0];
-      if (!prior) return say('Create a routine before editing it.');
-      return { kind: 'save', plan: { ...editablePlan(prior, catalogue), name: newName }, prior };
+  let needsRoutine = false;
+  for (const delimiter of detail.matchAll(/\s+to(?=\s)/gi)) {
+    const selector = trimRenameName(detail.slice(0, delimiter.index));
+    let replacement = detail.slice(delimiter.index + delimiter[0].length).trim();
+    const resolved = resolveRenameSelector(selector, plans);
+    if (resolved.needsRoutine || resolved.matches.length > 1) needsRoutine = true;
+    let matches = resolved.matches;
+    if (resolved.trailingScope) {
+      for (const marker of replacement.matchAll(/\s+(?:in|for|from)\s+(?:routine|plan)\s+/gi)) {
+        const beforeScope = replacement.slice(0, marker.index);
+        if (matches.length === 1 && !/[.!?]$/.test(beforeScope)) continue;
+        const scoped = namedRoutines(plans, replacement.slice(marker.index + marker[0].length));
+        if (scoped.length !== 1) continue;
+        matches = resolved.trailingScope === 'routine' ? scoped.map(prior => ({ prior })) :
+          resolveRenameSelector(selector, scoped).matches;
+        replacement = beforeScope;
+        break;
+      }
     }
-
-    const legacyScope = target.scope ? undefined : renameTarget(selector, scope);
-    if (legacyScope) selector = trimRenameName(legacyScope.detail);
-    const daySelector = /^day\s+(.+)$/i.exec(selector)?.[1];
-    const candidates = legacyScope?.scope ?? scope;
-    const dayMatches = candidates.flatMap(prior => {
-      const index = daySelector ? findDayIndex(prior.days.map(day => day.dayName), daySelector, renameKey) :
-        prior.days.findIndex(day => renameKey(day.dayName) === renameKey(selector));
-      return index >= 0 && index < prior.days.length ? [{ prior, index }] : [];
-    });
-    if (dayMatches.length > 1) return say('Which routine? Add “in routine” and its name to your request.');
-    if (dayMatches.length) {
-      const { prior, index } = dayMatches[0];
-      const plan = editablePlan(prior, catalogue);
-      plan.days[index].name = newName;
-      return { kind: 'save', plan, prior };
-    }
+    const name = trimRenameName(replacement);
+    if (matches.length !== 1 || !name) continue;
+    const { prior, day } = matches[0];
+    const plan = editablePlan(prior, catalogue);
+    if (day === undefined) plan.name = name;
+    else plan.days[day].name = name;
+    return { kind: 'save', plan, prior };
   }
-  return say(/^day\s+/i.test(detail) ? 'Say “rename day 2 to” and the new name.' :
-    'Say “rename routine to” followed by the new name.');
+  return say(!needsRoutine && /^day\s+/i.test(detail)
+    ? 'Which day? Say “rename day 2 to” and the new name.'
+    : 'Which routine? Use its name or add “in routine” and its name to your request.');
 }
 
 function findDayIndex(names: readonly string[], name: string, key = (value: string) => value.toLowerCase()) {
