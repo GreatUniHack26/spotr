@@ -14,6 +14,14 @@ export function weightText(value: number) {
   return String(Number(value.toFixed(2)));
 }
 
+/** Never round-trip the canonical weight before confidence/jump comparisons. */
+export function commandMetricContext(record: SetRecord | undefined, unit: WeightUnit) {
+  return {
+    canonical: record ? metricsFor(record) : undefined,
+    preferred: record ? metricsInUnit(record, unit) : undefined,
+  };
+}
+
 export function workoutExercises(state: Projection) {
   const groups = new Map<string, { exerciseId: string; name: string }>();
   for (const block of state.blocks) groups.set(block.exercise_id, { exerciseId: block.exercise_id, name: block.exercise_name });

@@ -24,7 +24,7 @@ import { startRealtime, voiceSilenceMs, type RealtimeSession } from './voice/rea
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
 import { confirmationReply, shouldRenewSession } from './voice/session';
-import { metricsInUnit } from './workoutPresentation';
+import { commandMetricContext } from './workoutPresentation';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.';
@@ -81,7 +81,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const realtimeLevel = useRef(0);
   const state = commands?.project(events) ?? null;
   const previous = lastSet(state);
-  const prior = previous ? metricsInUnit(previous.record, preferences?.weightUnit ?? 'kg') : undefined;
+  const { canonical: prior, preferred: parsePrior } = commandMetricContext(previous?.record, preferences?.weightUnit ?? 'kg');
   const priorFor = (intent: Intent) => intent.kind === 'log' && intent.exercise &&
     intent.exercise.id !== state?.activeBlock?.exercise_id ? undefined : prior;
   const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL ||
@@ -244,7 +244,7 @@ export function useWorkoutController(openVoice?: () => void) {
       else { setStatus('Command discarded.'); void speak('Discarded.'); }
       return;
     }
-    const outcome = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
+    const outcome = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', parsePrior);
     if (outcome && 'options' in outcome) {
       setParsed(null);
       const prompt = `Which exercise? Try “start” followed by one of: ${outcome.options.map(exercise => exercise.name).join(', ')}.`;
@@ -512,7 +512,7 @@ export function useWorkoutController(openVoice?: () => void) {
         },
         deleteAudio,
         result => {
-          const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', prior);
+          const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', parsePrior);
           return !command || Object.values(command.confidence).some(score => score === null) ||
             decide(command, priorFor(command.intent)) === 'reask';
         },

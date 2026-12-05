@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
-import { exerciseSetRows, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
+import { decide, defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
+import { commandMetricContext, exerciseSetRows, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
 
 const block = (id, exercise_id, exercise_name) => ({ id, exercise_id, exercise_name });
 const set = (id, block_id, value, unit, reps = 8) => ({ record: { id, block_id, actual: [
@@ -57,4 +57,13 @@ test('selected-unit context also governs inferred weight corrections; explicit u
 test('zero-weight and rep-only sets stay valid when changing display units', () => {
   assert.deepEqual(metricsInUnit(set('zero', 'bench', 0, 'kg').record, 'lb').weight, { value: 0, unit: 'lb' });
   assert.deepEqual(metricsInUnit({ actual: [{ code: 'reps', value: 10, unit: 'rep' }] }, 'lb'), { reps: 10 });
+});
+
+test('a 20 kg increase stays at the confidence boundary when pounds are selected', () => {
+  const { canonical, preferred } = commandMetricContext(set('prior', 'bench', 60, 'kg').record, 'lb');
+  const text = '80 kilos for 8';
+  const parsed = parseCommandResult({ text, words: text.split(' ').map(text => ({ text, confidence: 99 })) }, defaultExerciseCatalogue, 'lb', preferred);
+  assert.equal(decide(parsed, canonical), 'beep');
+  assert.deepEqual(canonical.weight, { value: 60, unit: 'kg' });
+  assert.equal(preferred.weight.unit, 'lb');
 });
