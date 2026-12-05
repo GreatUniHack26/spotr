@@ -147,6 +147,25 @@ test('polite workout requests still run when punctuated as questions', () => {
   assert.equal(planAction('Could you please finish my workout?')?.kind, 'finish');
 });
 
+test('choice questions do not start a saved workout', () => {
+  for (const text of [
+    "Start today's workout or do it tomorrow?",
+    'Could you start day one or day two?',
+    'Please begin my Friday workout, or the next session?',
+  ]) assert.equal(planAction(text), null, text);
+});
+
+test('conversational lead-ins preserve saved workout actions even with a draft open', () => {
+  const initial = turn('Make a one day plan called Original');
+  for (const leadIn of ['Okay,', 'Ok', 'Alright,', 'Right,', 'So', 'Yeah,', 'I’m ready to', "Let's", 'Ready to', 'Okay, yeah, I am ready to']) {
+    const text = `${leadIn} start today's workout`;
+    assert.equal(planAction(text)?.kind, 'start', text);
+    assert.equal(turn(text, initial.draft), null, text);
+  }
+  assert.equal(planAction('Okay, please finish my workout')?.kind, 'finish');
+  assert.equal(planAction("Okay, start today's workout or do the next session?"), null);
+});
+
 test('reporting a routine performed on a named day never completes an open plan', () => {
   const initial = turn('Make a one day plan called Strength');
   assert.equal(turn('I performed my routine on Monday: bench press 3 sets of 8 reps', initial.draft), null);
@@ -208,6 +227,20 @@ test('a named plan completion takes its name and parses the details after the co
     assert.equal(reply.plan.name, name);
     assert.equal(reply.plan.days[0].name, day);
     assert.deepEqual(reply.plan.days[0].exercises.map(({ sets, reps }) => [sets, reps]), [[3, 8]]);
+  }
+});
+
+test('time and day qualifiers are not part of a plan title', () => {
+  const initial = turn('Make a one day plan called Original');
+  for (const [qualifier, day] of [['today', 'Day 1'], ['for Monday', 'Monday'], ['for day one', 'Day 1']]) {
+    const reply = turn(`I finished my workout plan called Strength ${qualifier}: bench press 3x8`, initial.draft);
+    assert.equal(reply?.kind, 'save', qualifier);
+    assert.equal(reply.plan.name, 'Strength', qualifier);
+    assert.equal(reply.plan.days[0].name, day, qualifier);
+    assert.equal(reply.plan.days[0].exercises[0].reps, 8);
+  }
+  for (const qualifier of ['yesterday', 'last week', 'this morning', 'earlier', 'two days ago', 'on Monday']) {
+    assert.equal(turn(`I finished my workout plan named Strength ${qualifier}: bench press 3x8`, initial.draft), null, qualifier);
   }
 });
 

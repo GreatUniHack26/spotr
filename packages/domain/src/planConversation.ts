@@ -9,7 +9,8 @@ type Reply = { kind: 'ask'; draft: PlanDraft; prompt: string } | { kind: 'save';
 const numbers = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const weekdays = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 const splits = 'push|pull|legs|upper body|lower body|full body';
-const dayName = `(?:day\\s+(\\d+)|(${weekdays})|(${splits})\\s+day)\\b`;
+const spokenNumber = `(?:\\d+|${numbers.join('|')})`;
+const dayName = `(?:day\\s+(${spokenNumber})|(${weekdays})|(${splits})\\s+day)\\b`;
 const dayPattern = () => new RegExp(`\\b(?:(?:on|for)\\s+)?${dayName}[:,]?\\s*`, 'gi');
 const dayPlanReference = new RegExp(`^of\\s+(?:my|our|the|this|current)\\s+${planNoun.source}\\s*(?:(?:to be\\b|:)\\s*)?`, 'i');
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
@@ -22,8 +23,13 @@ const plannedDay = new RegExp(`^\\s+for\\s+(?:next\\s+)?${dayName}`, 'i');
 const cancelPlan = new RegExp(`^(?:please\\s+)?(?:cancel|discard|forget|never mind|nevermind)(?:\\s+(?:(?:the|this|my)\\s+)?(?:${planNoun.source}|it|that)\\b)?[.!]?$`, 'i');
 const savedPlanReference = new RegExp(`\\b(?:today's (?:session|workout)|(?:the |my )?(?:next|saved|planned) (?:session|workout|day)|(?:my|the|today's) ${planNoun.source})\\b`, 'i');
 const afterWorkoutReport = /^(?:i|we)\s+(?:finished|completed)\s+(?:(?:my|our|the|this)\s+)?(?:workout|session)\s*[,;.!]\s*(?:and\s+)?(.+)$/i;
-const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
-const nameBeforeDetails = new RegExp(`${planName.source}\\s*:`, 'i');
+const pastTime = `(?:yesterday|last\\s+\\w+|this\\s+morning|earlier|(?:(?:${spokenNumber}|a|an|few)\\s+\\w+\\s+)?ago)\\b`;
+const dayQualifier = `(?:for|on)\\s+(?:next\\s+)?${dayName}`;
+const pastQualifier = new RegExp(`\\b${pastTime}`, 'i');
+const performedDay = new RegExp(`^\\s+on\\s+${dayName}`, 'i');
+const todayQualifier = /^\s+today\b(?!['’]s)/i;
+const planName = new RegExp(`\\b(?:called|named)\\s+["“]?([^"”,;:.!?\\n]+?)["”]?(?=\\s+(?:with\\b|today\\b(?!['’]s)|${pastTime}|${dayQualifier})|[,;:.!?\\n]|$)`, 'i');
+const leadingPlanName = new RegExp(`^\\s*${planName.source}`, 'i');
 const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(?:(?:to\s+)?(failure)|(\d+)(?:\s*(?:-|–|to)\s*(\d+))?(?:\s*reps?)?)(?![\d.])\b/i;
 const getTarget = (text: string) => {
   const match = targetPattern.exec(text);
@@ -79,15 +85,16 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
   if (requestEnd === undefined && loggingRequest.test(normalized)) return null;
   const describedPlan = planObject.exec(normalized);
   const detail = describedPlan ? normalized.slice(describedPlan[0].length) : '';
-  const named = nameBeforeDetails.exec(detail);
-  const title = named && !detail.slice(0, named.index).trim() ? named : null;
+  const title = leadingPlanName.exec(detail);
+  const qualifiersAndContent = detail.slice(title?.[0].length ?? 0);
+  if (describedPlan && pastQualifier.test(qualifiersAndContent.split(':', 1)[0])) return null;
+  const contents = qualifiersAndContent.replace(todayQualifier, '');
   if (describedPlan && /^(?:finished|completed)$/.test(describedPlan[1]) && !describedPlan[2]) {
-    const explicitPlanContents = title || (describedPlan[3] === 'plan' && /^\s*:/.test(detail));
-    if (!explicitPlanContents && !plannedDay.test(detail)) return null;
+    if (performedDay.test(contents)) return null;
+    const explicitPlanContents = (title || describedPlan[3] === 'plan') && /^\s*:/.test(contents);
+    if (!explicitPlanContents && !plannedDay.test(contents)) return null;
   }
-  const text = describedPlan && title
-    ? `${describedPlan[0]}: ${detail.slice(title.index + title[0].length).trimStart()}`
-    : normalized;
+  const text = describedPlan ? describedPlan[0] + contents : normalized;
   const isPlanTarget = targetPattern.test(text);
   if (!describedPlan && pastPerformance.test(text)) return null;
   const requested = requestEnd !== undefined;
@@ -111,7 +118,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
   })) } : { name: 'Workout plan', days: [] };
   const splitName = /\bpush[\s/,-]+pull[\s/,-]+legs\b/i.test(text) ? 'Push / Pull / Legs' :
     /\bupper[\s/,-]+lower\b/i.test(text) ? 'Upper / Lower' : /\bfull[- ]body\b/i.test(text) ? 'Full body' : undefined;
-  const name = (title ? nameBeforeDetails : planName).exec(raw)?.[1].trim();
+  const name = planName.exec(raw)?.[1].trim();
   if (name) draft.name = name;
   else if (creating && splitName) draft.name = splitName;
   const countPattern = /\b(\d+)\s*[- ]?\s*days?\b(?:\s+(?:a|per|each)\s+week)?/i;
@@ -143,7 +150,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
     const boundary = describedPlan ? describedPlan.index + describedPlan[0].length : creating ? requestEnd : undefined;
     let content = text.slice(boundary ?? 0);
     if (creating) content = content.replace(/^\s+for me\b/i, '');
-    if (name) content = content.replace(planName, '');
+    if (name && !title) content = content.replace(planName, '');
     if (count) {
       const prefix = /^\s*(?:i\s+(?:(?:can|want to|would like to)\s+)?(?:train|work out|do)|(?:let'?s\s+)?do|i have|probably|about)\s*/i;
       content = content.replace(new RegExp(prefix.source + countPattern.source, 'i'), '');
@@ -169,14 +176,16 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
 }
 
 export function planAction(raw: string) {
-  const text = numeric(raw).replace(/’/g, "'").trim();
+  const text = numeric(raw).replace(/’/g, "'").trim()
+    .replace(/^(?:(?:okay|ok|alright|right|so|yeah|(?:(?:i'm|i am)\s+)?ready to|let's)\b[\s,;:.!?-]+)+/, '');
   if (negated(text) || loggingRequest.test(text)) return null;
-  const action = text.replace(/^(?:(?:(?:can|could|would)\s+you|let's|i want to|i'd like to)\s+)?(?:please\s+)?/, '');
+  const action = text.replace(/^(?:(?:(?:can|could|would)\s+you|i want to|i'd like to)\s+)?(?:please\s+)?/, '');
   if (/^(?:what|which|how|when|why|do\s+(?:i|you|we|they)|does)\b/.test(action)) return null;
   if (/^(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(action)) {
     return { kind: 'finish' } as const;
   }
   if (!/^(?:start|begin|do|run|(?:(?:i'm|i am)\s+)?ready for)\b/.test(action)) return null;
+  if (action.endsWith('?') && /\bor\b/i.test(action)) return null;
   const day = /\bday\s+(\d+)\b/.exec(action);
   const label = new RegExp(`\\b(${weekdays}|${splits})\\s+(?:day|session|workout)\\b`).exec(action)?.[1];
   if (!day && !label && !savedPlanReference.test(action)) return null;
