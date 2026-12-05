@@ -120,3 +120,10 @@ test('re-asks for corrections that target a numbered set instead of correcting t
   assert.deepEqual(parse('correct the last set to 60 kg for 8 reps').intent,
     { kind: 'correct', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } });
 });
+
+test('keeps explicitly labeled weights after the word set', () => {
+  assert.deepEqual(parse('log a set: 60 kg for 8 reps').intent,
+    { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } });
+  assert.deepEqual(parse('log a set: sixty pounds for eight reps, set number three').intent,
+    { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'lb' } } });
+});

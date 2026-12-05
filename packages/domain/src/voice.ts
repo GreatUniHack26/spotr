@@ -66,7 +66,7 @@ export function parseCommand(transcript: Transcript, catalogue: readonly Exercis
 const normalizeName = (name: string) => tokens(name).join(' ');
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
-const metadataBefore = /\b(?:(?:set|round)(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
+const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
 const metadataAfter = /^(?:percent(?:age)?|per cent|seconds?|secs?|minutes?|mins?|hours?|hrs?|sets)\b/;
 
 export function parseCommandResult(
@@ -127,10 +127,11 @@ export function parseCommandResult(
     if (!candidate) return null;
     const { to, value } = candidate;
     const unit = Object.hasOwn(unitNames, words[to]) ? unitNames[words[to]] : undefined;
-    if (correction && !unit && numberedSetBefore.test(before)) return null;
+    const setNumber = !unit && numberedSetBefore.test(before);
+    if (correction && setNumber) return null;
     if (words[to] === '%' || metadataAfter.test(words.slice(to, to + 2).join(' ')) ||
       (to + 1 === words.length && /^(?:rpe|rir)$/.test(words[to])) ||
-      metadataBefore.test(before + ' ')) {
+      setNumber || metadataBefore.test(before + ' ')) {
       ignoredMetadata = true;
     } else {
       quantities.push({ from, to, value, unit, reps: repsWords.has(words[to]) });
