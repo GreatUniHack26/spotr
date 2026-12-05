@@ -148,7 +148,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
       <Button secondary label="Retry loading routines" onPress={() => { setLoadError(false); setReload(previous => previous + 1); }} />
     </View> : saved === null ? <Text style={s.muted} accessibilityLiveRegion="polite">Loading routines…</Text>
       : saved.length === 0 ? <View style={s.card}>
-        <Text style={s.heading}>No routines yet</Text>
+        <Text style={s.heading}>No imported routines yet</Text>
         <Text style={s.muted}>Import routines from Hevy or a Hevy / Strong CSV export.</Text>
       </View> : <View style={s.gap}>
         {saved.map(routine => <View key={routine.id} style={s.card}>
