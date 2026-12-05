@@ -51,6 +51,7 @@ export function createLocalContinuousRecognizer({
         const startup = new Promise<Capture | null>(resolve => { resolveStartup = resolve; });
 
         function begin() {
+          const ducking = ready && native.getAudioSessionCategoryAndOptionsIOS().categoryOptions.includes('duckOthers');
           running = true;
           settling = failed = false;
           lastPartial = '';
@@ -60,7 +61,10 @@ export function createLocalContinuousRecognizer({
             lang: 'en-US', continuous: true, interimResults: true, maxAlternatives: 1,
             requiresOnDeviceRecognition: true, contextualStrings: [phrase],
             recordingOptions: { persist: false },
-            iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth', 'mixWithOthers'] },
+            iosCategory: {
+              category: 'playAndRecord',
+              categoryOptions: ['defaultToSpeaker', 'allowBluetooth', ducking ? 'duckOthers' : 'mixWithOthers'],
+            },
           });
         }
 

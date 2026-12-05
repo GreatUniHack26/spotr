@@ -27,10 +27,12 @@ const say = (transcript, isFinal = true, startTimeMillis = 0) => emit('result', 
   transcript, segments: transcript.split(' ').map(segment => ({ segment, startTimeMillis, confidence: 0.95 })),
 }] });
 const calls = { started: [], stopped: 0, aborted: 0 };
+let sessionOptions = [];
 globalThis.__localSpeechTest = {
   supportsOnDeviceRecognition: () => true, isRecognitionAvailable: () => true,
   getMicrophonePermissionsAsync: async () => ({ granted: true }),
   getStateAsync: async () => 'inactive',
+  getAudioSessionCategoryAndOptionsIOS: () => ({ categoryOptions: sessionOptions }),
   addListener(event, callback) {
     listeners.set(event, callback);
     return { remove: () => listeners.delete(event) };
@@ -47,6 +49,7 @@ async function start(t, options = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   calls.started = [];
   calls.stopped = calls.aborted = 0;
+  sessionOptions = [];
   const commands = [], shown = [];
   let ended = 0;
   const capture = await createLocalContinuousRecognizer({
@@ -116,6 +119,20 @@ test('explicit stop discards unfinished speech and cancels a pending restart', a
   assert.equal(listeners.size, 0);
   assert.deepEqual(commands, []);
   assert.equal(ended(), 0);
+});
+
+test('automatic rearm preserves active speech ducking but returns to mixing after speech', async t => {
+  await start(t);
+  sessionOptions = ['mixWithOthers', 'duckOthers'];
+  emit('end');
+  t.mock.timers.tick(250);
+  assert.ok(calls.started[1].iosCategory.categoryOptions.includes('duckOthers'));
+
+  sessionOptions = ['mixWithOthers'];
+  emit('end');
+  t.mock.timers.tick(250);
+  assert.ok(calls.started[2].iosCategory.categoryOptions.includes('mixWithOthers'));
+  assert.ok(!calls.started[2].iosCategory.categoryOptions.includes('duckOthers'));
 });
 
 test('an interruption disarms the pending wake phrase and stop aborts capture once', async t => {
