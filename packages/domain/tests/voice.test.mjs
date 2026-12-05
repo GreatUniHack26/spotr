@@ -109,6 +109,13 @@ test('does not save a multi-set report as one set', () => {
   }
 });
 
+test('sets left or remaining are context, not a multi-set report', () => {
+  for (const text of ['Log 8 reps, 2 sets left', 'Log 8 reps, two sets remaining']) {
+    assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } }, text);
+  }
+  assert.equal(parse('two sets remaining'), null);
+});
+
 test('rejects unsupported undo targets rather than dispatching a different command', () => {
   assert.deepEqual(parse('please, scratch that').intent, { kind: 'undo' });
   assert.deepEqual(parse('undo last set please').intent, { kind: 'undo', target: 'set' });
