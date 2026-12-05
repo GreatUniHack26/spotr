@@ -10,6 +10,8 @@ export type LocalContinuousOptions = {
   conversation?: {
     acceptSpeech(text: string, isFinal: boolean): boolean;
     command(transcript: Transcript): Transcript | null;
+    /** True when a partial is already a whole command, so listening can stop sooner. */
+    isComplete?(text: string): boolean;
   };
   onCommand(transcript: Transcript): void;
 };

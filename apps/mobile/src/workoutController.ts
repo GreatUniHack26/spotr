@@ -21,7 +21,7 @@ import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
 import { duckAudio, mixAudio } from './voice/audioMode';
 import { decideTranscript } from './voice/confidence';
 import { createConversation, isUnexpectedPromptEcho } from './voice/conversation';
-import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
+import { deleteAudio, getProxyStatus, synthesize, synthesizePhrase, transcribeAudio, warmPhrases, type CloudSettings } from './voice/elevenlabs';
 import {
   createFeedbackEchoGuard, createVoiceFeedback, localWebVoice, playSavedFeedback, voiceFeedback, watchClipStatus,
   type FeedbackSpeechOptions, type VoiceFeedback,
@@ -56,6 +56,11 @@ function describe(intent: Intent) {
     weight ? `${weight.value} ${weight.unit}` : '',
     intent.kind === 'log' && intent.exercise ? `for ${intent.exercise.name}` : ''].filter(Boolean).join(' ');
 }
+
+/** What Spotr says most; cached on disk per voice so it plays without a network round trip. */
+const fixedPhrases: ReadonlySet<string> = new Set([
+  greeting, ...Object.values(slotQuestions), voiceFeedback.reask.text, voiceFeedback.confirmationReply.text,
+]);
 
 export function useWorkoutController(openVoice?: () => void) {
   const [preferences, setPreferences] = useState<Preferences | null>(null);
@@ -326,7 +331,7 @@ export function useWorkoutController(openVoice?: () => void) {
     speechRequest.current = request;
     const timeout = setTimeout(() => request.abort(), 12_000);
     return feedback.speak(text, settings
-      ? () => synthesize(settings, text, preferences?.cloudVoiceId, request.signal)
+      ? () => synthesizePhrase(settings, text, fixedPhrases, preferences?.cloudVoiceId, request.signal)
       : undefined, options).finally(() => {
       clearTimeout(timeout);
       if (speechRequest.current === request) speechRequest.current = null;
@@ -676,6 +681,7 @@ export function useWorkoutController(openVoice?: () => void) {
   async function startVoice(continuous = handsFree, automatic = false) {
     if (busy.current || !commands || pending || localContinuous.current || realtime.current || capture.current) return;
     if (feedbackEnabled.current) tone.prepare();
+    if (settings && feedbackEnabled.current) void warmPhrases(settings, fixedPhrases, preferences?.cloudVoiceId);
     const generation = ++voiceGeneration.current;
     voiceAbort.current = new AbortController();
     setListeningSessionStarted(continuous);
@@ -703,6 +709,7 @@ export function useWorkoutController(openVoice?: () => void) {
           conversation: {
             acceptSpeech: acceptConversationSpeech,
             command: result => busy.current ? null : conversation.final(result, wakePhrase),
+            isComplete: completeCommand,
           },
           onCommand(result) {
             if (generation !== voiceGeneration.current || busy.current) return;
@@ -855,6 +862,22 @@ export function useWorkoutController(openVoice?: () => void) {
   function replyQuietly(reply: string) {
     if (/^(?:Started|Saved|Plan discarded|Workout finished)\b/.test(reply)) playFeedback(voiceFeedback.beep);
     else void speak(reply);
+  }
+
+  /** A partial transcript that already says a whole set or answer: stop listening sooner. */
+  function completeCommand(text: string) {
+    const heard = afterWakePhrase({ text }, wakePhrase) ?? (conversation.isActive() ? { text } : null);
+    if (!heard?.text.trim()) return false;
+    const unit = preferences?.weightUnit ?? 'kg';
+    const draft = setDraft.current;
+    if (draft) return !!fillDraft(draft, heard.text, exercises, unit);
+    const parsed = parseCommandResult(heard, exercises, unit, prior);
+    if (!parsed || !('intent' in parsed)) return false;
+    const { intent } = parsed;
+    if (intent.kind !== 'log') return intent.kind === 'same' || intent.kind === 'undo';
+    const { exercise, metrics } = intent;
+    return !nextSlot({ ...(exercise && { exercise }), reps: metrics.reps, ...(metrics.weight && { weight: metrics.weight }) },
+      { active: state?.activeBlock, knownWeight: weightKnown() });
   }
 
   function weightKnown() {

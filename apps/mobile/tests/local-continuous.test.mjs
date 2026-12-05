@@ -151,6 +151,22 @@ test('iOS local confidence endpoints are unknown, while meaningful segment confi
   assert.deepEqual(results.map(result => decideTranscript(parseCommand(result, []), result)), ['beep', 'confirm', 'beep']);
 });
 
+test('a partial that is already a whole command finalizes after a short pause', async t => {
+  await start(t, { conversation: {
+    acceptSpeech: () => true,
+    command: result => result,
+    isComplete: text => /for \d+$/.test(text),
+  } });
+  say('hey spotr bench 80', false);
+  t.mock.timers.tick(400);
+  assert.equal(calls.stopped, 0);
+  say('hey spotr bench 80 for 8', false);
+  t.mock.timers.tick(399);
+  assert.equal(calls.stopped, 0);
+  t.mock.timers.tick(1);
+  assert.equal(calls.stopped, 1);
+});
+
 test('silence finalizes the current utterance and end restarts without closing the session', async t => {
   const { commands, ended } = await start(t);
   say('hey spotr bench', false);

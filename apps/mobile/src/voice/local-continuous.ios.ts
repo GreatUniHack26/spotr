@@ -7,6 +7,8 @@ import { normalizeLocalConfidence, type Capture, type SpeechRecognizer } from '.
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './wake';
 
 const stopTimeoutMs = 2500;
+/** Silence that ends a command already complete as heard ("hey spotr bench 80 for 8"). */
+const completeSilenceMs = 400;
 const permanentErrors = new Set(['aborted', 'bad-grammar', 'language-not-supported', 'not-allowed', 'service-not-allowed']);
 
 export function createLocalContinuousRecognizer({
@@ -130,11 +132,12 @@ export function createLocalContinuousRecognizer({
               if (settling || text === lastPartial) return;
               lastPartial = text;
               clearTimeout(timer);
+              const complete = !suppress && conversation?.isComplete?.(text);
               timer = setTimeout(() => {
                 settling = true;
                 timer = setTimeout(terminate, stopTimeoutMs);
                 native.stop();
-              }, silenceMs);
+              }, complete ? Math.min(completeSilenceMs, silenceMs) : silenceMs);
               return;
             }
             if (suppress) {

@@ -9,7 +9,47 @@ import type { ProxyStatus } from './presentation';
 export type CloudSettings = { endpoint: string };
 const streams = new Map<string, ReadableStreamDefaultReader<Uint8Array>>();
 
+/** Clips of Spotr's fixed phrases, kept on disk so they play with no network round trip. */
+const phraseFiles = new Set<string>();
+const phraseFetches = new Map<string, Promise<string>>();
+const phraseFile = (text: string, voiceId?: CloudVoiceId | null) => new File(Paths.cache,
+  `spotr-phrase-${voiceId ?? 'default'}-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.mp3`);
+
+/**
+ * Like synthesize, but a fixed phrase ("How many reps?") is fetched once per voice and then
+ * played from disk. Other text is synthesized as usual.
+ */
+export function synthesizePhrase(settings: CloudSettings, text: string, phrases: ReadonlySet<string>,
+  voiceId?: CloudVoiceId | null, signal?: AbortSignal) {
+  if (Platform.OS === 'web' || !phrases.has(text)) return synthesize(settings, text, voiceId, signal);
+  const file = phraseFile(text, voiceId);
+  if (file.exists && file.size) { phraseFiles.add(file.uri); return Promise.resolve(file.uri); }
+  let fetching = phraseFetches.get(file.uri);
+  if (!fetching) {
+    fetching = (async () => {
+      const response = await request(settings, 'speak', JSON.stringify({ text, voiceId }), 'application/json');
+      if (!response.ok) throw new Error('ElevenLabs speech failed.');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (file.exists) file.delete();
+      await file.write(bytes);
+      phraseFiles.add(file.uri);
+      return file.uri;
+    })().finally(() => phraseFetches.delete(file.uri));
+    phraseFetches.set(file.uri, fetching);
+  }
+  return fetching;
+}
+
+/** Fetches any fixed phrases not yet on disk, so the first question is instant too. */
+export async function warmPhrases(settings: CloudSettings, phrases: ReadonlySet<string>, voiceId?: CloudVoiceId | null) {
+  if (Platform.OS === 'web') return;
+  for (const text of phrases) {
+    try { await synthesizePhrase(settings, text, phrases, voiceId); } catch { return; }
+  }
+}
+
 export function deleteAudio(uri: string) {
+  if (phraseFiles.has(uri)) return;
   if (Platform.OS === 'web') {
     void streams.get(uri)?.cancel().catch(() => {});
     streams.delete(uri);
