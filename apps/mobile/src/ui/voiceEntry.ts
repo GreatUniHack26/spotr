@@ -11,6 +11,8 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   parse: (transcript: Transcript) => ReturnType<typeof parseCommandResult>) {
   const stripped = afterWakePhrase(result, wakePhrase, { leadingOnly: true });
   if (!stripped?.text.trim()) return result;
+  // An addressed greeting explicitly invokes the assistant, even when its name is an exercise.
+  if (/^(?:hey|hello|hi|yo|ok|okay)\s+/i.test(wakePhrase.trim())) return stripped;
   const bare = parse(result);
   const prefixed = parse(stripped);
   // A phrase that itself triggers a set-type rejection (for example "warm up") is ambiguous, not disposable filler.

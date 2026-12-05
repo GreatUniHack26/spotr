@@ -137,3 +137,20 @@ test('an explicit named set is not changed into a correction of another active e
   assert.ok(bare.intent.exercise);
   assert.equal(prepare(spoken, 'log bench press', prior), spoken);
 });
+
+test('addressed assistant phrases are invocations, not exercise references in the command', () => {
+  const prior = { reps: 10, weight: { value: 60, unit: 'kg' } };
+  for (const greeting of ['hey', 'hello', 'hi', 'yo', 'ok', 'okay']) {
+    const wake = `${greeting} squat`;
+    for (const body of ['that was eight reps', 'log bench press eight reps']) {
+      const text = `${wake}, ${body}`;
+      const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+      const prepared = prepare(spoken, wake, prior);
+      assert.equal(prepared.text, body);
+      assert.deepEqual(prepared.words, spoken.words.slice(2));
+      const parsed = parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior);
+      assert.equal(parsed.intent.kind, body.startsWith('that') ? 'correct' : 'log');
+      if (parsed.intent.kind === 'log') assert.match(parsed.intent.exercise.name, /Bench/);
+    }
+  }
+});
