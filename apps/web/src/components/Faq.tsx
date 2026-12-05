@@ -7,7 +7,7 @@ import Reveal from './Reveal';
 const FAQS = [
   {
     q: 'When can I try it?',
-    a: 'Early access opens in waves, starting with a small group of testers. Join the list and we’ll email you when your spot opens.',
+    a: 'Sign up and save your activation key. Enter it the first time you open Spotr on iPhone.',
   },
   {
     q: 'Which phones does it work on?',

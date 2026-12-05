@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
-import { listSignups } from '@/lib/waitlist-store';
 import { PLATFORMS } from '@/lib/waitlist-validation';
+import { activationStore } from '@/server/activation';
 
 /**
  * Pilot-invite export for the app team.
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   if (platform && !PLATFORMS.includes(platform as (typeof PLATFORMS)[number])) {
     return Response.json({ error: 'platform must be ios, android or both.' }, { status: 400 });
   }
-  const rows = await listSignups(platform);
+  const rows = await activationStore.listSignups(platform).catch(() => null);
   if (!rows) return Response.json({ error: 'Waitlist storage unavailable.' }, { status: 503 });
 
   if (params.get('format') === 'json') {

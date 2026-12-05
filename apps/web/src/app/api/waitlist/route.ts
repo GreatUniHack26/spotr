@@ -1,5 +1,5 @@
-import { saveSignup } from '@/lib/waitlist-store';
 import { validateSignup } from '@/lib/waitlist-validation';
+import { activationStore } from '@/server/activation';
 
 // Best-effort per-instance throttle. Enough to blunt a burst from one client.
 const hits = new Map<string, number[]>();
@@ -34,12 +34,17 @@ export async function POST(request: Request) {
     return Response.json({ error: result.error }, { status: 400 });
   }
 
-  const saved = await saveSignup(result.entry, { userAgent: request.headers.get('user-agent') });
-  if (!saved.ok) {
+  const headers = { 'Cache-Control': 'no-store' };
+  if (!activationStore.configured) {
     return Response.json(
       { error: 'Signups are briefly unavailable. Please try again soon.' },
-      { status: saved.reason === 'not_configured' ? 503 : 502 },
+      { status: 503, headers },
     );
   }
-  return Response.json({ ok: true });
+  try {
+    const activationKey = await activationStore.signup(result.entry, request.headers.get('user-agent'));
+    return Response.json(activationKey ? { ok: true, activationKey } : { ok: true, alreadySignedUp: true }, { headers });
+  } catch {
+    return Response.json({ error: 'Signups are briefly unavailable. Please try again soon.' }, { status: 502, headers });
+  }
 }

@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import LiquidGlass from './LiquidGlass';
 
 type Status = 'idle' | 'loading' | 'done' | 'error';
+const TESTFLIGHT_URL = process.env.NEXT_PUBLIC_TESTFLIGHT_URL;
 
 const PLATFORM_OPTIONS = [
   { value: 'ios', label: 'iPhone' },
@@ -18,6 +19,8 @@ export default function WaitlistForm({ align = 'start' }: { align?: 'start' | 'c
   const [company, setCompany] = useState('');
   const [status, setStatus] = useState<Status>('idle');
   const [message, setMessage] = useState('');
+  const [activationKey, setActivationKey] = useState<string>();
+  const [alreadySignedUp, setAlreadySignedUp] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -30,8 +33,10 @@ export default function WaitlistForm({ align = 'start' }: { align?: 'start' | 'c
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, platform: platform || undefined, company }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; activationKey?: string; alreadySignedUp?: boolean };
       if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
+      setActivationKey(data.activationKey);
+      setAlreadySignedUp(data.alreadySignedUp === true);
       setStatus('done');
     } catch (err) {
       setStatus('error');
@@ -64,8 +69,13 @@ export default function WaitlistForm({ align = 'start' }: { align?: 'start' | 'c
                 </svg>
               </motion.span>
               <div>
-                <p className="font-medium">You’re on the list.</p>
-                <p className="text-sm text-white/55">We’ll email you when your spot opens.</p>
+                <p className="font-medium">{alreadySignedUp ? 'You’ve already signed up.' : 'You’re on the list.'}</p>
+                {alreadySignedUp ? <p className="text-sm text-white/55">Check your saved activation key.</p> : activationKey && <>
+                  <p className="text-sm text-white/55">Save this key now. It won’t be shown again.</p>
+                  <code className="my-2 block select-all text-lime">{activationKey}</code>
+                  <p className="text-sm text-white/55">Enter it when you first open Spotr on iPhone.</p>
+                  {TESTFLIGHT_URL && <a href={TESTFLIGHT_URL} className="mt-2 inline-block text-sm font-medium text-lime underline">Open TestFlight</a>}
+                </>}
               </div>
             </LiquidGlass>
           </motion.div>

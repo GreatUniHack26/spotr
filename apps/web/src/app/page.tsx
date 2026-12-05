@@ -1,4 +1,3 @@
-import DemoSlot from '@/components/DemoSlot';
 import Faq from '@/components/Faq';
 import Features from '@/components/Features';
 import FinalCta from '@/components/FinalCta';
@@ -18,7 +17,6 @@ export default function Home() {
         <VoiceDemo />
         <Features />
         <VoicePlayground />
-        <DemoSlot />
         <Privacy />
         <Faq />
         <FinalCta />
