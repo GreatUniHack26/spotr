@@ -16,7 +16,7 @@ const numeric = (text: string) => text.toLowerCase().replace(new RegExp(`\\b(${n
 const negated = (text: string) => /\b(?:don't|don’t|do not|not|never)\b/i.test(text);
 const planNoun = /\b(?:plan|routine|(?:weekly|\d+[- ]day) workout schedule)\b/i;
 const pastPerformance = /^(?:i|we)\s+(?:did|performed|completed|finished|logged)\b/i;
-const performanceSubject = /\b(?:sets?|reps?|repetitions?|routine|workout)\b/i;
+const planObject = /^(?:i|we)\s+(?:did|performed|completed|finished|logged|made|built|created|designed)\s+(?:(?:a|the|my|our|this)\s+)?(?:workout\s+)?plan\b/i;
 const create = /\b(?:create|make|build|design|set up|put together|plan out|save|give me|help me with|i (?:need|want|would like)|i['’]d like)\b/i;
 const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
 const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
@@ -63,9 +63,8 @@ function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[
 export function planConversation(raw: string, previous: PlanDraft | null, catalogue: readonly Exercise[]): Reply | null {
   const text = numeric(raw).trim();
   const isPlanTarget = targetPattern.test(text);
-  const past = pastPerformance.test(text);
-  const describedPlan = past ? /\bplan\b/i.exec(text) : null;
-  if (past && !describedPlan && (isPlanTarget || performanceSubject.test(text))) return null;
+  const describedPlan = planObject.exec(text);
+  if (!describedPlan && pastPerformance.test(text)) return null;
   const matches = [...text.matchAll(dayPattern())].filter(match => !match[1] || Number(match[1]) >= 1 && Number(match[1]) <= 7);
   const referringToDraftDay = previous && matches.some(match => dayPlanReference.test(text.slice(match.index + match[0].length)));
   const creating = !referringToDraftDay && !negated(raw) && create.test(raw) && planNoun.test(text);
