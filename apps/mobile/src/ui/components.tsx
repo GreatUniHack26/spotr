@@ -1,11 +1,13 @@
 import { Link, router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
 import { colors } from './colors';
 import { useMotion } from './Motion';
 import { VoiceButton } from './VoiceButton';
+import { NativeTabScene } from './NativeTabScene';
+import { TabSceneInset } from './TabSceneInset';
 
 export { colors } from './colors';
 
@@ -14,6 +16,7 @@ export function Wordmark() {
 }
 
 export function Screen({ children, footer, voiceOverlay = false }: { children: ReactNode; footer?: ReactNode; voiceOverlay?: boolean }) {
+  const nativeTabScene = useContext(NativeTabScene);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const hasFooter = !!footer;
   useEffect(() => {
@@ -22,7 +25,7 @@ export function Screen({ children, footer, voiceOverlay = false }: { children: R
     const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
     return () => { show.remove(); hide.remove(); };
   }, [hasFooter]);
-  return <SafeAreaView style={s.page}>
+  return <SafeAreaView style={s.page} edges={nativeTabScene ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}><TabSceneInset>
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {children}
@@ -30,7 +33,7 @@ export function Screen({ children, footer, voiceOverlay = false }: { children: R
       {voiceOverlay && !keyboardVisible && <View pointerEvents="box-none" style={s.voiceDock}><VoiceButton /></View>}
       {(!voiceOverlay || !keyboardVisible) && footer}
     </KeyboardAvoidingView>
-  </SafeAreaView>;
+  </TabSceneInset></SafeAreaView>;
 }
 
 export function Button({ label, onPress, disabled = false, secondary = false }: {
@@ -49,6 +52,11 @@ export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' 
 }
 
 export function Tabs({ active }: { active: 'workout' | 'profile' | 'settings' }) {
+  const nativeTabScene = useContext(NativeTabScene);
+  return nativeTabScene ? null : <PreviewTabs active={active} />;
+}
+
+function PreviewTabs({ active }: { active: 'workout' | 'profile' | 'settings' }) {
   const { reducedMotion, tabPosition } = useMotion();
   const [width, setWidth] = useState(0);
   const tabs = [{ key: 'workout', href: '/', label: 'Workout' }, { key: 'profile', href: '/profile', label: 'Profile' },

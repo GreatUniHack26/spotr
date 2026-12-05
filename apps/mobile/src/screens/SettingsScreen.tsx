@@ -6,7 +6,7 @@ import { restDurations } from '../restTimer';
 import { Back, Button, colors, Screen, s, Tabs } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
 
-export default function Settings() {
+export default function SettingsScreen() {
   const app = useWorkout();
   if (!app.preferences) return <Screen><Text style={s.muted}>Loading settings…</Text></Screen>;
   if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;

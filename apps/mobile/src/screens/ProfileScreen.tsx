@@ -10,7 +10,7 @@ import { loadProfileSettings, saveProfileSettings } from '../ui/storage';
 import { weightText } from '../workoutPresentation';
 import { workoutVolumeKg } from '@spotr/domain';
 
-export default function Profile() {
+export default function ProfileScreen() {
   const app = useWorkout();
   const unit = app.preferences?.weightUnit ?? 'kg';
   const [profile, setProfile] = useState<ProfileSettings>(emptyProfile);

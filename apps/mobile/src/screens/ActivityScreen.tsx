@@ -17,7 +17,7 @@ function eventLabel(event: WorkoutEvent) {
   }).filter((label, i, labels) => labels.indexOf(label) === i).join(' · ');
 }
 
-export default function Activity() {
+export default function ActivityScreen() {
   const app = useWorkout();
   if (!app.preferences) return <Screen><Text style={s.muted}>Loading activity…</Text></Screen>;
   if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
