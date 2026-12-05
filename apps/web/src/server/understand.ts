@@ -19,7 +19,7 @@ export const WorkoutContext = z.object({
 export type WorkoutContext = z.infer<typeof WorkoutContext>;
 
 const Action = z.object({
-  type: z.enum(['log', 'start', 'question', 'finish', 'undo', 'focus', 'none']),
+  type: z.enum(['log', 'start', 'question', 'finish', 'undo', 'focus', 'discard', 'new_workout', 'none']),
   exercise: z.string().nullable(),
   reps: z.number().int().nullable(),
   weight: z.number().nullable(),
@@ -40,6 +40,7 @@ Actions:
 - question: they ask about the workout. question = sets_done | sets_left | last_set | next_exercise (exercise if named), or workout_summary for the whole workout so far ("what have I done", "what's my workout").
 - focus: they say what they're training today, usually answering "What are we training today?" (push, pull, legs, upper, chest and back...). exercise = the focus as a short title, e.g. "Pull". Recognition mishears these ("pool" is pull).
 - finish: they say the workout is over. undo: they want the last set removed.
+- discard: they want this whole workout removed or deleted ("remove this workout", "scrap this session"). new_workout: they want to start a fresh workout. "Remove this workout and start a new one" is discard then new_workout.
 - none: chatter, or nothing to act on.
 Several actions are allowed (e.g. start an exercise and log a set). Never invent numbers that weren't said or implied by context.`;
 
