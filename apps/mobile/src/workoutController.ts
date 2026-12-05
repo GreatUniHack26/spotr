@@ -934,11 +934,15 @@ export function useWorkoutController(openVoice?: () => void) {
         return true;
       }
       const focus = trainingFocus(text);
-      if (focus) {
-        const event = await renameWorkout(workout.store, saved, focus, 'voice');
-        setEvents([...saved, event]);
-        setStatus(`${focus} day. Say your first set.`);
+      if (!focus) {
+        // Nothing usable ("today", noise): keep waiting for the answer, no wake phrase needed.
+        awaitingDay.current = askedAt;
+        conversation.expectReply();
+        return true;
       }
+      const event = await renameWorkout(workout.store, saved, focus, 'voice');
+      setEvents([...saved, event]);
+      setStatus(`${focus} day. Say your first set.`);
       playFeedback(voiceFeedback.beep);
       return true;
     }

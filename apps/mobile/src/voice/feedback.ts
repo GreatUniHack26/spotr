@@ -108,7 +108,8 @@ export function createVoiceFeedback({
   return {
     speak, stop, isPlaying: () => audible && !playbackFinished,
     echoPrompt(now = Date.now()) {
-      if (lastPrompt && (lastPrompt.endedAt === null || now - lastPrompt.endedAt < 1500)) return lastPrompt.text;
+      // Recognition finalises up to a few seconds after the audio, so the echo check lasts 4 s.
+      if (lastPrompt && (lastPrompt.endedAt === null || now - lastPrompt.endedAt < 4000)) return lastPrompt.text;
     },
   };
 }

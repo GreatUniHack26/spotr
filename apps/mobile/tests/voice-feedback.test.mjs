@@ -47,8 +47,8 @@ test('cloud feedback ducks only after synthesis and restores the mix when playba
   await new Promise(setImmediate);
   assert.deepEqual(calls.slice(2), [['stop', 'clip.mp3'], ['remove', 'clip.mp3'], ['restore']]);
   assert.equal(feedback.isPlaying(), false);
-  assert.equal(feedback.echoPrompt(before + 1400), 'Saved.');
-  assert.equal(feedback.echoPrompt(Date.now() + 1500), undefined);
+  assert.equal(feedback.echoPrompt(before + 3900), 'Saved.');
+  assert.equal(feedback.echoPrompt(Date.now() + 4000), undefined);
 });
 
 test('canceling a cloud request discards its clip without ducking or playing it', async () => {

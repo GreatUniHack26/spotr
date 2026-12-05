@@ -260,3 +260,16 @@ test('the non-iOS implementation reports unavailable', async () => {
   const recognizer = createUnavailable({ onCommand() { assert.fail(); } });
   assert.equal(await recognizer.start({ saveAudio: false, onTranscript() {} }), null);
 });
+
+test("an utterance that starts while Spotr talks is dropped even when its final lands after", async t => {
+  let talking = true;
+  const { commands } = await start(t, { conversation: {
+    acceptSpeech: () => !talking,
+    command: result => result,
+  } });
+  say('hey what are we training', false);
+  talking = false;
+  say('hey what are we training today');
+  say('push');
+  assert.deepEqual(commands, ['push']);
+});

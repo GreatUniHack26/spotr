@@ -146,7 +146,9 @@ export function createLocalContinuousRecognizer({
             const result = results[0];
             const text = result?.transcript.trim();
             if (!running || closed || failed || !text) return;
-            const suppress = conversation ? !conversation.acceptSpeech(text, isFinal) : isFeedbackPlaying?.() || feedbackUtterance;
+            // An utterance that began while Spotr was talking is Spotr's own voice (or talking
+            // over it): drop all of it, including the final that lands after Spotr stops.
+            const suppress = (conversation ? !conversation.acceptSpeech(text, isFinal) : isFeedbackPlaying?.()) || feedbackUtterance;
             if (suppress) {
               armedUntil = 0;
               feedbackUtterance = !isFinal;
