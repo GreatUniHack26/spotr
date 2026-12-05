@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { afterWakePhrase, defaultWakePhrase } from '../src/index.ts';
+import { afterWakePhrase, defaultCloudVoiceId, defaultPersonaId, defaultWakePhrase, isCloudVoiceId, personas } from '../src/index.ts';
 
 test('default wake aliases preserve the command and its confidence', () => {
   for (const alias of ['HEY Spotter!', 'hey spotr', 'hey spot her', 'hey spotted', 'a spotter', 'Hey, Sporter']) {
@@ -11,4 +11,18 @@ test('default wake aliases preserve the command and its confidence', () => {
   }
   assert.equal(afterWakePhrase({ text: 'I need a spotter for the bench' }, defaultWakePhrase), null);
   assert.equal(afterWakePhrase({ text: 'Um, a spotter, log six reps' }, defaultWakePhrase)?.text, 'log six reps');
+});
+
+test('persona wake phrases keep their individual pronunciation tolerance and cloud voice', () => {
+  const variants = { spotr: 'Spotter', coach: 'Coacch', river: 'Rivver' };
+  assert.deepEqual(personas.find(persona => persona.id === defaultPersonaId),
+    { id: 'spotr', name: 'Spotr', wakePhrase: defaultWakePhrase, cloudVoiceId: defaultCloudVoiceId });
+  for (const persona of personas) {
+    const transcript = { text: `HEY, ${variants[persona.id]}! log four reps` };
+    assert.ok(isCloudVoiceId(persona.cloudVoiceId));
+    assert.equal(afterWakePhrase(transcript, persona.wakePhrase)?.text, 'log four reps');
+    for (const other of personas.filter(item => item !== persona)) {
+      assert.equal(afterWakePhrase(transcript, other.wakePhrase), null);
+    }
+  }
 });

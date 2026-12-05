@@ -9,6 +9,15 @@ export const cloudVoices = [
 export type CloudVoiceId = (typeof cloudVoices)[number]['id'];
 export const defaultCloudVoiceId = cloudVoices[0].id;
 
+export const personas = [
+  { id: 'spotr', name: 'Spotr', wakePhrase: 'hey spotr', cloudVoiceId: defaultCloudVoiceId },
+  { id: 'coach', name: 'Coach', wakePhrase: 'hey coach', cloudVoiceId: cloudVoices[2].id },
+  { id: 'river', name: 'River', wakePhrase: 'hey river', cloudVoiceId: cloudVoices[1].id },
+] as const satisfies readonly { id: string; name: string; wakePhrase: string; cloudVoiceId: CloudVoiceId }[];
+
+export type Persona = (typeof personas)[number];
+export const defaultPersonaId = personas[0].id;
+
 export function isCloudVoiceId(value: unknown): value is CloudVoiceId {
   return cloudVoices.some(voice => voice.id === value);
 }
