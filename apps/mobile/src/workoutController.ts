@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, shouldRequireActivation, type Preferences } from './ui/preferences';
 import { feedback as hapticFeedback, setHapticsEnabled } from './ui/haptics';
+import { continuousVoiceEntry } from './ui/voiceEntry';
 import type { VoiceCheckResult } from './voice/check';
 import type { PermissionKind, VoicePermission } from './voice/permissions';
 import { loadOnboardingStep, loadPreferences, loadRestDeadline, loadWorkingWeights, saveOnboardingStep, savePreferences, saveWorkingWeights } from './ui/storage';
@@ -197,6 +198,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const testerToken = token.trim();
   const cloudIssue = cloudVoiceIssue(endpoint, testerToken, proxyStatus);
   const settings: CloudSettings | null = cloud && !cloudIssue ? { endpoint, token: testerToken } : null;
+  const handsFreeAvailable = continuousVoiceEntry(handsFree, Platform.OS, !!settings && supportsPcm());
 
   useEffect(() => { setHapticsEnabled(preferences?.hapticsEnabled ?? true); }, [preferences?.hapticsEnabled]);
   useEffect(() => { if (phase === 'recording') hapticFeedback('start'); }, [phase]);
@@ -420,7 +422,7 @@ export function useWorkoutController(openVoice?: () => void) {
 
   async function handle(result: Transcript, source: InputSource) {
     setTranscript(result.text);
-    const confirmationHint = handsFree
+    const confirmationHint = handsFreeAvailable
       ? `Say “${wakePhrase} confirm” to save, or “${wakePhrase} discard” to cancel.`
       : 'Type yes or no, or tap Confirm or Discard.';
     if (pending && (source === 'manual' || pending.source === 'voice')) {
@@ -684,7 +686,8 @@ export function useWorkoutController(openVoice?: () => void) {
     setStatus(continuous ? `Listening for “${wakePhrase}”…` : 'Listening… pauses end the command.');
   }
 
-  async function startVoice(continuous = handsFree) {
+  async function startVoice(continuous = handsFreeAvailable) {
+    continuous = continuousVoiceEntry(continuous, Platform.OS, !!settings && supportsPcm());
     if (busy.current || !commands || pending || localContinuous.current || realtime.current || capture.current) return;
     if (feedbackEnabled.current) tone.prepare();
     const generation = ++voiceGeneration.current;
@@ -937,7 +940,7 @@ export function useWorkoutController(openVoice?: () => void) {
     restTimer: rest.timer, adjustRest: rest.adjust, skipRest: rest.skip,
     disabled: !commands || phase !== 'idle' || !!pending,
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
-    cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,
+    cloud, cloudIssue, endpoint, token, setToken, handsFree: phase === 'recording' ? listeningSessionStarted : handsFreeAvailable, setHandsFree, wakePhrase, wakeInput, setWakeInput,
     setCloud(value: boolean) { setProxyStatus(null); setCloud(value); },
     toggleFeedback() {
       void stopFeedback();
