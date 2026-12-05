@@ -19,6 +19,7 @@ export type Transcript = { text: string; words?: readonly Word[]; confidenceSour
 export type Parsed = {
   intent: Intent;
   confidence: { reps?: number | null; weight?: number | null };
+  weightUnitConfidence?: number | null;
   inferredCorrection?: true;
   exerciseNeedsConfirmation?: true;
 };
@@ -224,7 +225,8 @@ export function parseCommandResult(
     metrics.reps = first.value;
     confidence.reps = score(first.from, first.to);
   } else return null;
-  if (correction) return { intent: { kind: 'correct', metrics }, confidence };
+  const unitConfidence = first.unit ? { weightUnitConfidence: score(first.to, first.to + 1) } : {};
+  if (correction) return { intent: { kind: 'correct', metrics }, confidence, ...unitConfidence };
   if (named && named.options.length > 1) return { options: named.options };
   const exercise = named?.options[0];
   const exerciseNeedsConfirmation = named && words.some((word, i) => exerciseQualifier.test(word) &&
@@ -232,6 +234,7 @@ export function parseCommandResult(
       (words[i - 1] === 'with' && named.covered.has(i - 2))));
   return metrics.reps === undefined ? null : {
     intent: { kind: 'log', metrics: { ...metrics, reps: metrics.reps }, ...(exercise && { exercise }) }, confidence,
+    ...unitConfidence,
     ...(exerciseNeedsConfirmation && { exerciseNeedsConfirmation: true }),
   };
 }
@@ -253,6 +256,8 @@ export function decide(parsed: Parsed, previous?: Metrics, config = defaultConfi
   const score = Math.min(...known);
   if (score < config.confirmAt) return 'reask';
   if (parsed.inferredCorrection || parsed.exerciseNeedsConfirmation || known.length !== scores.length) return 'confirm';
+  const unitScore = parsed.weightUnitConfidence;
+  if (unitScore === null || (unitScore !== undefined && unitScore < config.checkAt)) return 'confirm';
   const metrics = 'metrics' in parsed.intent ? parsed.intent.metrics : {};
   const kg = (weight: Weight) => weight.value * (weight.unit === 'lb' ? 0.45359237 : 1);
   if (metrics.weight) {
@@ -261,5 +266,6 @@ export function decide(parsed: Parsed, previous?: Metrics, config = defaultConfi
       (previous?.weight && Math.abs(kg(metrics.weight) - kg(previous.weight)) > config.weightJumpKg)) return 'confirm';
   }
   if (metrics.reps !== undefined && previous && Math.abs(metrics.reps - previous.reps) > config.repJump) return 'confirm';
-  return score < config.checkAt ? 'confirm' : score <= config.beepAbove ? 'check_me' : 'beep';
+  if (score < config.checkAt) return 'confirm';
+  return Math.min(score, unitScore ?? score) <= config.beepAbove ? 'check_me' : 'beep';
 }

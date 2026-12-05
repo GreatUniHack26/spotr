@@ -27,7 +27,7 @@ test('recognizes the core commands and ignores confidence on non-numeric words',
 });
 
 test('gates threshold boundaries, unknown confidence, and implausible changes', () => {
-  const scored = score => parse('100 kg for 8', [score, 1, 1, 99]);
+  const scored = score => parse('100 kg for 8', [score, 99, 1, 99]);
   for (const [score, decision] of [[69, 'reask'], [70, 'reask'], [79, 'reask'], [80, 'confirm'],
     [89, 'confirm'], [90, 'check_me'], [95, 'check_me'], [96, 'beep']]) {
     assert.equal(decide(scored(score)), decision);

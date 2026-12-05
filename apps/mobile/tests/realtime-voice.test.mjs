@@ -97,6 +97,19 @@ test('uncertain, missing and implausible ElevenLabs numbers still require a user
   }
 });
 
+test('ElevenLabs requires confirmation when an explicit weight unit is uncertain', () => {
+  for (const text of ['eight reps at 60 pounds', '60 pounds for eight', 'correct to 60 pounds']) {
+    for (const [logprob, expected] of [[-2, 'confirm'], [-1.2, 'confirm'], [undefined, 'confirm'], [0, 'check_me']]) {
+      const transcript = elevenLabsTranscript(text, text.split(' ').map(word => ({
+        text: word, type: 'word', logprob: word === 'pounds' ? logprob : word === '60' ? -0.56 : -0.88,
+      })));
+      const parsed = parseCommand(transcript, []);
+      assert.deepEqual(parsed.intent.metrics.weight, { value: 60, unit: 'lb' });
+      assert.equal(decideTranscript(parsed, transcript), expected, `${text}: ${logprob}`);
+    }
+  }
+});
+
 test('prioritizes the configured wake word and current exercise within the provider keyterm limits', () => {
   const active = { id: 'active', name: 'Smith Machine Bench Press', aliases: [] };
   const bench = { id: 'bench', name: 'Barbell Bench Press', aliases: ['bench press', 'BENCH PRESS'] };
