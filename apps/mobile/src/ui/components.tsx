@@ -13,8 +13,9 @@ export function Wordmark() {
   return <Image source={require('../../assets/brand-wordmark.png')} style={{ width: 102, height: 32 }} resizeMode="contain" accessibilityLabel="spotr" />;
 }
 
-export function Screen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+export function Screen({ children, footer, voiceOverlay = false }: { children: ReactNode; footer?: ReactNode; voiceOverlay?: boolean }) {
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [footerHeight, setFooterHeight] = useState(88);
   const hasFooter = !!footer;
   useEffect(() => {
     if (!hasFooter) return;
@@ -24,13 +25,11 @@ export function Screen({ children, footer }: { children: ReactNode; footer?: Rea
   }, [hasFooter]);
   return <SafeAreaView style={s.page}>
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={s.screenBody}>
-        <ScrollView contentContainerStyle={[s.content, hasFooter && s.overlayClearance]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <ScrollView contentContainerStyle={[s.content, voiceOverlay && s.overlayClearance]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {children}
         </ScrollView>
-        {hasFooter && !keyboardVisible && <View pointerEvents="box-none" style={s.overlayFrame}><VoiceButton /></View>}
-      </View>
-      {!keyboardVisible && footer}
+      {(!voiceOverlay || !keyboardVisible) && footer && <View onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}>{footer}</View>}
+      {voiceOverlay && !keyboardVisible && <View pointerEvents="box-none" style={[s.overlayFrame, { bottom: footerHeight }]}><VoiceButton /></View>}
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
@@ -102,8 +101,7 @@ export function Waveform({ active = false }: { active?: boolean }) {
 
 export const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.ink },
-  screenBody: { flex: 1 },
-  overlayFrame: { position: 'absolute', top: 0, bottom: 0, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  overlayFrame: { position: 'absolute', height: 128, width: '100%', maxWidth: 560, alignSelf: 'center' },
   overlayClearance: { paddingBottom: 128 },
   content: { flexGrow: 1, width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 16, paddingBottom: 28, gap: 24 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },

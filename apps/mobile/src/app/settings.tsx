@@ -12,7 +12,7 @@ export default function Settings() {
   if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
   const locked = app.phase !== 'idle';
   const switchColors = { false: '#353538', true: colors.lime };
-  return <Screen footer={<Tabs active="settings" />}>
+  return <Screen voiceOverlay footer={<Tabs active="settings" />}>
     <Back label="Workout" />
     <Text style={s.title} accessibilityRole="header">Settings</Text>
     {app.phase === 'recording' && <Button label="Stop listening" onPress={() => { void app.stopVoice(); }} />}

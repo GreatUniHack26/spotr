@@ -124,7 +124,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
   }
 
   const activeWorkout = app.state?.workout.status === 'active' && !app.state.archived;
-  return <Screen footer={<Tabs active="workout" />}>
+  return <Screen voiceOverlay footer={<Tabs active="workout" />}>
     <View style={s.header}>
       <Wordmark />
       <Pressable accessibilityRole="button" accessibilityLabel="Import routines" accessibilityState={{ disabled: !saved }}

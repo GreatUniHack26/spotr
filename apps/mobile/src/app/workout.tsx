@@ -14,7 +14,7 @@ export default function WorkoutScreen() {
   const { state } = app;
   const unit = app.preferences.weightUnit;
   const sets = state?.sets.length ?? 0;
-  return <Screen footer={<Tabs active="workout" />}>
+  return <Screen voiceOverlay footer={<Tabs active="workout" />}>
     <View style={s.header}><Wordmark /><Text style={[s.badge, s.numbers]}>{sets} saved {sets === 1 ? 'set' : 'sets'}</Text></View>
     <View style={s.spread}>
       <Text style={s.title} accessibilityRole="header">Workout</Text>
