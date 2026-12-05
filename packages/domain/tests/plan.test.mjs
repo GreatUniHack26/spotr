@@ -155,6 +155,15 @@ test('finished routines for split days fill the draft, not reports on those days
   }
 });
 
+test('completion reports on a day leave the draft alone for every plan noun', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const noun of ['routine', 'workout plan', 'program', 'workout split', 'training split', 'PPL split', 'upper/lower split']) {
+    assert.equal(turn(`I finished my ${noun} on Monday: bench 3x8`, initial.draft), null, noun);
+    assert.equal(turn(`I completed my ${noun} at noon: bench 3x8`, initial.draft), null, noun);
+    assert.equal(turn(`I finished my ${noun} for Monday: bench 3x8`, initial.draft)?.kind, 'save', noun);
+  }
+});
+
 test('an explicit workout plan for a named day fills the draft', () => {
   const initial = turn('Make a one day plan called Strength');
   const reply = turn('I finished my workout plan for Monday: bench press 3x8', initial.draft);
