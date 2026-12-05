@@ -3,3 +3,5 @@ out/
 next-env.d.ts
 # Local dev waitlist store (real signups go to Supabase)
 .data/
+# The repo root ignores Python `lib/` dirs; this one is app source.
+!src/lib/
