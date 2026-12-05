@@ -90,6 +90,32 @@ SPOTR_TEST_PGURL=postgresql://localhost/spotr_schema_test pnpm test:schema
 A missing Postgres URL produces explicit skips locally. #17 must require Postgres
 and all optional contract checks in isolated CI; a local skip is not evidence of a pass.
 
+### Workout sync
+
+Apply `database/postgres/001_initial.sql` to a disposable PostgreSQL 17 database.
+Set `DATABASE_URL` to a **non-owner**, non-`BYPASSRLS` login with schema usage,
+`SELECT, INSERT` on `users, devices, streams, events, exercises`, and `SELECT` on
+`stream_shares` (needed by the stream/event RLS policies). The API will not sync
+as the migration owner. `/health` does not require the database.
+
+For an isolated development server, set `SPOTR_SYNC_ALLOW_DEV_AUTH=true`. The API
+then accepts the local owner UUID in `X-Spotr-User-Id`, optionally protected by
+`SPOTR_SYNC_API_TOKEN`. Point the mobile app at it with `EXPO_PUBLIC_SYNC_API_URL`
+and, if needed, `EXPO_PUBLIC_SYNC_API_TOKEN`. Only use disposable dev tokens in
+public Expo variables; they are bundled with the app. Web development can allow
+the PWA origin via `SPOTR_SYNC_CORS_ORIGINS`.
+
+Never enable header-based dev auth on a shared server. The authenticated API
+accepts an HS256 bearer token signed with the server-only `SPOTR_SYNC_JWT_SECRET`,
+with an account UUID as `sub` and a valid `exp`. Account sign-in, secure token
+delivery, and binding a second installation to the same account are not part of
+this integration.
+
+Set `SPOTR_TEST_SYNC_PGURL` to the disposable runtime database for the real-Postgres
+API tests. To include the SQLite-to-HTTP test in the mobile suite, start the local
+API against that database and set `SPOTR_TEST_SYNC_API_URL` (and
+`SPOTR_TEST_SYNC_TOKEN` if dev auth uses a token).
+
 ## Native development builds
 
 This is a provisional Expo development-build/prebuild setup, following
