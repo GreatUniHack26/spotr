@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title">
+  <title id="title">Spotr</title>
+  <g fill="#F5F5F7" transform="rotate(18 38 39)">
+    <path fill-rule="evenodd" d="M24 65V34C24 22 32 16 42 16C54 16 62 23.5 62 33.5C62 43.5 54 50 44 50H39V65A7.5 7.5 0 0 1 24 65Z M44.7 24.6A3.7 3.7 0 0 1 50.8 28.8L45.7 36.2A3.7 3.7 0 0 1 39.6 32Z"/>
+  </g>
+  <g fill="#B4F22E" transform="rotate(-32 60 65)">
+    <rect x="45" y="61" width="30" height="9" rx="4.5"/>
+    <rect x="39" y="49" width="12" height="33" rx="6"/>
+    <rect x="69" y="49" width="12" height="33" rx="6"/>
+  </g>
+</svg>
