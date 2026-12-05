@@ -4,9 +4,12 @@ import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from importlib.resources import files
+from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
 
+from jsonschema import Draft202012Validator
 from psycopg import Connection, IntegrityError, connect
 from psycopg.rows import DictRow, dict_row
 from psycopg.types.json import Jsonb
@@ -22,6 +25,21 @@ EVENT_COLUMNS = (
 EXERCISE_COLUMNS = (
     "id, owner_id, name, category, equipment, instructions, archived_at, created_at, updated_at"
 )
+
+
+def command_validator() -> Draft202012Validator:
+    resource = files("spotr").joinpath("event-v1.schema.json")
+    source = resource if resource.is_file() else (
+        Path(__file__).resolve().parents[4] / "database" / "contracts" / "event-v1.schema.json"
+    )
+    schema = json.loads(source.read_text(encoding="utf-8"))
+    return Draft202012Validator(
+        {"$defs": schema["$defs"], "$ref": "#/$defs/command_payload"},
+        format_checker=Draft202012Validator.FORMAT_CHECKER,
+    )
+
+
+COMMAND_VALIDATOR = command_validator()
 
 
 class SyncConflict(ValueError):
@@ -75,16 +93,10 @@ class Event(Row):
     def valid_payload(self) -> bool:
         if self.event_type != "command":
             return self.target_event_id not in (None, self.id) and not self.payload
-        if self.target_event_id is not None or set(self.payload) != {"source", "operations"}:
+        if self.target_event_id is not None:
             return False
-        operations = self.payload["operations"]
-        return (
-            self.payload["source"] in ("manual", "voice", "template", "import")
-            and isinstance(operations, list)
-            and 0 < len(operations) <= 1_000
-            and all(isinstance(operation, dict) and isinstance(operation.get("op"), str)
-                    for operation in operations)
-        )
+        operations = self.payload.get("operations")
+        return isinstance(operations, list) and len(operations) <= 1_000 and COMMAND_VALIDATOR.is_valid(self.payload)
 
 
 class PushBatch(BaseModel):

@@ -3,10 +3,16 @@ name = "spotr-api"
 version = "0.1.0"
 description = "Spotr API development scaffold"
 requires-python = ">=3.13,<3.14"
-dependencies = ["fastapi>=0.115,<1", "psycopg[binary]>=3.2,<4", "uvicorn[standard]>=0.34,<1"]
+dependencies = [
+    "fastapi>=0.115,<1",
+    "jsonschema>=4.18,<5",
+    "psycopg[binary]>=3.2,<4",
+    "rfc3339-validator>=0.1.4,<1",
+    "uvicorn[standard]>=0.34,<1",
+]
 
 [dependency-groups]
-dev = ["httpx>=0.28,<1", "pytest>=8,<10", "ruff>=0.14,<1", "mypy>=1.18,<2", "jsonschema>=4.18,<5"]
+dev = ["httpx>=0.28,<1", "pytest>=8,<10", "ruff>=0.14,<1", "mypy>=1.18,<2", "types-jsonschema>=4.26,<5"]
 
 [build-system]
 requires = ["hatchling"]
@@ -14,6 +20,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/spotr"]
+
+[tool.hatch.build.hooks.custom]
 
 [tool.ruff]
 target-version = "py313"

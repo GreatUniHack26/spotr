@@ -145,3 +145,41 @@ def test_exercise_names_longer_than_200_characters_sync(monkeypatch: pytest.Monk
             assert [exercise["name"] for exercise in pulled.json()["exercises"]] == [name]
 
     asyncio.run(check())
+
+
+def test_rejects_malformed_operations_without_poisoning_workout_history(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert PGURL
+    monkeypatch.setenv("DATABASE_URL", PGURL)
+    monkeypatch.setenv("SPOTR_SYNC_ALLOW_DEV_AUTH", "false")
+    secret = "integration-test-only"
+    monkeypatch.setenv("SPOTR_SYNC_JWT_SECRET", secret)
+    owner, device, stream = (str(uuid4()) for _ in range(3))
+    headers = {"Authorization": f"Bearer {signed_token(owner, secret)}"}
+    created = event(owner, device, stream, 1, 1)
+    malformed = [
+        {**event(owner, device, stream, sequence, sequence), "payload": {"source": "manual", "operations": [operation]}}
+        for sequence, operation in enumerate([
+            {"op": "set.put"},
+            {"op": "set.put", "set": {}, "corrects_event_id": None},
+            {"op": "workout.create", "name": "Lift", "notes": "", "started_at": "yesterday",
+             "timezone": "UTC", "routine_snapshot": None},
+            {"op": "unknown"},
+        ], start=2)
+    ]
+
+    async def check() -> None:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            pushed = await client.post("/v1/sync/push", headers=headers, json={
+                "streams": [{"id": stream, "owner_id": owner, "kind": "workout", "created_at": created["occurred_at"]}],
+                "events": [*malformed, created], "exercises": [],
+            })
+            assert pushed.status_code == 200, pushed.text
+            assert pushed.json()["accepted_event_ids"] == [created["id"]]
+            assert pushed.json()["rejected"] == [
+                {"event_id": row["id"], "reason": "invalid_event"} for row in malformed
+            ]
+            pulled = await client.get("/v1/sync/pull", headers=headers)
+            assert pulled.status_code == 200, pulled.text
+            assert [row["id"] for row in pulled.json()["events"]] == [created["id"]]
+
+    asyncio.run(check())
