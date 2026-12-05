@@ -1,5 +1,19 @@
 # App UI and onboarding
 
+## Routine suggestions
+
+The default preset uses three working sets of 8–12 repetitions, a starting point
+consistent with the [ACSM progression position stand](https://pubmed.ncbi.nlm.nih.gov/19204579/).
+Two sets to failure is an opt-in lower-volume preset, not a claim that failure
+is superior: [Grgic et al.](https://pubmed.ncbi.nlm.nih.gov/33497853/) found that
+failure training is not required for gains in strength or muscle size. The
+failure presets use mostly machine and cable exercises and ask users to stop
+when they cannot complete another clean rep. The two-minute rest is an adjustable
+starting point, not an optimum; [Schoenfeld et al.](https://pubmed.ncbi.nlm.nih.gov/26605807/)
+found benefits with longer rests in resistance-trained men.
+
+## App overview
+
 The native app and its Expo web/PWA preview share the same screens. The first run
 introduces voice logging, shows an interactive labelled example, sets weight units,
 and asks for microphone/speech permissions only after the matching explanation.

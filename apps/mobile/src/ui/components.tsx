@@ -1,6 +1,6 @@
 import { Link, router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityState } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
 
@@ -21,10 +21,13 @@ export function Screen({ children, footer }: { children: ReactNode; footer?: Rea
   </SafeAreaView>;
 }
 
-export function Button({ label, onPress, disabled = false, secondary = false }: {
+export function Button({ label, onPress, disabled = false, secondary = false, accessibilityState }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
+  accessibilityState?: Pick<AccessibilityState, 'busy' | 'expanded' | 'selected'>;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, ...accessibilityState }}
+    aria-busy={accessibilityState?.busy} aria-pressed={Platform.OS === 'web' ? accessibilityState?.selected : undefined}
+    disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.button, secondary && s.secondaryButton, pressed && s.pressed, disabled && s.disabled]}>
     <Text style={[s.buttonText, secondary && s.secondaryButtonText]}>{label}</Text>
   </Pressable>;
@@ -77,7 +80,7 @@ export const s = StyleSheet.create({
   secondaryButtonText: { color: colors.text },
   pressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
   disabled: { opacity: 0.4 },
-  back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 16 },
+  back: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 16 },
   input: { color: colors.text, fontSize: 16, lineHeight: 22, minHeight: 54, padding: 16, borderWidth: 1, borderColor: '#454549', borderRadius: 24, backgroundColor: '#101012' },
   numbers: { fontVariant: ['tabular-nums'] },
   badge: { color: colors.muted, fontSize: 12, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: '#353538', borderRadius: 999, overflow: 'hidden' },

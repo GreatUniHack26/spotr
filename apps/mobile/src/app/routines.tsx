@@ -8,6 +8,7 @@ import { fetchHevyRoutines } from '../data/hevyRoutines';
 import { pickWorkoutCsv } from '../data/pickWorkoutCsv';
 import { Back, Button, colors, Screen, s } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
+import { RoutineEditor } from '../ui/RoutineEditor';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Could not load routines.';
 const switchColors = { false: '#353538', true: colors.lime };
@@ -115,6 +116,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
   return <Screen>
     <Back label="Workout" />
     <Text style={s.title} accessibilityRole="header">Routines</Text>
+    <RoutineEditor />
     {!saved?.length && (source === null ? <View style={s.gap}>
       <Button label="Import from Hevy" onPress={() => changeSource('hevy')} disabled={busy || !saved} />
       <Button secondary label="Import a workout CSV" onPress={() => changeSource('csv')} disabled={busy || !saved} />

@@ -1,7 +1,10 @@
 import type { Transcript } from '@spotr/domain';
+import type { InputSource } from './presentation';
 
 export const defaultWakePhrase = 'hey spotr';
 const parts = (text: string) => [...text.matchAll(/[a-z0-9]+/gi)];
+const filler = /^(?:alright|okay|ok|so|um|uh|right|yo)$/;
+const maxLeadingFillers = 2;
 const normalize = (text: string) => parts(text).map(word => word[0].toLowerCase()).join(' ');
 const phoneticKey = (word: string) => word
   .replace(/([b-df-hj-np-tv-z])\1+/g, '$1')
@@ -21,7 +24,8 @@ export function afterWakePhrase(transcript: Transcript, phrase: string): Transcr
   const wakeWord = phraseWords.pop()!;
   const tokens = parts(transcript.text);
   const heard = tokens.map(token => token[0].toLowerCase());
-  for (let start = 0; start < tokens.length; start++) {
+  for (let start = 0; start < tokens.length && start <= maxLeadingFillers; start++) {
+    if (start > 0 && !filler.test(heard[start - 1])) break;
     if (!phraseWords.every((word, index) => heard[start + index] === word)) continue;
     const wakeIndex = start + phraseWords.length;
     const candidate = heard[wakeIndex];
@@ -44,4 +48,8 @@ export function afterWakePhrase(transcript: Transcript, phrase: string): Transcr
     return { text, words };
   }
   return null;
+}
+
+export function commandTranscript(transcript: Transcript, source: InputSource, phrase: string): Transcript {
+  return source === 'voice' ? afterWakePhrase(transcript, phrase) ?? transcript : transcript;
 }

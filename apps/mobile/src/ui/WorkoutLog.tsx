@@ -1,4 +1,4 @@
-import { defaultExerciseCatalogue, type Projection, type SetRecord } from '@spotr/domain';
+import { defaultExerciseCatalogue, plannedReps, type Projection, type SetRecord } from '@spotr/domain';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
@@ -48,7 +48,7 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
     {!compact && <Text style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight ? `${weightText(prior.weight.value)} ${unit}` : '—'} × ${prior.reps ?? '—'}` : '—'}</Text>}
     <Text accessibilityLabel={weight ? `${weightText(weight.value)} ${unit}` : undefined} style={[s.body, s.numbers, styles.metric]}>{weight ? weightText(weight.value) : '—'}</Text>
-    <Text style={[s.body, s.numbers, styles.metric]}>{planned ? record.targets.find(target => target.code === 'reps')?.value ?? '—' : reps}</Text>
+    <Text style={[s.body, s.numbers, styles.metric]}>{planned ? plannedReps(record) : reps}</Text>
     <Text accessibilityLabel={planned ? 'Planned set' : record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{planned ? '○' : record.review_state === 'check_me' ? '?' : '✓'}</Text>
   </Animated.View>;
 }

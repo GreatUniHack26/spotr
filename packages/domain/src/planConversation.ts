@@ -2,7 +2,7 @@ import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
 import { describesPlanForMe, loggingRequest, mentionsCreation, planNoun, requestedPlanEnd } from './planIntent.ts';
 import { parseCommandResult, type Exercise } from './voice.ts';
 
-type Target = Pick<PlanExercise, 'sets' | 'reps'>;
+type Target = Pick<PlanExercise, 'sets' | 'reps' | 'maxReps' | 'failure'>;
 type DraftDay = { name: string; exercises: { exercise: Exercise; target?: Target }[]; unknown: string[] };
 export type PlanDraft = { name: string; count?: number; days: DraftDay[] };
 type Reply = { kind: 'ask'; draft: PlanDraft; prompt: string } | { kind: 'save'; plan: WorkoutPlan } | { kind: 'cancel' };
@@ -30,12 +30,16 @@ const performedDay = new RegExp(`^\\s+on\\s+${dayName}`, 'i');
 const todayQualifier = /^\s+today\b(?!['’]s)/i;
 const planName = new RegExp(`\\b(?:called|named)\\s+["“]?([^"”,;:.!?\\n]+?)["”]?(?=\\s+(?:with\\b|today\\b(?!['’]s)|${pastTime}|${dayQualifier})|[,;:.!?\\n]|$)`, 'i');
 const leadingPlanName = new RegExp(`^\\s*${planName.source}`, 'i');
-const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
+const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(?:(?:to\s+)?(failure)|(\d+)(?:\s*(?:-|–|to)\s*(\d+))?(?:\s*reps?)?)(?![\d.])\b/i;
 const getTarget = (text: string) => {
   const match = targetPattern.exec(text);
   if (!match) return undefined;
-  const sets = Number(match[1]), reps = Number(match[2]);
-  return sets >= 1 && sets <= 20 && reps >= 1 && reps <= 100 ? { sets, reps } : undefined;
+  const sets = Number(match[1]), reps = Number(match[3]), maxReps = match[4] ? Number(match[4]) : undefined;
+  if (sets < 1 || sets > 20) return;
+  if (match[2]) return { sets, failure: true };
+  if (reps >= 1 && reps <= 100 && (maxReps === undefined || (maxReps >= reps && maxReps <= 100))) {
+    return { sets, reps, ...(maxReps === undefined ? {} : { maxReps }) };
+  }
 };
 
 function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[]) {

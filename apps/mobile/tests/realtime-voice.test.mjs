@@ -5,11 +5,24 @@ import { decide, parseCommand } from '@spotr/domain';
 import { realtimeKeyterms } from '../src/voice/keyterms.ts';
 import { pcm16, silenceDetector } from '../src/voice/pcm.ts';
 import { normalizeConfidence } from '../src/voice/recognizer.ts';
-import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from '../src/voice/wake.ts';
+import { afterWakePhrase, commandTranscript, defaultWakePhrase, normalizeWakePhrase } from '../src/voice/wake.ts';
 
 test('encodes signed 16-bit little-endian PCM for the speech service', () => {
   assert.deepEqual(Buffer.from(pcm16(Float32Array.of(-1, 0, 1, 2)), 'base64'),
     Buffer.from([0, 128, 0, 0, 255, 127, 255, 127]));
+});
+
+test('a short filler prefix and punctuation can precede the wake phrase', () => {
+  for (const filler of ['Alright', 'ok', 'so', 'um', 'uh', 'right', 'yo']) {
+    const text = `${filler}, hey Spotr, start bench press`;
+    const words = text.split(' ').map(word => ({ text: word, confidence: 92 }));
+    assert.deepEqual(afterWakePhrase({ text, words }, defaultWakePhrase), {
+      text: 'start bench press', words: words.slice(3),
+    }, filler);
+  }
+  assert.equal(afterWakePhrase({ text: 'Um, so, hey Spotr, start bench press' }, defaultWakePhrase)?.text, 'start bench press');
+  assert.equal(afterWakePhrase({ text: 'Um, so, uh, right, yo, hey Spotr, start bench press' }, defaultWakePhrase), null);
+  assert.equal(afterWakePhrase({ text: 'Alright, I said hey Spotr, start bench press' }, defaultWakePhrase), null);
 });
 
 test('waits for speech then trailing silence and resets for the next utterance', () => {
@@ -49,6 +62,15 @@ test('matches nearby wake-word pronunciations without accepting unrelated words'
   assert.equal(afterWakePhrase({ text: 'Okay Spoder, scratch that' }, defaultWakePhrase), null);
   assert.equal(afterWakePhrase({ text: 'Okay, Skater, scratch that' }, 'okay skatr')?.text, 'scratch that');
   assert.equal(afterWakePhrase({ text: 'Hey Spoder, scratch that' }, 'hey coach'), null);
+});
+
+test('a wake phrase inside a spoken routine command is not a wake prefix', () => {
+  const text = 'Remove day one in routine Strength';
+  assert.equal(afterWakePhrase({ text }, 'Strength'), null);
+  assert.equal(commandTranscript({ text }, 'voice', 'Strength').text, text);
+  const prefixed = { text: `Strength, ${text}` };
+  assert.equal(commandTranscript(prefixed, 'voice', 'Strength').text, text);
+  assert.equal(commandTranscript(prefixed, 'manual', 'Strength'), prefixed);
 });
 
 test('numeric word log probabilities stay attached when the provider renders digits', () => {
