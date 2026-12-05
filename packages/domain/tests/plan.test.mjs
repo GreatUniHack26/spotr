@@ -56,6 +56,12 @@ test('recognizes starts and finishes without intercepting plain logging requests
   assert.equal(planAction('start bench press'), null);
 });
 
+test('starts a saved day with please before or after the request', () => {
+  for (const text of ['Please can we start Day 1?', 'Can we start Day 1, please?', 'Please can we start Day 1, please?']) {
+    assert.deepEqual(planAction(text), { kind: 'start', index: 0, label: undefined }, text);
+  }
+});
+
 for (const text of ["I didn't finish my workout", 'How do I finish this workout?']) {
   test(`does not finish a workout in response to "${text}"`, () => {
     assert.equal(planAction(text), null);
