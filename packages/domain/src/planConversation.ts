@@ -23,7 +23,10 @@ const addressedRequest = new RegExp(`^(?:please\\s+)?(?:(?:(?:can|could|would|wi
 const planForMe = /^(?:(?:a|the)\s+)?(?:(?:workout|training)\s+)?(?:plan|routine)\s+for me\b/i;
 const mentionsCreation = new RegExp(`\\b(?:${createVerb}|created|made|built|designed|saved)\\b.*${planNoun.source}`, 'i');
 const requestsPlan = (text: string) => planNoun.test(text) && (addressedRequest.test(text) || planForMe.test(text));
-const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
+const nameCapture = /["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/;
+const planName = new RegExp(`\\b(?:called|named)\\s+${nameCapture.source}`, 'i');
+const namedPlan = new RegExp(`\\b(?:plan|routine|workout schedule)\\s+${planName.source}`, 'i');
+const renamePlan = new RegExp(`^(?:(?:can|could|would|will) you\\s+|please\\s+)*(?:name|call|rename)\\s+(?:(?:the|my|our|this|current)\\s+)*(?:(?:workout|training)\\s+)?(?:plan|routine|workout)\\s+(?:(?:as|to)\\s+)?${nameCapture.source}`, 'i');
 const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
 const getTarget = (text: string) => {
   const match = targetPattern.exec(text);
@@ -82,7 +85,8 @@ export function planConversation(
   const referringToDraftDay = previous && matches.some(match => dayPlanReference.test(text.slice(match.index + match[0].length)));
   const creating = !referringToDraftDay && !negated(raw) && requested;
   if (!creating && !previous) return null;
-  const name = planName.exec(raw)?.[1].trim();
+  const renaming = previous && renamePlan.exec(raw.trim());
+  const name = (renaming || namedPlan.exec(raw))?.[1].trim();
   if (explicitOnly && !creating && !name) return null;
   if (previous && /^(?:please\s+)?(?:cancel|discard|forget|never mind|nevermind)(?:\s+(?:(?:the|this|my)\s+)?(?:plan|routine|it|that))?[.!]?$/i.test(raw.trim())) {
     return { kind: 'cancel' };
@@ -130,7 +134,8 @@ export function planConversation(
     const boundary = describedPlan ?? (creating ? /\b(?:plan|routine)\b/.exec(text) : null);
     let content = boundary ? text.slice(boundary.index + boundary[0].length) : text;
     if (creating && planForMe.test(text)) content = content.replace(/^\s+for me\b/i, '');
-    if (name) content = content.replace(planName, '');
+    if (renaming) content = content.replace(renamePlan, '');
+    else if (name) content = content.replace(creating || describedPlan ? planName : namedPlan, '');
     if (count) {
       const prefix = /^\s*(?:i\s+(?:(?:can|want to|would like to)\s+)?(?:train|work out|do)|(?:let'?s\s+)?do|i have|probably|about)\s*/i;
       content = content.replace(new RegExp(prefix.source + countPattern.source, 'i'), '');

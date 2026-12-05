@@ -23,9 +23,21 @@ test('chat routes a plan name mentioning unavailable equipment to the plan build
   assert.equal(created.plan.draft.name, 'No Bench');
   const afterWorkout = route('I finished my workout, create a workout plan called No Bench');
   assert.equal(afterWorkout?.plan?.draft.name, 'No Bench');
-  const renamed = route('Named Without a Bench', created.plan.draft);
+  const renamed = route('Rename the plan to Without a Bench', created.plan.draft);
   assert.equal(renamed?.plan?.draft.name, 'Without a Bench');
   assert.ok(route('I only have dumbbells, no bench', created.plan.draft)?.recommendation);
+});
+
+test('an occupied machine with a name does not rename a workout draft', () => {
+  const draft = { name: 'Strength', days: [] };
+  const text = 'the machine called Leg Press is occupied';
+  const routed = workoutConversation(text, draft, undefined, undefined, new Map(), 'kg');
+  assert.match(routed?.recommendation?.reply ?? '', /Instead of Leg Press/);
+  assert.equal(draft.name, 'Strength');
+  for (const verb of ['Name', 'Call', 'Rename']) {
+    const renamed = workoutConversation(`${verb} my routine No Bench`, draft, undefined, undefined, new Map(), 'kg');
+    assert.equal(renamed?.plan?.draft.name, 'No Bench');
+  }
 });
 
 async function hevyRoutine() {
