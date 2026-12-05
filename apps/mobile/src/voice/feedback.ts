@@ -30,8 +30,7 @@ export function createVoiceFeedback({
 
   async function finish() {
     const cleanup = release;
-    release = undefined;
-    await cleanup?.();
+    try { await cleanup?.(); } finally { release = undefined; }
   }
 
   function stop() {
@@ -75,5 +74,5 @@ export function createVoiceFeedback({
     });
   }
 
-  return { speak, stop };
+  return { speak, stop, isPlaying: () => release !== undefined };
 }

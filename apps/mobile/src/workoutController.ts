@@ -210,6 +210,8 @@ export function useWorkoutController(openVoice?: () => void) {
     return feedbackEnabled.current ? feedback.speak(text, settings ? () => synthesize(settings, text) : undefined) : feedback.stop();
   }
 
+  function isFeedbackPlaying() { return feedback.isPlaying() || beep.playing; }
+
   async function commit(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
     if (!workout) return;
     setEvents(await commitCommand(workout.store, workout.commands, command.intent, source, review));
@@ -334,6 +336,7 @@ export function useWorkoutController(openVoice?: () => void) {
 
   async function listenRealtime(cloudSettings: CloudSettings, generation: number, continuous: boolean) {
     let armedUntil = 0;
+    let feedbackUtterance = false;
     let received = false;
     const connectedAt = Date.now();
     const session = await startRealtime(cloudSettings, {
@@ -343,10 +346,20 @@ export function useWorkoutController(openVoice?: () => void) {
       onLevel(level) { realtimeLevel.current = level; },
       onPartial(text) {
         if (generation !== voiceGeneration.current) return;
+        if (continuous && (isFeedbackPlaying() || feedbackUtterance)) {
+          armedUntil = 0;
+          feedbackUtterance = true;
+          return;
+        }
         if (!continuous || armedUntil > Date.now() || afterWakePhrase({ text }, wakePhrase)) setTranscript(text);
       },
       onFinal(result) {
         if (generation !== voiceGeneration.current) return;
+        if (continuous && (isFeedbackPlaying() || feedbackUtterance)) {
+          armedUntil = 0;
+          feedbackUtterance = false;
+          return;
+        }
         if (continuous && busy.current) return;
         let command = result;
         if (continuous) {
@@ -417,7 +430,7 @@ export function useWorkoutController(openVoice?: () => void) {
         const signal = voiceAbort.current.signal;
         let ended = false;
         const session = await createLocalContinuousRecognizer({
-          wakePhrase, silenceMs: voiceSilenceMs, signal,
+          wakePhrase, silenceMs: voiceSilenceMs, signal, isFeedbackPlaying,
           onCommand(result) {
             if (generation !== voiceGeneration.current || busy.current) return;
             busy.current = true;
@@ -595,6 +608,7 @@ export function useWorkoutController(openVoice?: () => void) {
     state, phase, listeningSessionStarted, weightUnit: preferences?.weightUnit ?? 'kg',
     shortcutReady: Boolean(workout && preferences?.onboarded && wakeReady),
     stopListening: endVoice,
+    stopFeedback() { void feedback.stop(); beep.pause(); },
     async onStartWorkoutIntent() {
       if (!workout || busy.current || pending) return;
       try { if (!await startWorkoutIfNeeded()) return; }

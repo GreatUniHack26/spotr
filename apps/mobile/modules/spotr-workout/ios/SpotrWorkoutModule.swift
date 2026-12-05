@@ -1,4 +1,5 @@
 import ActivityKit
+import AVFoundation
 import ExpoModulesCore
 import UIKit
 
@@ -125,11 +126,12 @@ public enum SpotrBackgroundStart {
 public final class SpotrWorkoutModule: Module {
   private var shortcutObserver: NSObjectProtocol?
   private var backgroundObserver: NSObjectProtocol?
+  private var audioObservers: [NSObjectProtocol] = []
   private var activityUpdate: Task<Void, Never>?
 
   public func definition() -> ModuleDefinition {
     Name("SpotrWorkout")
-    Events("onStartWorkoutIntent", "onBackgroundWorkoutIntent")
+    Events("onStartWorkoutIntent", "onBackgroundWorkoutIntent", "onAudioPlaybackInterrupted")
 
     OnStartObserving {
       self.shortcutObserver = NotificationCenter.default.addObserver(forName: SpotrWorkoutRequest.notification,
@@ -140,12 +142,34 @@ public final class SpotrWorkoutModule: Module {
         object: nil, queue: .main) { [weak self] _ in
         self?.sendEvent("onBackgroundWorkoutIntent")
       }
+      let center = NotificationCenter.default
+      let session = AVAudioSession.sharedInstance()
+      self.audioObservers = [
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
+          guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else { return }
+          self?.sendEvent("onAudioPlaybackInterrupted")
+        },
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
+          guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+            let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return }
+          switch reason {
+          case .newDeviceAvailable, .oldDeviceUnavailable, .noSuitableRouteForCategory, .routeConfigurationChange:
+            self?.sendEvent("onAudioPlaybackInterrupted")
+          default: break
+          }
+        },
+        center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
+          self?.sendEvent("onAudioPlaybackInterrupted")
+        },
+      ]
     }
     OnStopObserving {
       if let observer = self.shortcutObserver { NotificationCenter.default.removeObserver(observer) }
       self.shortcutObserver = nil
       if let observer = self.backgroundObserver { NotificationCenter.default.removeObserver(observer) }
       self.backgroundObserver = nil
+      for observer in self.audioObservers { NotificationCenter.default.removeObserver(observer) }
+      self.audioObservers.removeAll()
     }
     AsyncFunction("consumeStartWorkoutIntent") { @MainActor in
       SpotrWorkoutRequest.take()

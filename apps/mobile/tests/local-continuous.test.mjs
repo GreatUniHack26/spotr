@@ -135,6 +135,17 @@ test('automatic rearm preserves active speech ducking but returns to mixing afte
   assert.ok(!calls.started[2].iosCategory.categoryOptions.includes('duckOthers'));
 });
 
+test('feedback with the wake phrase is ignored even when its final transcript arrives after playback', async t => {
+  let playing = true;
+  const { commands } = await start(t, { isFeedbackPlaying: () => playing });
+  say('hey spotr confirm', false);
+  playing = false;
+  say('hey spotr confirm');
+  assert.deepEqual(commands, []);
+  say('hey spotr bench eight', true, 200);
+  assert.deepEqual(commands, ['bench eight']);
+});
+
 test('an interruption disarms the pending wake phrase and stop aborts capture once', async t => {
   const { capture, commands } = await start(t);
   say('hey spotr');

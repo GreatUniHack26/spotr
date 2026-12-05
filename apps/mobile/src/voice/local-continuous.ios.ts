@@ -9,7 +9,7 @@ const stopTimeoutMs = 2500;
 const permanentErrors = new Set(['aborted', 'bad-grammar', 'language-not-supported', 'not-allowed', 'service-not-allowed']);
 
 export function createLocalContinuousRecognizer({
-  wakePhrase = defaultWakePhrase, silenceMs = 900, signal, onCommand,
+  wakePhrase = defaultWakePhrase, silenceMs = 900, signal, isFeedbackPlaying, onCommand,
 }: LocalContinuousOptions): SpeechRecognizer {
   const phrase = normalizeWakePhrase(wakePhrase);
   let inUse = false;
@@ -41,6 +41,7 @@ export function createLocalContinuousRecognizer({
         let armedUntil = 0;
         let retries = 0;
         let lastPartial = '';
+        let feedbackUtterance = false;
         let lastFinal: { text: string; start: number } | undefined;
         let timer: ReturnType<typeof setTimeout> | undefined;
         let startupTimer: ReturnType<typeof setTimeout> | undefined;
@@ -55,6 +56,7 @@ export function createLocalContinuousRecognizer({
           running = true;
           settling = failed = false;
           lastPartial = '';
+          feedbackUtterance = false;
           lastFinal = undefined;
           startedAt = Date.now();
           native.start({
@@ -112,6 +114,11 @@ export function createLocalContinuousRecognizer({
             const result = results[0];
             const text = result?.transcript.trim();
             if (!running || closed || failed || !text) return;
+            const suppress = isFeedbackPlaying?.() || feedbackUtterance;
+            if (suppress) {
+              armedUntil = 0;
+              feedbackUtterance = !isFinal;
+            }
             if (!isFinal) {
               if (settling || text === lastPartial) return;
               lastPartial = text;
@@ -121,6 +128,10 @@ export function createLocalContinuousRecognizer({
                 timer = setTimeout(terminate, stopTimeoutMs);
                 native.stop();
               }, silenceMs);
+              return;
+            }
+            if (suppress) {
+              if (!settling) clearTimeout(timer);
               return;
             }
             const start = result.segments[0]?.startTimeMillis;
