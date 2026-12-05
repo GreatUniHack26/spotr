@@ -210,6 +210,15 @@ test('a day answer with exercise targets takes priority over starting the workou
   assert.equal(planAction("Let's do day two").index, 1);
 });
 
+test('day counts inside a plan name do not change the schedule', () => {
+  const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
+  const renamed = turn('Rename the plan to 1 Day Strength', initial.draft);
+  assert.equal(renamed?.kind, 'ask');
+  assert.deepEqual(renamed.draft, { ...initial.draft, name: '1 Day Strength' });
+  const created = turn('Create a two day plan called 1 Day Strength: day one bench press 3x8');
+  assert.deepEqual(created.draft, renamed.draft);
+});
+
 test('recognizes a polite finish request with a punctuation separator', () => {
   assert.deepEqual(planAction('Finish my workout, please'), { kind: 'finish' });
 });
