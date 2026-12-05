@@ -23,6 +23,7 @@ export type Parsed = {
   exerciseNeedsConfirmation?: true;
 };
 type AmbiguousExercise = { options: readonly Exercise[] };
+type UnsupportedSetCount = { multipleSets: true };
 
 const small = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const tens = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
@@ -117,7 +118,7 @@ function inferCorrection(value: number, previous: Metrics | undefined): 'reps' |
 
 export function parseCommandResult(
   transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg', previous?: Metrics,
-): Parsed | AmbiguousExercise | null {
+): Parsed | AmbiguousExercise | UnsupportedSetCount | null {
   const words = tokens(transcript.text);
   const text = words.join(' ');
   const request = normalizeRequest(text);
@@ -178,6 +179,7 @@ export function parseCommandResult(
     }
     if (!candidate) return null;
     const { to, value } = candidate;
+    if (value > 1 && words[to] === 'sets' && words[to + 1] === 'of') return { multipleSets: true };
     const unit = Object.hasOwn(unitNames, words[to]) ? unitNames[words[to]] : undefined;
     const setNumber = !unit && numberedSetBefore.test(before);
     if (correction && setNumber) return null;

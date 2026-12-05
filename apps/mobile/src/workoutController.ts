@@ -1,5 +1,5 @@
 import {
-  decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
+  decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommandResult,
   type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
@@ -265,6 +265,13 @@ export function useWorkoutController(openVoice?: () => void) {
       return;
     }
     const outcome = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
+    if (outcome && 'multipleSets' in outcome) {
+      setParsed(null);
+      const prompt = 'What were the reps and weight for one set? Log each set separately.';
+      setStatus(prompt);
+      if (source === 'voice') void speak(prompt);
+      return;
+    }
     if (outcome && 'options' in outcome) {
       setParsed(null);
       const prompt = `Which exercise? Try “start” followed by one of: ${outcome.options.map(exercise => exercise.name).join(', ')}.`;
@@ -532,8 +539,9 @@ export function useWorkoutController(openVoice?: () => void) {
         },
         deleteAudio,
         result => {
-          const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', prior);
-          return !command || Object.values(command.confidence).some(score => score === null) ||
+          const command = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
+          if (command && 'multipleSets' in command) return false;
+          return !command || !('intent' in command) || Object.values(command.confidence).some(score => score === null) ||
             decide(command, priorFor(command.intent)) === 'reask';
         },
         Platform.OS === 'web',

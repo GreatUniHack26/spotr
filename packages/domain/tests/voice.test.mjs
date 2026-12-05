@@ -84,13 +84,20 @@ test('finds command intent and numeric confidence within natural sentences', () 
 
 test('ignores workout metadata numbers and requires context for an unlabeled weight', () => {
   for (const text of ['log 8 reps, set 3', 'set number three, log 8 reps', 'log 8 reps at RPE 9', 'log 8 reps, 7 RPE',
-    'rest for thirty seconds after 8 reps', 'log 8 reps at 60%', 'three sets of 8 reps']) {
+    'rest for thirty seconds after 8 reps', 'log 8 reps at 60%']) {
     assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } }, text);
   }
   assert.deepEqual(parse('60 kg for 8 reps, set 3, RPE 9, rest 2 minutes',
     [98, 1, 2, 95, 3, 4, 5, 6, 7, 8, 9, 10]).confidence, { weight: 98, reps: 95 });
   for (const text of ['60 percent for eight', '60 per cent for eight', '60% for eight',
     '60 seconds for eight', 'that was 60 percent for eight', 'log 8 reps, yesterday 3']) {
+    assert.equal(parse(text), null, text);
+  }
+});
+
+test('asks for clarification instead of interpreting a batch as one set', () => {
+  for (const text of ['bench 26kg 3 sets of 8 reps', 'three sets of 8 reps', 'log twenty five sets of eight reps']) {
+    assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true }, text);
     assert.equal(parse(text), null, text);
   }
 });
