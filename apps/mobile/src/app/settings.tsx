@@ -3,11 +3,12 @@ import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { BackgroundListeningSettings } from '../native/BackgroundListeningSettings';
 import { Back, Button, colors, Screen, s, Tabs } from '../ui/components';
+import { canOpenWorkout } from '../ui/preferences';
 
 export default function Settings() {
   const app = useWorkout();
   if (!app.preferences) return <Screen><Text style={s.muted}>Loading settings…</Text></Screen>;
-  if (!app.preferences.onboarded) return <Redirect href="/onboarding" />;
+  if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
   const locked = app.phase !== 'idle';
   const switchColors = { false: '#353538', true: colors.lime };
   return <Screen footer={<Tabs active="settings" />}>

@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import { useWorkout } from '../App';
 import { activityRows } from '../ui/activity';
 import { Back, Button, Screen, s, Tabs } from '../ui/components';
+import { canOpenWorkout } from '../ui/preferences';
 
 function eventLabel(event: WorkoutEvent) {
   if (event.event_type === 'undo') return 'Last action undone';
@@ -26,7 +27,7 @@ export default function Activity() {
   const app = useWorkout();
   const rows = useMemo(() => activityRows(app.events), [app.events]);
   if (!app.preferences) return <Screen><Text style={s.muted}>Loading activity…</Text></Screen>;
-  if (!app.preferences.onboarded) return <Redirect href="/onboarding" />;
+  if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
   return <Screen footer={<Tabs active="activity" />}>
     <Back label="Workout" />
     <Text style={s.title} accessibilityRole="header">Activity</Text>

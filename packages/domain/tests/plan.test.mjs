@@ -82,3 +82,40 @@ test('starts a fresh draft when asked for a different named plan', () => {
   assert.match(reply.prompt, /Which exercises/);
   assert.equal(reply.draft.days.length, 0);
 });
+
+test('a comma-separated target answers the pending draft rather than logging reps', () => {
+  const initial = turn('Create a one day plan with bench press');
+  assert.match(initial.prompt, /How many sets and reps/);
+  const text = '3 sets, 8 reps';
+  assert.equal(parseCommand({ text }, defaultExerciseCatalogue)?.intent.kind, 'log');
+  const reply = turn(text, initial.draft);
+  assert.equal(reply?.kind, 'save');
+  assert.deepEqual(reply.plan.days[0].exercises.map(item => [item.sets, item.reps]), [[3, 8]]);
+});
+
+test('referencing my plan when answering for a day preserves the existing draft', () => {
+  const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
+  assert.match(initial.prompt, /Which exercises.*Day 2/);
+  const reply = turn('I want day 2 of my plan to be squat 3x8', initial.draft);
+  assert.equal(reply.kind, 'save');
+  assert.equal(reply.plan.name, 'Strength');
+  const squat = parseCommand({ text: 'start squat' }, defaultExerciseCatalogue).intent.exercise;
+  assert.deepEqual(reply.plan.days.map(day => day.exercises),
+    [[{ ...initial.draft.days[0].exercises[0].target, exercise: initial.draft.days[0].exercises[0].exercise }],
+      [{ exercise: squat, sets: 3, reps: 8 }]]);
+});
+
+test('a day answer with exercise targets takes priority over starting the workout', () => {
+  const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
+  assert.match(initial.prompt, /Which exercises.*Day 2/);
+  const text = "Let's do day two with squat 3x8";
+  const reply = turn(text, initial.draft);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.days[1].exercises[0].reps, 8);
+  assert.equal(turn("Let's do day two", initial.draft), null);
+  assert.equal(planAction("Let's do day two").index, 1);
+});
+
+test('recognizes a polite finish request with a punctuation separator', () => {
+  assert.deepEqual(planAction('Finish my workout, please'), { kind: 'finish' });
+});

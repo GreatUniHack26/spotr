@@ -9,6 +9,7 @@ const numbers = 'zero one two three four five six seven eight nine ten eleven tw
 const weekdays = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 const splits = 'push|pull|legs|upper body|lower body|full body';
 const dayPattern = () => new RegExp(`\\b(?:day\\s+(\\d+)|(?:(?:on|for)\\s+)?(${weekdays})|(${splits})\\s+day)\\b[:,]?\\s*`, 'gi');
+const dayPlanReference = /^of\s+(?:my|our|the|this|current)\s+(?:plan|routine)\b\s*(?:to be\s+)?/i;
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 const numeric = (text: string) => text.toLowerCase().replace(new RegExp(`\\b(${numbers.join('|')})\\b`, 'g'),
   word => String(numbers.indexOf(word)));
@@ -16,7 +17,7 @@ const negated = (text: string) => /\b(?:don't|don’t|do not|not|never)\b/i.test
 const planNoun = /\b(?:plan|routine|(?:weekly|\d+[- ]day) workout schedule)\b/i;
 const create = /\b(?:create|make|build|design|set up|put together|plan out|save|give me|help me with|i (?:need|want|would like)|i['’]d like)\b/i;
 const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
-const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and))?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
+const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
 const getTarget = (text: string) => {
   const match = targetPattern.exec(text);
   if (!match) return undefined;
@@ -31,7 +32,7 @@ function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[
   let corrections = day.unknown.length;
   const each = /\b(?:for each|each|for all of them|for all)\s*\.?$/i.test(cleaned);
   const common = each ? getTarget(cleaned) : undefined;
-  const exercises = cleaned.replace(new RegExp(targetPattern.source, 'gi'), target => target.replace(/\band\b/i, 'of'));
+  const exercises = cleaned.replace(new RegExp(targetPattern.source, 'gi'), target => target.replace(/\s*(?:\band\b|,)\s*/i, ' of '));
   for (const piece of exercises.replace(/\b(?:for each|each|for all of them|for all)\s*\.?$/i, '').split(/[,;\n]|\s+(?:and|plus|then)\s+/i)) {
     const part = piece.trim().replace(/[.!?]+$/, '');
     if (!part) continue;
@@ -59,17 +60,20 @@ function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[
 
 export function planConversation(raw: string, previous: PlanDraft | null, catalogue: readonly Exercise[]): Reply | null {
   const text = numeric(raw).trim();
-  const creating = !negated(raw) && create.test(raw) && planNoun.test(text);
+  const matches = [...text.matchAll(dayPattern())].filter(match => !match[1] || Number(match[1]) >= 1 && Number(match[1]) <= 7);
+  const referringToDraftDay = previous && matches.some(match => dayPlanReference.test(text.slice(match.index + match[0].length)));
+  const creating = !referringToDraftDay && !negated(raw) && create.test(raw) && planNoun.test(text);
   if (!creating && !previous) return null;
   if (previous && /^(?:please\s+)?(?:cancel|discard|forget|never mind|nevermind)(?:\s+(?:(?:the|this|my)\s+)?(?:plan|routine|it|that))?[.!]?$/i.test(raw.trim())) {
     return { kind: 'cancel' };
   }
   if (negated(raw) || (!creating && /^(?:start|begin|switch to|move on to|log|undo|same again|that was)\b/i.test(raw.trim()))) return null;
   if (!creating) {
-    if (planAction(raw)) return null;
+    const action = planAction(raw);
     const isDayCount = !previous?.count && /^\d+[.!]?$/.test(text);
     const isPlanTarget = targetPattern.test(text);
-    if (!isDayCount && !isPlanTarget && !dayPattern().test(text) && parseCommandResult({ text: raw }, catalogue)) return null;
+    if (action && !(action.kind === 'start' && matches.length && isPlanTarget)) return null;
+    if (!isDayCount && !isPlanTarget && !matches.length && parseCommandResult({ text: raw }, catalogue)) return null;
   }
   const draft: PlanDraft = previous && !creating ? { ...previous, days: previous.days.map(day => ({
     ...day, exercises: day.exercises.map(exercise => ({ ...exercise })), unknown: [...day.unknown],
@@ -93,7 +97,6 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
     if (label !== `Day ${index + 1}`) day.name = label;
     return day;
   };
-  const matches = [...text.matchAll(dayPattern())].filter(match => !match[1] || Number(match[1]) >= 1 && Number(match[1]) <= 7);
   if (matches.length) {
     matches.forEach((match, i) => {
       const label = match[1] ? `Day ${match[1]}` : capitalize(match[2] ?? match[3]);
@@ -102,6 +105,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
       const index = match[1] ? Number(match[1]) - 1 : existing >= 0 ? existing : empty >= 0 ? empty : draft.days.length;
       if (index >= 7 || (draft.count && index >= draft.count)) return;
       addExercises(dayAt(index, label), text.slice(match.index + match[0].length, matches[i + 1]?.index)
+        .replace(dayPlanReference, '')
         .replace(/[\s,;]+(?:and\s*)?$/, ''), catalogue);
     });
   } else {
@@ -135,7 +139,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
 export function planAction(raw: string) {
   const text = numeric(raw).replace(/’/g, "'").trim();
   if (negated(text)) return null;
-  if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:\s+(?:now|please))*[.!?]*$/.test(text)) {
+  if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(text)) {
     return { kind: 'finish' } as const;
   }
   if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
