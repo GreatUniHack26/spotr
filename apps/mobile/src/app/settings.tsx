@@ -48,8 +48,8 @@ export default function Settings() {
       <Text accessibilityLiveRegion="polite" style={s.muted}>{app.status}</Text>
     </View>
     <View style={s.divider} />
-    <View style={s.gap}><Text style={s.heading}>Local by default.</Text>
-      <Text style={s.muted}>No account or sync is connected here. Your log persists on this device; clearing app data or browser storage removes it. Microphone and speech permissions can be changed in your device settings.</Text>
+    <View style={s.gap}><Text style={s.heading}>Workout storage</Text>
+      <Text style={s.muted}>Workouts save on this device first. If a sync server is configured, workouts sync automatically in the background. Clearing app data or browser storage removes your local workout log. You can change microphone and speech permissions in your device settings.</Text>
       <Link href="/onboarding" style={StyleSheet.flatten([s.body, { paddingVertical: 14, minHeight: 44 }])}>See how spotr works  ↗</Link>
     </View>
     <Text style={s.caption}>spotr · Built around your workout.</Text>
