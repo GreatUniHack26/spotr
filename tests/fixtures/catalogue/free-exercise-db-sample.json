@@ -1,0 +1,286 @@
+[
+  {
+    "name": "Barbell Bench Press - Medium Grip",
+    "force": "push",
+    "level": "beginner",
+    "mechanic": "compound",
+    "equipment": "barbell",
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "triceps"
+    ],
+    "instructions": [],
+    "category": "strength",
+    "images": [],
+    "id": "Barbell_Bench_Press_-_Medium_Grip"
+  },
+  {
+    "name": "Barbell Squat",
+    "force": "push",
+    "level": "beginner",
+    "mechanic": "compound",
+    "equipment": "barbell",
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "calves",
+      "glutes",
+      "hamstrings",
+      "lower back"
+    ],
+    "instructions": [],
+    "category": "strength",
+    "images": [],
+    "id": "Barbell_Squat"
+  },
+  {
+    "name": "Pullups",
+    "force": "pull",
+    "level": "beginner",
+    "mechanic": "compound",
+    "equipment": "body only",
+    "primaryMuscles": [
+      "lats"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "middle back"
+    ],
+    "instructions": [],
+    "category": "strength",
+    "images": [],
+    "id": "Pullups"
+  },
+  {
+    "name": "Band Assisted Pull-Up",
+    "force": null,
+    "level": "beginner",
+    "mechanic": "compound",
+    "equipment": "other",
+    "primaryMuscles": [
+      "lats"
+    ],
+    "secondaryMuscles": [
+      "abdominals",
+      "forearms",
+      "middle back"
+    ],
+    "instructions": [],
+    "category": "strength",
+    "images": [],
+    "id": "Band_Assisted_Pull-Up"
+  },
+  {
+    "name": "Plank",
+    "force": "static",
+    "level": "beginner",
+    "mechanic": "isolation",
+    "equipment": "body only",
+    "primaryMuscles": [
+      "abdominals"
+    ],
+    "secondaryMuscles": [],
+    "instructions": [],
+    "category": "strength",
+    "images": [],
+    "id": "Plank"
+  },
+  {
+    "name": "Farmer's Walk",
+    "force": null,
+    "level": "intermediate",
+    "mechanic": "compound",
+    "equipment": "other",
+    "primaryMuscles": [
+      "forearms"
+    ],
+    "secondaryMuscles": [
+      "abdominals",
+      "glutes",
+      "hamstrings",
+      "lower back",
+      "quadriceps",
+      "traps"
+    ],
+    "instructions": [],
+    "category": "strongman",
+    "images": [],
+    "id": "Farmers_Walk"
+  },
+  {
+    "name": "Yoke Walk",
+    "force": null,
+    "level": "intermediate",
+    "mechanic": "compound",
+    "equipment": "other",
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "abdominals",
+      "abductors",
+      "adductors",
+      "calves",
+      "glutes",
+      "hamstrings",
+      "lower back"
+    ],
+    "instructions": [],
+    "category": "strongman",
+    "images": [],
+    "id": "Yoke_Walk"
+  },
+  {
+    "name": "Running, Treadmill",
+    "force": null,
+    "level": "beginner",
+    "mechanic": null,
+    "equipment": "machine",
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "calves",
+      "glutes",
+      "hamstrings"
+    ],
+    "instructions": [],
+    "category": "cardio",
+    "images": [],
+    "id": "Running_Treadmill"
+  },
+  {
+    "name": "Trail Running/Walking",
+    "force": null,
+    "level": "beginner",
+    "mechanic": null,
+    "equipment": null,
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "calves",
+      "glutes",
+      "hamstrings"
+    ],
+    "instructions": [],
+    "category": "cardio",
+    "images": [],
+    "id": "Trail_Running_Walking"
+  },
+  {
+    "name": "Rowing, Stationary",
+    "force": null,
+    "level": "intermediate",
+    "mechanic": null,
+    "equipment": "machine",
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "calves",
+      "glutes",
+      "hamstrings",
+      "lower back",
+      "middle back"
+    ],
+    "instructions": [],
+    "category": "cardio",
+    "images": [],
+    "id": "Rowing_Stationary"
+  },
+  {
+    "name": "Box Jump (Multiple Response)",
+    "force": "push",
+    "level": "beginner",
+    "mechanic": "compound",
+    "equipment": "other",
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "abductors",
+      "adductors",
+      "calves",
+      "glutes",
+      "quadriceps"
+    ],
+    "instructions": [],
+    "category": "plyometrics",
+    "images": [],
+    "id": "Box_Jump_Multiple_Response"
+  },
+  {
+    "name": "Adductor",
+    "force": "static",
+    "level": "intermediate",
+    "mechanic": "isolation",
+    "equipment": "foam roll",
+    "primaryMuscles": [
+      "adductors"
+    ],
+    "secondaryMuscles": [],
+    "instructions": [],
+    "category": "stretching",
+    "images": [],
+    "id": "Adductor"
+  },
+  {
+    "name": "Clean",
+    "force": "pull",
+    "level": "intermediate",
+    "mechanic": "compound",
+    "equipment": "barbell",
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "calves",
+      "forearms",
+      "glutes",
+      "lower back",
+      "quadriceps",
+      "shoulders",
+      "traps"
+    ],
+    "instructions": [],
+    "category": "olympic weightlifting",
+    "images": [],
+    "id": "Clean"
+  },
+  {
+    "name": "Air Bike",
+    "force": "pull",
+    "level": "beginner",
+    "mechanic": "compound",
+    "equipment": "body only",
+    "primaryMuscles": [
+      "abdominals"
+    ],
+    "secondaryMuscles": [],
+    "instructions": [],
+    "category": "strength",
+    "images": [],
+    "id": "Air_Bike"
+  },
+  {
+    "name": "Lateral Raise - With Bands",
+    "force": "push",
+    "level": "beginner",
+    "mechanic": "isolation",
+    "equipment": "bands",
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [],
+    "instructions": [],
+    "category": "strength",
+    "images": [],
+    "id": "Lateral_Raise_-_With_Bands"
+  }
+]
