@@ -225,7 +225,7 @@ function useWorkoutController() {
     setTranscript(result.text);
     const confirmationHint = handsFree
       ? `Say “${wakePhrase} confirm” to save, or “${wakePhrase} discard” to cancel.`
-      : 'Say “confirm” to save, or “discard” to cancel.';
+      : 'Tap Confirm to save, or Discard to cancel.';
     if (source === 'voice' && pending?.source === 'voice') {
       const reply = confirmationReply((afterWakePhrase(result, wakePhrase) ?? result).text);
       if (!reply) {
