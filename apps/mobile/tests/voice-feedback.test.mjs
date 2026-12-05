@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decide } from '@spotr/domain';
-import { localWebVoice, voiceFeedback } from '../src/voice/feedback.ts';
+import { voiceFeedback } from '../src/voice/feedback.ts';
 
 test('auto-saved voice commands use a tone for both confidence tiers', () => {
   for (const [score, expected] of [[90, 'check_me'], [95, 'check_me'], [96, 'beep']]) {
@@ -20,15 +20,4 @@ test('commands requiring confirmation or a retry still get a short spoken prompt
   assert.equal(decide({ intent: { kind: 'same' }, confidence: {} }), 'confirm');
   assert.deepEqual(voiceFeedback.reask, { kind: 'speech', text: 'Say that again?' });
   assert.deepEqual(voiceFeedback.confirm('Correct to 6 reps'), { kind: 'speech', text: 'Confirm: Correct to 6 reps?' });
-});
-
-test('web prompts use the selected installed voice, never a remote browser voice', () => {
-  const voices = [
-    { voiceURI: 'english', localService: true, lang: 'en-US' },
-    { voiceURI: 'selected', localService: true, lang: 'en-GB' },
-    { voiceURI: 'remote', localService: false, lang: 'en-US' },
-  ];
-  assert.equal(localWebVoice(voices, 'selected'), voices[1]);
-  assert.equal(localWebVoice(voices, 'remote'), voices[0]);
-  assert.equal(localWebVoice([voices[2]], 'remote'), undefined);
 });

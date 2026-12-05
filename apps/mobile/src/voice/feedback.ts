@@ -11,10 +11,3 @@ export const voiceFeedback = {
 export type VoiceFeedback = Exclude<
   typeof voiceFeedback[keyof typeof voiceFeedback], typeof voiceFeedback.confirm
 > | ReturnType<typeof voiceFeedback.confirm>;
-
-export function localWebVoice<T extends { voiceURI: string; lang: string; localService: boolean }>(
-  voices: readonly T[], identifier?: string,
-) {
-  return voices.find(voice => voice.localService && voice.voiceURI === identifier) ??
-    voices.find(voice => voice.localService && voice.lang.startsWith('en'));
-}
