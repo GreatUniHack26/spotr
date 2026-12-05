@@ -92,3 +92,15 @@ test('a comma-separated target answers the pending draft rather than logging rep
   assert.equal(reply?.kind, 'save');
   assert.deepEqual(reply.plan.days[0].exercises.map(item => [item.sets, item.reps]), [[3, 8]]);
 });
+
+test('referencing my plan when answering for a day preserves the existing draft', () => {
+  const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
+  assert.match(initial.prompt, /Which exercises.*Day 2/);
+  const reply = turn('I want day 2 of my plan to be squat 3x8', initial.draft);
+  assert.equal(reply.kind, 'save');
+  assert.equal(reply.plan.name, 'Strength');
+  const squat = parseCommand({ text: 'start squat' }, defaultExerciseCatalogue).intent.exercise;
+  assert.deepEqual(reply.plan.days.map(day => day.exercises),
+    [[{ ...initial.draft.days[0].exercises[0].target, exercise: initial.draft.days[0].exercises[0].exercise }],
+      [{ exercise: squat, sets: 3, reps: 8 }]]);
+});
