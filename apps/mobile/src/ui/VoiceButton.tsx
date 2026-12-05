@@ -40,7 +40,7 @@ export function VoiceButton() {
 }
 
 const styles = StyleSheet.create({
-  position: { position: 'absolute', right: 20, bottom: 12 },
+  position: { alignSelf: 'flex-end', marginRight: 20, paddingVertical: 12 },
   target: { minWidth: 80, minHeight: 96, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24 },
   shadow: { borderRadius: 36, boxShadow: '0 8px 28px rgba(0,0,0,0.45)' },
   disc: { width: 68, height: 68, borderRadius: 34, borderWidth: 1, borderColor: '#B6B8BC', padding: 2 },

@@ -15,7 +15,6 @@ export function Wordmark() {
 
 export function Screen({ children, footer, voiceOverlay = false }: { children: ReactNode; footer?: ReactNode; voiceOverlay?: boolean }) {
   const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const [footerHeight, setFooterHeight] = useState(88);
   const hasFooter = !!footer;
   useEffect(() => {
     if (!hasFooter) return;
@@ -25,11 +24,11 @@ export function Screen({ children, footer, voiceOverlay = false }: { children: R
   }, [hasFooter]);
   return <SafeAreaView style={s.page}>
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={[s.content, voiceOverlay && s.overlayClearance]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {children}
         </ScrollView>
-      {(!voiceOverlay || !keyboardVisible) && footer && <View onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}>{footer}</View>}
-      {voiceOverlay && !keyboardVisible && <View pointerEvents="box-none" style={[s.overlayFrame, { bottom: footerHeight }]}><VoiceButton /></View>}
+      {voiceOverlay && !keyboardVisible && <View pointerEvents="box-none" style={s.voiceDock}><VoiceButton /></View>}
+      {(!voiceOverlay || !keyboardVisible) && footer}
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
@@ -62,11 +61,11 @@ export function Tabs({ active }: { active: 'workout' | 'profile' | 'settings' })
     return () => animation.stop();
   }, [index, reducedMotion, tabPosition]));
   return <Glass radius={32} style={s.tabBar}>
-    <View style={s.tabTrack} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    <View role="tablist" style={s.tabTrack} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
       <Animated.View pointerEvents="none" style={[s.tabIndicator, { width: width / 3, opacity: width ? 1 : 0,
         transform: [{ translateX: Animated.multiply(tabPosition, width / 3) }] }]} />
-      {tabs.map((tab, i) => <Link key={tab.key} href={tab.href} replace asChild>
-        <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: active === tab.key }}
+      {tabs.map((tab, i) => <Link key={tab.key} href={tab.href} replace asChild role="tab" aria-selected={active === tab.key}>
+        <Pressable accessibilityLabel={tab.label}
           style={StyleSheet.flatten(s.tab)}>
           <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [
             { translateY: reducedMotion ? 0 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [0, -2, 0], extrapolate: 'clamp' }) },
@@ -103,8 +102,7 @@ export function Waveform({ active = false }: { active?: boolean }) {
 
 export const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.ink },
-  overlayFrame: { position: 'absolute', height: 128, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  overlayClearance: { paddingBottom: 128 },
+  voiceDock: { width: '100%', maxWidth: 560, alignSelf: 'center' },
   content: { flexGrow: 1, width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 16, paddingBottom: 28, gap: 24 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   display: { color: colors.text, fontSize: 46, lineHeight: 48, letterSpacing: -2.1, fontWeight: '600' },
