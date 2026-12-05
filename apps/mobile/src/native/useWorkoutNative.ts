@@ -16,6 +16,8 @@ export type WorkoutNativeOptions = {
   listeningSessionStarted: boolean;
   shortcutReady: boolean;
   shortcutBlockedByActivation: boolean;
+  /** Spotr takes speech without the wake phrase right now (it's awake). */
+  conversationActive?: boolean;
   /** True while the user switches workouts by voice: listening carries on into the new one. */
   switchingWorkout?(): boolean;
   onStartWorkoutIntent(): void | Promise<void>;
@@ -48,7 +50,8 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
   useEffect(() => { current.current = options; });
   const active = options.state?.workout.status === 'active' && !options.state.archived ? options.state.streamId : undefined;
   const activeListening = options.listeningSessionStarted && options.phase !== 'idle';
-  const listening = options.phase === 'recording' ? 'Listening' : options.phase === 'starting' ? 'Connecting'
+  // On the lock screen: "Listening" while Spotr is awake, "Say Spotter" while it waits for the wake word.
+  const listening = options.phase === 'recording' ? options.conversationActive ? 'Listening' : 'Say “Spotter”' : options.phase === 'starting' ? 'Connecting'
     : activeListening ? 'Processing' : 'Paused';
   // The Live Activity stays for the whole workout, not just while the mic is on: if listening
   // drops (a call, Siri, a lost route) the workout is still on the lock screen, marked Paused.

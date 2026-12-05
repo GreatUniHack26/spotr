@@ -77,7 +77,7 @@ export function afterWakeWordAnywhere(transcript: Transcript): Transcript | null
   return { ...transcript, text, words: undefined };
 }
 
-export function createConversation(onChange: (active: boolean) => void) {
+export function createConversation(onChange: (active: boolean) => void, onWake?: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active = false;
   let deadline = 0;
@@ -123,7 +123,8 @@ export function createConversation(onChange: (active: boolean) => void) {
       const command = woken ?? transcript;
       // "Hey Spotr" on its own: listen for the command that follows, no wake phrase needed.
       if (woken && !woken.text.trim()) {
-        touch();
+        touch(30_000);
+        onWake?.();
         return null;
       }
       if (endPhrases.has(words(command.text).join(' '))) { close(); return null; }

@@ -104,11 +104,13 @@ export function useWorkoutController(openVoice?: () => void) {
   const [listeningSessionStarted, setListeningSessionStarted] = useState(false);
   const [cloudWakeListening, setCloudWakeListening] = useState(false);
   const [conversationActive, setConversationActive] = useState(false);
+  /** "Spotter" on its own: a beep so the user knows Spotr is listening. */
+  const wakeCue = useRef(() => {});
   const [conversation] = useState(() => createConversation(active => {
     setConversationActive(active);
     if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(active
       ? 'Conversation active. Speak without the wake phrase.' : 'Conversation ended. Say the wake phrase to start again.');
-  }));
+  }, () => wakeCue.current()));
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const cloud = preferences?.cloud ?? defaultPreferences.cloud;
   /** Hands-free listening is always on; the setting was removed. */
@@ -1343,8 +1345,9 @@ export function useWorkoutController(openVoice?: () => void) {
     }, 0);
     return () => clearTimeout(start);
   });
+  wakeCue.current = () => playFeedback(voiceFeedback.beep);
   useWorkoutNative({
-    state, phase, listeningSessionStarted, weightUnit: preferences?.weightUnit ?? 'kg',
+    state, phase, listeningSessionStarted, conversationActive, weightUnit: preferences?.weightUnit ?? 'kg',
     shortcutReady: Boolean(workout && workoutAccess && wakeReady),
     shortcutBlockedByActivation: activationRequired && preferences?.activated === false,
     stopListening: endVoice,

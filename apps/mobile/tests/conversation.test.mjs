@@ -101,3 +101,13 @@ test("Spotr's own long answer heard back, even garbled, is recognised as echo", 
   assert.equal(isLikelyEcho('seated cable row 50 for 10', said), false);
   assert.equal(isLikelyEcho('bench 80 for 8', 'How many reps?'), false);
 });
+
+test('"Spotter" on its own beeps and listens for 30 seconds', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  let woke = 0;
+  const conversation = createConversation(() => {}, () => woke++);
+  assert.equal(conversation.final({ text: 'hey spotter' }, 'hey spotr'), null);
+  assert.equal(woke, 1);
+  t.mock.timers.tick(25_000);
+  assert.equal(conversation.final({ text: 'bench 80 for 8' }, 'hey spotr')?.text, 'bench 80 for 8');
+});
