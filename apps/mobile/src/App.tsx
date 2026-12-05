@@ -39,6 +39,7 @@ function useWorkoutController() {
   const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [preferenceError, setPreferenceError] = useState('');
   const feedbackEnabled = useRef(true);
+  const [onboardingSound, setOnboardingSound] = useState(true);
   const [workout, setWorkout] = useState<{ store: WorkoutStore; commands: WorkoutCommands } | null>(null);
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
@@ -80,7 +81,11 @@ function useWorkoutController() {
   useEffect(() => {
     let active = true;
     void loadPreferences().then(value => {
-      if (active) { feedbackEnabled.current = value.feedbackEnabled; setPreferences(value); }
+      if (active) {
+        feedbackEnabled.current = value.feedbackEnabled;
+        setOnboardingSound(value.feedbackEnabled);
+        setPreferences(value);
+      }
     }).catch(() => {
       if (active) {
         setPreferences({ ...defaultPreferences });
@@ -95,6 +100,7 @@ function useWorkoutController() {
     try {
       await savePreferences(next);
       feedbackEnabled.current = next.feedbackEnabled;
+      setOnboardingSound(next.feedbackEnabled);
       setPreferences(next);
       setPreferenceError('');
       return true;
@@ -442,7 +448,7 @@ function useWorkoutController() {
   return {
     state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
-    preferences, preferenceError, updatePreferences,
+    preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,
     disabled: !commands || phase !== 'idle' || !!pending,
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
     cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,

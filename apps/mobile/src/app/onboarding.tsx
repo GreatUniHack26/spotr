@@ -7,9 +7,8 @@ import { Button, colors, Screen, s, Waveform, Wordmark } from '../ui/components'
 export default function Onboarding() {
   const { step: parameter } = useLocalSearchParams<{ step?: string }>();
   const step = parameter === '2' ? 2 : parameter === '3' ? 3 : 1;
-  const { preferences, updatePreferences, preferenceError } = useWorkout();
+  const { preferences, updatePreferences, preferenceError, onboardingSound: sound, setOnboardingSound: setSound } = useWorkout();
   const [saving, setSaving] = useState(false);
-  const [sound, setSound] = useState(preferences?.feedbackEnabled ?? true);
   async function finish() {
     setSaving(true);
     if (await updatePreferences({ onboarded: true, feedbackEnabled: sound })) router.replace('/');
