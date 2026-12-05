@@ -144,6 +144,17 @@ test('an explicit workout plan for a named day fills the draft', () => {
   assert.equal(turn('I completed my workout plan: bench press 3x8', initial.draft)?.kind, 'save');
 });
 
+test('a gerund can introduce the plan object in a draft answer', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const action of ['writing', 'making', 'building', 'putting together']) {
+    const reply = turn(`I finished ${action} my plan: Monday bench 3x8`, initial.draft);
+    assert.equal(reply?.kind, 'save', action);
+    assert.equal(reply.plan.name, 'Strength');
+    assert.equal(reply.plan.days[0].name, 'Monday');
+    assert.equal(reply.plan.days[0].exercises[0].reps, 8);
+  }
+});
+
 test('a plan reference does not turn a past workout report into a draft answer', () => {
   const initial = turn('Make a one day plan called Strength');
   for (const text of ['I did day one of my plan with bench press 3x8', 'I did 8 reps from my plan']) {
