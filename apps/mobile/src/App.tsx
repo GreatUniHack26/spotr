@@ -287,6 +287,7 @@ function useWorkoutController() {
 
   async function endVoice() {
     const generation = ++voiceGeneration.current;
+    setPending(current => current?.source === 'voice' ? null : current);
     clearTimeout(captureTimeout.current);
     stopFeedback();
     beep.pause();
