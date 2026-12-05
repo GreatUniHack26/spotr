@@ -13,16 +13,23 @@ export default function WorkoutScreen() {
   if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
   const { state } = app;
   const unit = app.preferences.weightUnit;
-  const sets = state?.sets.length ?? 0;
+  const sets = state?.sets.filter(({ record }) => record.status === 'completed').length ?? 0;
   return <Screen voiceOverlay footer={<Tabs active="workout" />}>
     <View style={s.header}><Wordmark /><Text style={[s.badge, s.numbers]}>{sets} saved {sets === 1 ? 'set' : 'sets'}</Text></View>
     <View style={s.spread}>
-      <Text style={s.title} accessibilityRole="header">Workout</Text>
+      <Text style={[s.title, { flex: 1 }]} accessibilityRole="header">{state?.routineId ? state.workout.name : 'Workout'}</Text>
     </View>
     <RestCountdown />
     <Back label="Routines" />
     {!state ? <View style={styles.empty}>
-      <Text style={s.muted}>No exercises yet.</Text>
+      {app.plans.length ? app.plans.map(plan => <View key={plan.id} style={s.gap}>
+        <Text style={s.heading}>{plan.name}</Text>
+        <Text style={s.caption}>Up next: {plan.days[plan.nextDay].dayName}</Text>
+        <Button label={`Start ${plan.days[plan.nextDay].dayName}`} disabled={app.disabled} onPress={() => { void app.startPlan(plan.id); }} />
+      </View>) : <>
+        <Text style={s.muted}>No exercises yet.</Text>
+        <Button label="Create a plan in chat" onPress={() => router.push('/voice')} />
+      </>}
     </View> : <View style={s.gap}>
       {state.blocks.length === 0 && <Text style={s.muted}>No exercises yet.</Text>}
       <CurrentExercise />
@@ -32,6 +39,7 @@ export default function WorkoutScreen() {
       </View>)}
     </View>}
     <ExercisePicker />
+    {!!state && <Button label="Finish workout" secondary disabled={app.disabled} onPress={() => { void app.finishWorkout(state.streamId); }} />}
     {!!app.pending && <Button label="Review pending entry in Voice" onPress={() => router.push('/voice')} />}
     <Text style={s.caption} accessibilityLiveRegion="polite">{app.status}</Text>
   </Screen>;

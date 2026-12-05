@@ -14,6 +14,7 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
   return <View style={styles.exercise} accessibilityLiveRegion="polite">
     <View style={s.spread}><View style={{ flex: 1, gap: 4 }}>
       <Text style={[s.heading, s.accent]}>{block.exercise_name}</Text>
+      {!!app.activeTarget && <Text style={s.caption}>{app.activeTarget}</Text>}
     </View></View>
     <SetTable state={app.state} exerciseId={block.exercise_id} unit={app.preferences?.weightUnit ?? 'kg'} compact={compact} />
     {!compact && <QuickSet key={block.id} />}
@@ -33,7 +34,8 @@ export function SetTable({ state, exerciseId, unit, compact = false }: { state: 
 
 function SetLine({ record, number, previous, compact, unit }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean; unit: WeightUnit }) {
   const { reps, weight } = displayMetricsFor(record, unit);
-  const prior = previous ? displayMetricsFor(previous, unit) : null;
+  const planned = record.status === 'planned';
+  const prior = previous?.status === 'completed' ? displayMetricsFor(previous, unit) : null;
   const [entry] = useState(() => new Animated.Value(1));
   useEffect(() => {
     let mounted = true;
@@ -44,32 +46,37 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
     });
     return () => { mounted = false; entry.stopAnimation(); };
   }, [entry]);
-  return <Animated.View style={[styles.columns, styles.setRow, { opacity: entry, transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
+  return <Animated.View style={[styles.columns, styles.setRow, planned && styles.plannedRow, { opacity: entry, transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
     { scale: entry.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.97, 1.01, 1], extrapolate: 'clamp' }) }] }]}>
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
     {!compact && <Text style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight ? `${weightText(prior.weight.value)} ${unit}` : '—'} × ${prior.reps ?? '—'}` : '—'}</Text>}
     <Text accessibilityLabel={weight ? `${weightText(weight.value)} ${unit}` : undefined} style={[s.body, s.numbers, styles.metric]}>{weight ? weightText(weight.value) : '—'}</Text>
-    <Text style={[s.body, s.numbers, styles.metric]}>{reps ?? '—'}</Text>
-    <View accessible accessibilityRole="image" accessibilityLabel={record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.status, record.review_state === 'check_me' && styles.reviewStatus]}>
-      {record.review_state === 'check_me' ? <><View style={styles.warningStroke} /><View style={styles.warningDot} /></> : <View style={styles.checkStroke} />}
+    <Text style={[s.body, s.numbers, styles.metric]}>{planned ? record.targets.find(target => target.code === 'reps')?.value ?? '—' : reps ?? '—'}</Text>
+    <View accessible accessibilityRole="image" accessibilityLabel={planned ? 'Planned set' : record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.status, record.review_state === 'check_me' && styles.reviewStatus, planned && styles.plannedStatus]}>
+      {planned ? <View style={styles.plannedRing} /> : record.review_state === 'check_me' ? <><View style={styles.warningStroke} /><View style={styles.warningDot} /></> : <View style={styles.checkStroke} />}
     </View>
   </Animated.View>;
 }
 
 function QuickSet() {
   const app = useWorkout();
-  const [weight, setWeight] = useState('');
+  const [weight, setWeight] = useState<string | null>(null);
   const [reps, setReps] = useState('');
   const unit = app.preferences?.weightUnit ?? 'kg';
-  const normalizedWeight = weight.trim().replace(',', '.');
+  const working = app.workingWeight;
+  const suggestedWeight = working ? weightText(working.unit === unit ? working.value :
+    unit === 'kg' ? working.value * 0.45359237 : working.value / 0.45359237) : '';
+  const weightInput = weight ?? suggestedWeight;
+  const normalizedWeight = weightInput.trim().replace(',', '.');
   const valid = /^\d+(\.\d+)?$/.test(normalizedWeight) && Number.isFinite(Number(normalizedWeight)) && /^\d+$/.test(reps) && Number(reps) > 0;
   async function save() {
-    if (valid && await app.submitIntent({ kind: 'log', metrics: { weight: { value: Number(normalizedWeight), unit }, reps: Number(reps) } })) { setWeight(''); setReps(''); }
+    if (valid && await app.submitIntent({ kind: 'log', metrics: { weight: weight === null && working ? working :
+      { value: Number(normalizedWeight), unit }, reps: Number(reps) } })) { setWeight(null); setReps(''); }
   }
   return <View style={{ gap: 8 }}>
     <View style={[styles.columns, styles.draftRow]}>
       <Text style={[s.body, styles.setNumber]}>+</Text><Text style={[s.caption, styles.previous]}>New</Text>
-      <TextInput value={weight} onChangeText={setWeight} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <TextInput value={weightInput} onChangeText={setWeight} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <TextInput value={reps} onChangeText={setReps} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <Pressable accessibilityRole="button" accessibilityLabel="Save set" disabled={app.disabled || !valid} onPress={save} style={[styles.tickSpace, styles.saveSet, (!valid || app.disabled) && { opacity: 0.35 }]}><Text style={s.accent}>✓</Text></Pressable>
     </View>
@@ -108,6 +115,9 @@ const styles = StyleSheet.create({
   setRow: { minHeight: 52, paddingVertical: 8, paddingHorizontal: 4, backgroundColor: '#1B2515', borderRadius: 12,
     borderWidth: 1, borderColor: '#344426', borderTopColor: '#465A32', boxShadow: '0 2px 4px rgba(0,0,0,0.3)' },
   status: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#B4F22E', alignItems: 'center', justifyContent: 'center' },
+  plannedRow: { backgroundColor: '#1A1D22', borderColor: '#353A43', borderTopColor: '#454B57' },
+  plannedStatus: { backgroundColor: 'transparent' },
+  plannedRing: { width: 13, height: 13, borderRadius: 7, borderWidth: 1.5, borderColor: colors.muted },
   reviewStatus: { backgroundColor: '#F7BC73', gap: 2 },
   checkStroke: { width: 10, height: 6, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: '#152100', transform: [{ rotate: '-45deg' }, { translateY: -1 }] },
   warningStroke: { width: 2, height: 7, borderRadius: 1, backgroundColor: '#382209' },

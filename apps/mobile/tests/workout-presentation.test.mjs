@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
-import { displayMetricsFor, exerciseSetRows, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
+import { displayMetricsFor, exerciseSetRows, exerciseSetSummary, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
 
 const block = (id, exercise_id, exercise_name) => ({ id, exercise_id, exercise_name });
 const set = (id, block_id, value, unit, reps = 8) => ({ record: { id, block_id, actual: [
@@ -68,4 +68,17 @@ test('selected-unit context also governs inferred weight corrections; explicit u
 test('zero-weight and rep-only sets stay valid when changing display units', () => {
   assert.deepEqual(metricsInUnit(set('zero', 'bench', 0, 'kg').record, 'lb').weight, { value: 0, unit: 'lb' });
   assert.deepEqual(metricsInUnit({ actual: [{ code: 'reps', value: 10, unit: 'rep' }] }, 'lb'), { reps: 10 });
+});
+
+test('exercise summary keeps the latest completed metrics in the chosen unit when later sets are planned', () => {
+  const logged = set('logged', bench1.id, 120, 'lb');
+  logged.record.status = 'completed';
+  const planned = { record: { id: 'planned', block_id: bench3.id, status: 'planned', actual: [] } };
+  const workout = { ...state, sets: [logged, planned] };
+  const summary = exerciseSetSummary(workout, 'bench', 'kg');
+  assert.equal(summary.planned, 1);
+  assert.equal(summary.latest.reps, 8);
+  assert.equal(summary.latest.weight.unit, 'kg');
+  assert.equal(weightText(summary.latest.weight.value), '54.43');
+  assert.deepEqual(exerciseSetSummary({ ...workout, sets: [planned] }, 'bench', 'kg'), { latest: null, planned: 1 });
 });
