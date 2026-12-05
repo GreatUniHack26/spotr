@@ -1,13 +1,13 @@
 import { editablePlan, type PlanExercise, type SavedPlan, type WorkoutPlan } from './plan.ts';
 import { routineEditReference, singleSetCount } from './planIntent.ts';
-import { defaultRestSeconds, failureSafety, routinePreset, routineStyleTargets, type RoutineSplit } from './routinePresets.ts';
+import { failureSafety, routinePreset, routineStyleTargets, type RoutineSplit } from './routinePresets.ts';
 import { parseCommandResult, parseSpokenInteger, type Exercise } from './voice.ts';
 
 export type RoutineRemoval = { kind: 'confirm'; plan: WorkoutPlan; prior: SavedPlan; text: string };
 type Reply = { kind: 'say'; text: string } | { kind: 'preview'; plan: WorkoutPlan; text: string } |
   { kind: 'save'; plan: WorkoutPlan; prior?: SavedPlan } | { kind: 'cancel' } | { kind: 'discard' } | RoutineRemoval;
 
-export const restPrompt = `How long should you rest between sets? Say “use default” for ${defaultRestSeconds} seconds, “90 seconds”, or “skip rest”.`;
+export const restPrompt = 'Rest is off by default. Say “90 seconds” to add rest, or “save” to keep it off.';
 
 const aliases = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
 const normalizeNumbers = (text: string) =>
@@ -192,8 +192,8 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   }
   if (preview) {
     if (/^(?:cancel|discard)(?: (?:the )?(?:routine|plan))?$/i.test(text)) return { kind: 'cancel' };
-    const skip = /^(?:skip(?: rest)?|no rest(?: timer)?)$/i.test(text);
-    const rest = /^(?:use (?:the )?default|default|save(?: (?:it|routine|plan))?)$/i.test(text) ? defaultRestSeconds : restDuration(text);
+    const skip = /^(?:skip(?: rest)?|no rest(?: timer)?|off|use (?:the )?default|default|save(?: (?:it|routine|plan))?)$/i.test(text);
+    const rest = restDuration(text);
     if (skip || rest !== undefined) {
       if (rest !== undefined && rest > 3600) return say('Rest must be 0–3600 seconds.');
       return { kind: 'save', plan: { ...preview, days: preview.days.map(day => ({
@@ -306,7 +306,7 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
       const parts = additionParts(reference);
       const exercise = resolve(parts.name);
       const target = routineTarget(parts.target);
-      if (exercise && target) return { exercise, sets: parts.sets, ...target, restSeconds: defaultRestSeconds };
+      if (exercise && target) return { exercise, sets: parts.sets, ...target };
     }
   };
   if (verb === 'add' && dayChange) {

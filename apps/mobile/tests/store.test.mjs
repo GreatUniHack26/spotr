@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { defaultExerciseCatalogue, editablePlan, finishWorkout, makeWorkoutCommands, metricsFor, nextPlanDay, parseCommand, parseHevyRoutinePage,
   plannedReps, planConversation, routinePreset, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
-import { commitCommand } from '../src/data/commands.ts';
+import { commitCommand, setActiveExerciseRest } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
 import { activityRows } from '../src/ui/activity.ts';
 
@@ -64,12 +64,37 @@ test('editing a saved routine changes future starts without rewriting completed 
     assert.equal(updated.name, 'New routine name');
     assert.equal(updated.days[0].routine_id, original.days[0].routine_id);
     const oldStart = events.find(event => event.payload.operations?.some(op => op.op === 'workout.create'));
-    assert.equal(oldStart.payload.operations[0].routine_snapshot.blocks[0].restSeconds, 120);
+    assert.equal(oldStart.payload.operations[0].routine_snapshot.blocks[0].restSeconds, undefined);
     assert.equal(plannedReps(oldStart.payload.operations[0].routine_snapshot.sets[0]), 'Failure');
     await startPlanDay(store, events, updated.days[0], clock);
     const projected = commands.project(await store.listEvents());
     assert.equal(projected.activeBlock.restSeconds, 75);
     assert.equal(plannedReps(projected.sets[0].record), '8–12');
+  } finally {
+    db.close();
+  }
+});
+
+test('active workout rest changes the current block without changing its routine or sets', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Full body', 'Failure'), randomUUID, 'manual');
+    const events = await store.listEvents();
+    const [routine] = savedPlans(events);
+    await startPlanDay(store, events, routine.days[0], { uuid: randomUUID, now: now(), timezone: 'UTC' });
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const state = commands.project(await store.listEvents());
+    const id = state.activeBlock.id;
+    const withRest = await setActiveExerciseRest(store, id, 90);
+    assert.deepEqual(commands.project(withRest).activeBlock, { ...state.activeBlock, restSeconds: 90 });
+    assert.deepEqual(commands.project(withRest).sets, state.sets);
+    assert.equal(activityRows(withRest)[0].restUpdated, true);
+    assert.equal((await setActiveExerciseRest(store, id, 90)).length, withRest.length);
+    assert.equal(savedPlans(withRest)[0].days[0].blocks[0].restSeconds, undefined);
+    await assert.rejects(setActiveExerciseRest(store, state.blocks[1].id, 60), /active exercise changed/);
+    await setActiveExerciseRest(store, id, undefined);
+    assert.equal(commands.project(await store.listEvents()).activeBlock.restSeconds, undefined);
   } finally {
     db.close();
   }
