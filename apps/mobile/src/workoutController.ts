@@ -125,8 +125,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const speechPrompt = useRef<string | undefined>(undefined);
   const speechRequest = useRef<AbortController | null>(null);
   const planDraft = useRef<PlanDraft | null>(null);
-  /** Spotr asked "What are we training today?" and the next voice command may name the day. */
-  const awaitingDay = useRef(false);
+  /** When Spotr asked "What are we training today?"; the next voice command may name the day. */
+  const awaitingDay = useRef(0);
   /** A set said with a piece missing; Spotr asked for that piece. */
   const setDraft = useRef<SetDraft | null>(null);
   const coachFocus = useRef<Exercise | undefined>(undefined);
@@ -899,15 +899,17 @@ export function useWorkoutController(openVoice?: () => void) {
   function greet(projection: Projection | null) {
     if (!workout || !projection || projection.blocks.length || projection.routineId) return;
     if (!savedPlans(events).length) return;
-    awaitingDay.current = true;
+    awaitingDay.current = Date.now();
     setStatus(greeting);
     void speak(greeting);
   }
 
   /** The reply to the greeting: starts the plan day it names. False if it names none. */
   async function answerGreeting(text: string, source: InputSource) {
-    if (!awaitingDay.current || source !== 'voice' || !workout) return false;
-    awaitingDay.current = false;
+    const askedAt = awaitingDay.current;
+    awaitingDay.current = 0;
+    // The answer counts for a minute after the question.
+    if (!askedAt || Date.now() - askedAt > 60_000 || source !== 'voice' || !workout) return false;
     const saved = await workout.store.listEvents();
     const current = workout.commands.project(saved);
     if (current && (current.blocks.length || current.routineId)) return false;
