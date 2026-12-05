@@ -62,3 +62,13 @@ for (const text of ['finish workout', '60 kg for 8']) {
     assert.equal(turn('3x8', initial.draft).kind, 'save');
   });
 }
+
+for (const [text, reps] of [['three sets and eight reps', 8], ['three sets of fifteen', 15]]) {
+  test(`accepts the spoken target "${text}"`, () => {
+    const initial = turn('Create a one day plan with bench press');
+    assert.equal(initial.kind, 'ask');
+    const reply = turn(text, initial.draft);
+    assert.equal(reply.kind, 'save');
+    assert.deepEqual(reply.plan.days[0].exercises.map(item => [item.sets, item.reps]), [[3, reps]]);
+  });
+}
