@@ -16,6 +16,6 @@ export async function setActiveExerciseRest(store: WorkoutStore, blockId: string
   const event = await store.append(state.streamId, {
     event_type: 'command', target_event_id: null,
     payload: { source: 'manual', operations: [{ op: 'block.put', block: { ...state.activeBlock, restSeconds } }] },
-  });
+  }, events.length);
   return [...events, event];
 }

@@ -332,6 +332,25 @@ test('new exercise visits inherit the latest workout rest, including Off, before
   }
 });
 
+test('a rest write based on a stale workout cannot undo a concurrent exercise switch', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = text => commitCommand(store, commands, parseCommand({ text }, defaultExerciseCatalogue).intent, 'manual', 'confirmed');
+    const original = commands.project(await run('start bench press')).activeBlock;
+    let switched;
+    const racingStore = { ...store, async append(streamId, body, expectedCount) {
+      switched = commands.project(await run('start squat')).activeBlock;
+      return store.append(streamId, body, expectedCount);
+    } };
+    await assert.rejects(setActiveExerciseRest(racingStore, original.id, 90), /data changed/);
+    const state = commands.project(await store.listEvents());
+    assert.equal(state.activeBlock.id, switched.id);
+    assert.equal(state.blocks.find(block => block.id === original.id).restSeconds, undefined);
+  } finally { db.close(); }
+});
+
 test('a reopened earlier block supersedes a later-positioned visit in event order', async () => {
   const db = connect(':memory:');
   try {
