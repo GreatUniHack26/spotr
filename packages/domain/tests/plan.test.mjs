@@ -123,6 +123,20 @@ test('finishing a plan for a named day fills the draft instead of logging a set'
   assert.deepEqual(day.exercises.map(({ exercise, sets, reps }) => [exercise.name, sets, reps]), [['Barbell Bench Press - Medium Grip', 3, 8]]);
 });
 
+test('questions never start the saved plan', () => {
+  for (const text of [
+    'What exercises do I have in my training split?',
+    'Which day should I start in my plan',
+    'How do I start my plan',
+    'When should I start my plan',
+    'Why start my plan',
+    'Do I start my plan',
+    'Does this start my plan',
+    'Start my plan?',
+  ]) assert.equal(planAction(text), null, text);
+  assert.equal(planAction('Start my training split')?.kind, 'start');
+});
+
 test('reporting a routine performed on a named day never completes an open plan', () => {
   const initial = turn('Make a one day plan called Strength');
   assert.equal(turn('I performed my routine on Monday: bench press 3 sets of 8 reps', initial.draft), null);
