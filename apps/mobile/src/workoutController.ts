@@ -89,7 +89,8 @@ export function useWorkoutController(openVoice?: () => void) {
   }));
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const cloud = preferences?.cloud ?? defaultPreferences.cloud;
-  const handsFree = preferences?.handsFree ?? defaultPreferences.handsFree;
+  /** Hands-free listening is always on; the setting was removed. */
+  const handsFree = true;
   const autoListenPending = useRef(false);
   const [wakePhrase, setWakePhrase] = useState(defaultWakePhrase);
   const [wakeReady, setWakeReady] = useState(false);
@@ -1068,10 +1069,6 @@ export function useWorkoutController(openVoice?: () => void) {
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
     cloud, cloudIssue, handsFree, wakePhrase, wakeInput, setWakeInput,
     setCloud(value: boolean) { if (value) setProxyStatus(null); void updatePreferences({ cloud: value }); },
-    setHandsFree(value: boolean) {
-      if (!value) autoListenPending.current = false;
-      void updatePreferences({ handsFree: value });
-    },
     toggleFeedback() {
       void stopFeedback();
       if (restChime.playing) restChime.pause();

@@ -46,10 +46,9 @@ export default function Settings() {
     </View>
     <View style={s.divider} />
     <View style={s.gap}>
-      <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>Hands-free listening</Text>
-        <Switch value={app.handsFree} onValueChange={app.setHandsFree} disabled={locked} accessibilityLabel="Enable hands-free listening" trackColor={switchColors} thumbColor={colors.text} /></View>
-      <Text style={s.muted}>Listening starts with a workout. Say “{app.wakePhrase}” to start a conversation, then speak naturally without repeating it. Spotr tries on-device speech first, then ElevenLabs if enabled and supported.</Text>
-      <Text style={s.caption}>Wake detection stays on-device when supported. If your device has no on-device recognizer, cloud listening shows a streaming indicator and sends audio before the wake phrase.</Text>
+      <Text style={s.heading}>Hands-free listening</Text>
+      <Text style={s.muted}>Listening starts with a workout. Say “{app.wakePhrase}” and the set, like “{app.wakePhrase}, bench 80 for 8”. When Spotr asks a question, just answer.</Text>
+      <Text style={s.caption}>Listening for the wake phrase happens on this device; no audio leaves it before you say it.</Text>
       <BackgroundListeningSettings />
       <Text style={s.body}>Wake phrase</Text>
       <TextInput style={s.input} value={app.wakeInput} onChangeText={app.setWakeInput} maxLength={60} autoCorrect={false}
