@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  defaultExerciseCatalogue as catalogue, editablePlan, parseCommand, planConversation, routineConversation,
-  routinePreset, routineSplits, routineStyles, savedPlans, savePlan,
+  currentWorkout, defaultExerciseCatalogue as catalogue, editablePlan, parseCommand, planConversation, routineConversation,
+  routinePreset, routineSplits, routineStyles, savedPlans, savePlan, startPlanDay,
 } from '@spotr/domain';
 
 function memory() {
@@ -17,7 +17,7 @@ function memory() {
   return { events, store, uuid };
 }
 
-test('each split produces a full routine with working range or failure sets and rest', async () => {
+test('each split produces a full routine with working range or failure sets and rest off', async () => {
   for (const split of routineSplits) {
     for (const style of routineStyles) {
       const { store, uuid, events } = memory();
@@ -28,7 +28,7 @@ test('each split produces a full routine with working range or failure sets and 
       const [saved] = savedPlans(events);
       assert.equal(saved.name, split);
       for (const day of saved.days) {
-        assert.ok(day.blocks.every(block => block.restSeconds === 120));
+        assert.ok(day.blocks.every(block => block.restSeconds === undefined));
         assert.equal(day.sets.length, day.blocks.length * (style === 'Failure' ? 2 : 3));
         assert.ok(day.sets.every(set => style === 'Failure' ? set.set_type === 'failure' && !set.targets.length :
           set.targets.some(item => item.code === 'reps' && item.value === 8) &&
@@ -36,6 +36,28 @@ test('each split produces a full routine with working range or failure sets and 
       }
     }
   }
+});
+
+test('routine edits and workout start preserve chosen rest and leave default rest unset', async () => {
+  const { store, uuid, events } = memory();
+  const plan = { name: 'Strength', days: [{ name: 'Day 1', exercises: [
+    { exercise: catalogue[0], sets: 1, reps: 8, restSeconds: 90 },
+    { exercise: catalogue[1], sets: 1, reps: 8 },
+  ] }] };
+  await savePlan(store, plan, uuid, 'manual');
+  const [saved] = savedPlans(JSON.parse(JSON.stringify(events)));
+  const draft = editablePlan(saved, catalogue);
+  assert.deepEqual(draft.days[0].exercises.map(item => item.restSeconds), [90, undefined]);
+  draft.days[0].exercises[0].restSeconds = undefined;
+  draft.days[0].exercises[1].restSeconds = 600;
+  await savePlan(store, draft, uuid, 'manual', saved);
+  const [edited] = savedPlans(JSON.parse(JSON.stringify(events)));
+  const append = async (streamId, body) => (await store.appendBatch([{ streamId, body }]))[0];
+  const started = await startPlanDay({ append }, events, edited.days[0], {
+    uuid, now: '2026-12-05T00:00:00Z', timezone: 'UTC',
+  });
+  assert.deepEqual(started.payload.operations[0].routine_snapshot.blocks.map(block => block.restSeconds), [undefined, 600]);
+  assert.deepEqual([...currentWorkout(events).blocks.values()].map(block => block.restSeconds), [undefined, 600]);
 });
 
 test('adding a numbered day while drafting does not edit a saved routine', async () => {
@@ -58,6 +80,7 @@ test('adding an exercise for eight reps defaults its planned sets and never logs
   assert.equal(reply?.kind, 'save');
   const added = reply.plan.days[0].exercises.at(-1);
   assert.deepEqual([added.exercise.name, added.sets, added.reps], ['Incline Dumbbell Press', 3, 8]);
+  assert.equal(added.restSeconds, undefined);
   assert.equal(parseCommand({ text }, catalogue), null);
   assert.equal(routineConversation(text, [], catalogue, null)?.kind, 'say');
 });
@@ -308,10 +331,10 @@ test('rep range targets use the repetition definition, never the heart-rate defi
 test('the bot suggests a complete routine; rest choices do not swallow workout logging', () => {
   const suggestion = routineConversation('Suggest a PPL routine with two sets to failure', [], catalogue, null);
   assert.equal(suggestion.kind, 'preview');
-  assert.match(suggestion.text, /Push:.*Pull:.*Legs:.*2 sets to failure.*120 seconds/);
+  assert.match(suggestion.text, /Push:.*Pull:.*Legs:.*2 sets to failure.*Rest is off by default/);
   assert.equal(routineConversation('60 kg for 8', [], catalogue, suggestion.plan), null);
   assert.equal(routineConversation('move on to squat', [], catalogue, suggestion.plan), null);
-  for (const [text, seconds] of [['one minute', 60], ['use default', 120], ['skip rest', undefined]]) {
+  for (const [text, seconds] of [['one minute', 60], ['rest for ninety seconds', 90], ['use default', undefined], ['skip rest', undefined]]) {
     const reply = routineConversation(text, [], catalogue, suggestion.plan);
     assert.equal(reply.kind, 'save');
     assert.ok(reply.plan.days.every(day => day.exercises.every(item => item.restSeconds === seconds)));

@@ -5,7 +5,6 @@ export const routineSplits = ['Full body', 'Push / Pull / Legs', 'Upper / Lower'
 export type RoutineSplit = typeof routineSplits[number];
 export const routineStyles = ['Rep range', 'Failure'] as const;
 export type RoutineStyle = typeof routineStyles[number];
-export const defaultRestSeconds = 120;
 export const failureSafety = 'Use controlled form and stop when you cannot complete another clean rep. Failure training is optional.';
 export const routineStyleTargets: Record<RoutineStyle, Pick<PlanExercise, 'sets' | 'reps' | 'maxReps' | 'failure'>> = {
   'Rep range': { sets: 3, reps: 8, maxReps: 12, failure: false },
@@ -36,7 +35,7 @@ export function routinePreset(split: RoutineSplit, style: RoutineStyle): Workout
         const exercise = defaultExerciseCatalogue.find(item => item.name === name);
         if (!exercise) throw new Error(`Missing preset exercise: ${name}.`);
         return {
-          exercise, restSeconds: defaultRestSeconds, ...routineStyleTargets[style],
+          exercise, ...routineStyleTargets[style],
         };
       }),
     })),

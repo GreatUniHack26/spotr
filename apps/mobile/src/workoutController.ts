@@ -15,7 +15,7 @@ import { describeWorkingWeightConfirmation, recordWorkingWeight, replaceWorkingW
   type SavedWorkingWeight, type SavedWorkingWeights, type WorkingWeightConfirmation } from './ui/workingWeight';
 import { useRestTimer } from './ui/useRestTimer';
 import { openStore } from './data';
-import { commitCommand } from './data/commands';
+import { commitCommand, setActiveExerciseRest } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
 import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
 import { duckAudio, mixAudio } from './voice/audioMode';
@@ -957,6 +957,13 @@ export function useWorkoutController(openVoice?: () => void) {
     pending: !pending ? null : 'workingWeight' in pending ? describeWorkingWeightConfirmation(pending.workingWeight) : describe(pending.command.intent),
     plans, activeTarget, workingWeight: workingWeight?.weight,
     saveRoutine: (plan: WorkoutPlan, id?: string, version?: string) => persistRoutine(plan, 'manual', id, version),
+    setExerciseRest(blockId: string, restSeconds?: number) {
+      return runPlanButton(async () => {
+        if (!workout) return '';
+        setEvents(await setActiveExerciseRest(workout.store, blockId, restSeconds));
+        return 'Rest updated for this workout.';
+      });
+    },
     startPlan: (id: string) => runPlanButton(() => startSavedPlan(id)),
     async finishWorkout(expectedStreamId: string) {
       if (!workout || pending || phase !== 'idle' || busy.current) return false;
