@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decide, defaultExerciseCatalogue, parseCommand, parseCommandResult } from '@spotr/domain';
+import { decide, decideTranscript, defaultExerciseCatalogue, parseCommand, parseCommandResult } from '@spotr/domain';
 
 const bench = { id: 'bench', name: 'Barbell Bench Press', category: 'strength', aliases: ['bench press'] };
 const parse = (text, scores) => parseCommand({
@@ -36,6 +36,28 @@ test('gates threshold boundaries, unknown confidence, and implausible changes', 
   assert.equal(decide(scored(99), { reps: 8, weight: { value: 60, unit: 'kg' } }), 'confirm');
   assert.equal(decide(scored(99), { reps: 2, weight: { value: 100, unit: 'kg' } }), 'confirm');
   assert.equal(decide(parse('101 kg for 8', [99, 99, 99, 99])), 'confirm');
+});
+
+test('partially scored local command words and multiword numbers cannot bypass confirmation', () => {
+  const decision = (text, scores) => {
+    const transcript = {
+      text,
+      recognition: 'on_device',
+      words: text.split(' ').map((word, index) => ({ text: word, confidence: scores[index] })),
+    };
+    return decideTranscript(parseCommandResult(transcript, [bench]), transcript);
+  };
+  for (const text of ['scratch that', 'same again']) {
+    assert.equal(decision(text, [99, null]), 'confirm');
+    assert.equal(decision(text, [null, 65]), 'reask');
+    assert.equal(decision(text, [99, 99]), 'beep');
+    assert.equal(decision(text, [null, null]), 'confirm');
+  }
+  assert.equal(decision('log twenty one reps', [null, 99, null, null]), 'confirm');
+  assert.equal(decision('log twenty one reps', [null, null, 65, null]), 'reask');
+  assert.equal(decision('log twenty one reps', [null, 99, 99, null]), 'beep');
+  assert.equal(decision('log twenty one reps', [null, null, null, null]), 'beep');
+  assert.equal(decision('one hundred kg for eight reps', [99, null, null, null, 99, null]), 'confirm');
 });
 
 test('preserves fractional weight and its confidence, with or without a leading zero', () => {
