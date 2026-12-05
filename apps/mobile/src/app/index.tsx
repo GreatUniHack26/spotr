@@ -3,11 +3,12 @@ import { Link, Redirect } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Tabs, Waveform, Wordmark } from '../ui/components';
+import { canOpenWorkout } from '../ui/preferences';
 
 export default function WorkoutScreen() {
   const app = useWorkout();
   if (!app.preferences) return <Screen><Wordmark /><Text style={s.muted}>Getting your workout ready…</Text></Screen>;
-  if (!app.preferences.onboarded) return <Redirect href="/onboarding" />;
+  if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
   const { state, phase } = app;
   const recording = phase === 'recording';
   const sets = state?.sets.length ?? 0;

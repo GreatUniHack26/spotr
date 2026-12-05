@@ -16,7 +16,8 @@ claiming to provide native Liquid Glass.
 
 ## Screens
 
-- `/onboarding`: three steps; no microphone request or cloud opt-in on first launch.
+- `/onboarding`: four steps on iOS (including beta activation), three on other platforms.
+  No microphone request or cloud opt-in on first launch.
 - `/`: voice and typed commands, projected exercises/sets, uncertain-command
   confirmation, visible listening/stop controls, and sound control.
 - `/activity`: real recent event history, including corrections and undo.
@@ -29,6 +30,11 @@ Settings and Activity also expose Stop while recording. Existing parser, event
 replay, SQLite and recognition paths remain the source of truth.
 
 ## Try on an iPhone
+
+Set `EXPO_PUBLIC_ACTIVATION_API_URL` to the landing site's HTTPS origin before bundling.
+After installing the app, enter the activation key shown at signup. First activation
+requires a connection; the app saves activation on the device for offline use. A key
+cannot be reused after clearing app data or on another device.
 
 Use the PR branch when building. With dependencies installed (`pnpm install
 --frozen-lockfile`), `pnpm --filter @spotr/mobile start:go` opens an Expo Go tunnel;
