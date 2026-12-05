@@ -104,7 +104,7 @@ function PreviewTabs({ active }: { active: 'workout' | 'profile' | 'settings' })
             { translateY: reducedMotion ? 0 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [0, -2, 0], extrapolate: 'clamp' }) },
             { scale: reducedMotion ? 1 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [1, 1.08, 1], extrapolate: 'clamp' }) },
           ] }}><TabIcon name={tab.key} selected={active === tab.key} /></Animated.View>
-          <Text style={[s.tabText, active === tab.key && s.activeTabText]}>{tab.label}</Text>
+          <Text selectable={false} style={[s.tabText, active === tab.key && s.activeTabText]}>{tab.label}</Text>
         </Pressable>)}
     </View>
   </Glass>;
