@@ -79,6 +79,17 @@ test('a busy note can identify equipment by weight without changing the logged w
   }
 });
 
+test('a busy note preserves the load when the lifter says they used it', () => {
+  for (const usage of ['I used', 'I was using']) {
+    const text = `Log 8 reps, the 20 kg dumbbells ${usage} are taken now`;
+    const scores = text.split(' ').map(word => word === '20' ? 96 : word === '8' ? 97 : 99);
+    assert.deepEqual(parse(text, scores), {
+      intent: { kind: 'log', metrics: { weight: { value: 20, unit: 'kg' }, reps: 8 } },
+      confidence: { weight: 96, reps: 97 },
+    }, text);
+  }
+});
+
 test('equipment notes do not hide a cancellation or second set', () => {
   for (const note of ['', 'the cable station is busy, ']) {
     assert.equal(parseCommandResult({ text: `Log 55 kg for 8 reps, ${note}actually cancel that` }, [bench]), null);

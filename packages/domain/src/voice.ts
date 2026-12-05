@@ -168,45 +168,56 @@ export function parseCommandResult(
   const request = normalizeRequest(text);
   const logClauses = transcript.text.split(/(?<=[.!?;,])\s+|(?=\bbut\s+)/i);
   const logClause = logClauses.find(clause => /^log\b/.test(normalizeRequest(tokens(clause).join(' '))));
-  const isEquipmentNote = (clause: string) => {
+  const equipmentNote = (clause: string): [number, number] | undefined => {
     const note = /^(.+?)\s+(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))(?:\s+(?:right now|now|at the moment|currently))?[.!;,]?$/i.exec(clause.trim());
-    if (!note) return false;
+    if (!note) return;
     const subject = tokens(note[1]);
+    if (/\b(?:log|cancel|undo|actually|reps?|sets?|not|never|dont|don t|didnt|didn t)\b/.test(subject.join(' '))) return;
     const equipment = tokens(note[1].replace(/^(?:but\s+)?(?:(?:the|a|an|those|these)\s+)?/i, ''));
     const weight = readNumber(equipment, 0);
-    const weightedEquipment = weight && Object.hasOwn(unitNames, equipment[weight.to]) &&
-      /^(?:dumbbells?|kettlebells?|barbells?|bars?|plates?|weights?|machines?)$/.test(equipment[weight.to + 1]) &&
-      !equipment.slice(weight.to + 2).some(word => Object.hasOwn(unitNames, word));
-    return (weightedEquipment || !subject.some(word => Object.hasOwn(unitNames, word))) &&
-      !/\b(?:log|cancel|undo|actually|reps?|sets?|not|never|dont|don t|didnt|didn t)\b/.test(subject.join(' '));
+    if (weight && Object.hasOwn(unitNames, equipment[weight.to]) &&
+      /^(?:dumbbells?|kettlebells?|barbells?|bars?|plates?|weights?|machines?)$/.test(equipment[weight.to + 1])) {
+      const description = equipment.slice(weight.to + 2);
+      if (/^(?:that )?i (?:used|was using)$/.test(description.join(' '))) {
+        const from = subject.length - equipment.length;
+        return [from, from + weight.to + 1];
+      }
+      if (!description.some(word => Object.hasOwn(unitNames, word))) return [0, 0];
+    }
+    if (!subject.some(word => Object.hasOwn(unitNames, word))) return [0, 0];
   };
-  const parseWithoutClauses = (omit: (clause: string) => unknown) => {
+  const parseWithClauses = (retain: (clause: string) => [number, number] | undefined) => {
     const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence })));
     const aligned = scored?.map(word => word.text).join(' ') === text ? scored : undefined;
     let from = 0;
     const retained: string[] = [];
     const retainedWords = [];
     for (const clause of logClauses) {
-      const to = from + tokens(clause).length;
-      if (!omit(clause)) {
+      const range = retain(clause);
+      const clauseWords = tokens(clause);
+      const to = from + clauseWords.length;
+      if (!range) {
         retained.push(clause);
         if (aligned) retainedWords.push(...aligned.slice(from, to));
+      } else if (range[0] < range[1]) {
+        retained.push(clauseWords.slice(...range).join(' ') + (/[.!?;,]$/.exec(clause)?.[0] ?? ''));
+        if (aligned) retainedWords.push(...aligned.slice(from + range[0], from + range[1]));
       }
       from = to;
     }
     return parseCommandResult({ ...transcript, text: retained.join(' '), words: aligned ? retainedWords : undefined },
       catalogue, defaultUnit, previous);
   };
-  if (logClause && logClauses.some(isEquipmentNote)) return parseWithoutClauses(isEquipmentNote);
+  if (logClause && logClauses.some(equipmentNote)) return parseWithClauses(equipmentNote);
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
   if ((logClause || completedSetLead.test(request)) && logClauses.slice(1).some(clause =>
     selfCorrectionLead.test(normalizeRequest(tokens(clause).join(' '))))) return { multipleSets: true };
   if (logClause && logClauses.some(isQuestionClause)) {
-    return parseWithoutClauses(isQuestionClause) ?? { multipleSets: true };
+    return parseWithClauses(clause => isQuestionClause(clause) ? [0, 0] : undefined) ?? { multipleSets: true };
   }
   const followUp = logClauses.at(-1);
   if (followUp && logClauses.length > 1 && completedSetLead.test(request) && isQuestionClause(followUp)) {
-    return parseWithoutClauses(clause => clause === followUp);
+    return parseWithClauses(clause => clause === followUp ? [0, 0] : undefined);
   }
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
   const aligned = scored.map(word => word.text).join(' ') === text;
