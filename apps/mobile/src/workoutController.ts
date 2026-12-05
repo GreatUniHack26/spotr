@@ -157,8 +157,14 @@ export function useWorkoutController(openVoice?: () => void) {
 
   useEffect(() => {
     let active = true;
+    let unsubscribe: (() => void) | undefined;
     openStore().then(async repository => {
-      const [saved, savedRest] = await Promise.all([repository.listEvents(), loadRestDeadline().catch(() => null)]);
+      if (!active) return;
+      unsubscribe = repository.subscribeToRemoteWrites(() => {
+        void repository.listEvents().then(saved => { if (active) setEvents(saved); }).catch(() => {});
+      });
+      const savedRest = await loadRestDeadline().catch(() => null);
+      const saved = await repository.listEvents();
       if (!active) return;
       const commands = makeWorkoutCommands(repository, {
         uuid: randomUUID, now: () => new Date().toISOString(),
@@ -171,6 +177,7 @@ export function useWorkoutController(openVoice?: () => void) {
     }).catch(error => { if (active) setStatus(message(error)); });
     return () => {
       active = false;
+      unsubscribe?.();
       voiceAbort.current?.abort();
       clearTimeout(captureTimeout.current);
       void capture.current?.stop(true).catch(() => {});
