@@ -90,7 +90,7 @@ export default function Profile() {
         </View>
         {summary.groups.map(group => <View key={group.id} style={styles.muscle}>
           <View style={s.spread}><Text style={s.body}>{group.label}</Text><Text style={[s.badge, group.rank && s.accent]}>{group.rank?.tier ?? 'Unranked'}</Text></View>
-          <Text style={s.muted}>{group.sets ? `${group.sets} sets · ${weight(group.volumeKg)} volume` : 'No working sets logged'}</Text>
+          <Text style={s.muted}>{group.sets ? `${group.sets} ${group.sets === 1 ? 'set' : 'sets'} · ${weight(group.volumeKg)} volume` : 'No working sets logged'}</Text>
           {group.bestKg > 0 && <Text style={s.caption}>{group.benchmark} · {weight(group.bestKg)} estimated 1RM</Text>}
           {group.rank ? <>
             <Text style={s.caption}>{group.rank.percentileFloor ? `At least ${group.rank.percentileFloor}th percentile` : 'Below the 5th percentile'} · reference lifters</Text>

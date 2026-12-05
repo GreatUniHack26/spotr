@@ -37,7 +37,8 @@ export type WorkoutEvent = EventBody & {
 };
 export interface WorkoutStore {
   listEvents(): Promise<WorkoutEvent[]>;
-  append(streamId: string, body: EventBody): Promise<WorkoutEvent>;
+  /** If provided, reject atomically unless the append-only event count is unchanged. */
+  append(streamId: string, body: EventBody, expectedEventCount?: number): Promise<WorkoutEvent>;
 }
 export interface WorkoutCommands {
   project(events: readonly WorkoutEvent[]): Projection | null;
@@ -243,10 +244,12 @@ export function makeWorkoutCommands(
   return {
     project: currentWorkout,
     async execute(intent, state, source, review) {
+      let expectedEventCount: number | undefined;
       // Completion removes a workout from the active projection, but its final
       // command must remain undoable until another workout takes its place.
       if (!state && intent.kind === 'undo' && intent.target !== 'set') {
         const events = await store.listEvents();
+        expectedEventCount = events.length;
         if (currentWorkout(events)) throw new Error('The active workout changed. Try undo again.');
         const streams = new Set([...events].sort(eventOrder).reverse().map(event => event.stream_id));
         for (const stream of streams) {
@@ -260,7 +263,7 @@ export function makeWorkoutCommands(
         }
       }
       const candidate = compile(intent, state, { uuid: clock.uuid, now: clock.now(), timezone: clock.timezone(), source, review });
-      return store.append(candidate.streamId, candidate.body);
+      return store.append(candidate.streamId, candidate.body, expectedEventCount);
     },
   };
 }

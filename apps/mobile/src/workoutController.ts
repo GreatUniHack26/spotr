@@ -650,7 +650,7 @@ export function useWorkoutController(openVoice?: () => void) {
         const finished = await workout.store.append(current.streamId, { event_type: 'command', target_event_id: null,
           payload: { source: 'manual', operations: [{ op: 'workout.update', name: current.workout.name,
             notes: current.workout.notes, started_at: current.workout.started_at, timezone: current.workout.timezone,
-            status: 'completed', ended_at: new Date().toISOString() }] } });
+            status: 'completed', ended_at: new Date().toISOString() }] } }, saved.length);
         setEvents(latest => [...new Map([...saved, ...latest, finished].map(event => [event.id, event])).values()]);
         rest.skip();
         setStatus('Workout finished.');

@@ -129,9 +129,16 @@ export async function createStore(db: Database, migration: string, uuid: () => s
       );
       return rows.map(readEvent);
     }),
-    append: (streamId: string, body: EventBody) => enqueue(async () => {
+    append: (streamId: string, body: EventBody, expectedEventCount?: number) => enqueue(async () => {
       let event!: WorkoutEvent;
-      await db.withTransactionAsync(async () => { event = await appendEvent(streamId, body); });
+      await db.withTransactionAsync(async () => {
+        if (expectedEventCount !== undefined) {
+          const current = await db.getFirstAsync<{ count: number }>(
+            'SELECT COUNT(*) AS count FROM events WHERE owner_id = ?', [owner_id]);
+          if (current?.count !== expectedEventCount) throw new Error('Workout data changed. Try again.');
+        }
+        event = await appendEvent(streamId, body);
+      });
       notifyLocalWrite();
       return event;
     }),
