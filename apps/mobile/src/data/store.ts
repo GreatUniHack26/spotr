@@ -85,6 +85,13 @@ export async function createStore(db: Database, migration: string, uuid: () => s
   }
 
   const readEvent = (row: EventRow) => ({ ...row, payload: JSON.parse(row.payload) }) as WorkoutEvent;
+  const appendBatch: WorkoutStore['appendBatch'] = entries => enqueue(async () => {
+    const events: WorkoutEvent[] = [];
+    await db.withTransactionAsync(async () => {
+      for (const { streamId, body } of entries) events.push(await appendEvent(streamId, body));
+    });
+    return events;
+  });
   return {
     listEvents: () => enqueue(async () => {
       const rows = await db.getAllAsync<EventRow>(
@@ -92,11 +99,8 @@ export async function createStore(db: Database, migration: string, uuid: () => s
       );
       return rows.map(readEvent);
     }),
-    append: (streamId: string, body: EventBody) => enqueue(async () => {
-      let event!: WorkoutEvent;
-      await db.withTransactionAsync(async () => { event = await appendEvent(streamId, body); });
-      return event;
-    }),
+    appendBatch,
+    async append(streamId, body) { return (await appendBatch([{ streamId, body }]))[0]; },
     importRoutines: (routines: readonly ImportedRoutine[]) => enqueue(async () => {
       const imported: SavedRoutine[] = [];
       await db.withTransactionAsync(async () => {

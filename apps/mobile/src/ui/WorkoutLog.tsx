@@ -32,7 +32,8 @@ export function SetTable({ state, exerciseId, unit, compact = false }: { state: 
 
 function SetLine({ record, number, previous, compact, unit }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean; unit: WeightUnit }) {
   const { reps, weight } = metricsInUnit(record, unit);
-  const prior = previous ? metricsInUnit(previous, unit) : null;
+  const planned = record.status === 'planned';
+  const prior = previous?.status === 'completed' ? metricsInUnit(previous, unit) : null;
   const [entry] = useState(() => new Animated.Value(1));
   useEffect(() => {
     let mounted = true;
@@ -47,8 +48,8 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
     {!compact && <Text style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight ? `${weightText(prior.weight.value)} ${unit}` : '—'} × ${prior.reps ?? '—'}` : '—'}</Text>}
     <Text accessibilityLabel={weight ? `${weightText(weight.value)} ${unit}` : undefined} style={[s.body, s.numbers, styles.metric]}>{weight ? weightText(weight.value) : '—'}</Text>
-    <Text style={[s.body, s.numbers, styles.metric]}>{reps ?? '—'}</Text>
-    <Text accessibilityLabel={record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{record.review_state === 'check_me' ? '?' : '✓'}</Text>
+    <Text style={[s.body, s.numbers, styles.metric]}>{planned ? record.targets.find(target => target.code === 'reps')?.value ?? '—' : reps}</Text>
+    <Text accessibilityLabel={planned ? 'Planned set' : record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{planned ? '○' : record.review_state === 'check_me' ? '?' : '✓'}</Text>
   </Animated.View>;
 }
 

@@ -84,7 +84,7 @@ test('finds command intent and numeric confidence within natural sentences', () 
 
 test('ignores workout metadata numbers and requires context for an unlabeled weight', () => {
   for (const text of ['log 8 reps, set 3', 'set number three, log 8 reps', 'log 8 reps at RPE 9', 'log 8 reps, 7 RPE',
-    'rest for thirty seconds after 8 reps', 'log 8 reps at 60%', 'three sets of 8 reps']) {
+    'rest for thirty seconds after 8 reps', 'log 8 reps at 60%']) {
     assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } }, text);
   }
   assert.deepEqual(parse('60 kg for 8 reps, set 3, RPE 9, rest 2 minutes',
@@ -99,6 +99,25 @@ test('re-asks rather than converting signed quantities to positive values', () =
   for (const text of ['minus five kg for eight', 'negative five kilograms for eight',
     'minus about five kilos for eight', 'eight reps at minus sixty', '60 kg for minus eight',
     '−5 kg for 8', '- 5 kg for 8']) {
+    assert.equal(parse(text), null, text);
+  }
+});
+
+test('does not save a multi-set report as one set', () => {
+  for (const text of ['I did 3 sets, 8 reps of bench press', 'I did three sets of eight reps', 'three sets of 8 reps']) {
+    assert.equal(parse(text), null, text);
+  }
+});
+
+test('sets left or remaining are context, not a multi-set report', () => {
+  for (const text of ['Log 8 reps, 2 sets left', 'Log 8 reps, two sets remaining']) {
+    assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } }, text);
+  }
+  assert.equal(parse('two sets remaining'), null);
+});
+
+test('completing multiple sets left is not a single-set report', () => {
+  for (const text of ['I finished the 2 sets left, 8 reps each', 'I completed two sets remaining, 8 reps']) {
     assert.equal(parse(text), null, text);
   }
 });

@@ -8,7 +8,7 @@ import { VoiceOrb } from '../ui/VoiceOrb';
 import { Glass } from '../ui/Glass';
 import { canOpenWorkout } from '../ui/preferences';
 import { CurrentExercise } from '../ui/WorkoutLog';
-import { exerciseSetRows, metricsInUnit, weightText } from '../workoutPresentation';
+import { exerciseSetSummary, weightText } from '../workoutPresentation';
 
 export default function VoiceSession() {
   const app = useWorkout();
@@ -25,8 +25,8 @@ export default function VoiceSession() {
   const starting = app.phase === 'starting';
   const processing = app.phase === 'busy';
   const block = app.state?.activeBlock;
-  const latest = app.state && block ? exerciseSetRows(app.state, block.exercise_id).at(-1) : undefined;
-  const metrics = latest ? metricsInUnit(latest.record, app.preferences.weightUnit) : null;
+  const summary = app.state && block ? exerciseSetSummary(app.state, block.exercise_id, app.preferences.weightUnit) : null;
+  const metrics = summary?.latest;
   async function leave() {
     setLeaving(true);
     await app.endVoice();
@@ -44,7 +44,7 @@ export default function VoiceSession() {
         <VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} />
         {!!block && <Pressable accessibilityRole="button" accessibilityLabel="Show current exercise sets" onPress={() => setDetails(!details)} style={styles.exercise}>
           <Text numberOfLines={1} style={styles.exerciseName}>{block.exercise_name}</Text>
-          <Text style={[s.caption, s.numbers]}>{metrics ? `${metrics.weight ? `${weightText(metrics.weight.value)} ${metrics.weight.unit} · ` : ''}${metrics.reps} reps` : '0 sets'}  {details ? '⌃' : '⌄'}</Text>
+          <Text style={[s.caption, s.numbers]}>{metrics ? `${metrics.weight ? `${weightText(metrics.weight.value)} ${metrics.weight.unit} · ` : ''}${metrics.reps} reps` : summary?.planned ? `${summary.planned} planned` : '0 sets'}  {details ? '⌃' : '⌄'}</Text>
         </Pressable>}
       </View>
       <View style={styles.bottom}>
@@ -62,7 +62,7 @@ export default function VoiceSession() {
             <TextInput accessibilityLabel="Message spotr" placeholder="Message spotr" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
               onFocus={() => { setTyping(true); setDetails(false); if (recording) void app.endVoice(); }} onBlur={() => setTyping(false)} editable={!starting && !processing && !app.pending}
               onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" style={styles.input} />
-            {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send typed command" disabled={app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><Text style={styles.sendText}>↑</Text></Pressable>}
+            {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><Text style={styles.sendText}>↑</Text></Pressable>}
           </Glass>
           <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Mute microphone' : 'Start listening'} accessibilityState={{ selected: recording, disabled: leaving || app.voiceDisabled }} disabled={leaving || app.voiceDisabled}
             onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={[styles.circle, styles.mic, recording && styles.activeMic]}>
