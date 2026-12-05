@@ -1,4 +1,4 @@
-import type { parseCommandResult, Transcript } from '@spotr/domain';
+import { parseSpokenInteger, parseWeightQuantity, type parseCommandResult, type Transcript } from '@spotr/domain';
 import { afterWakePhrase } from '../voice/wake.ts';
 
 /** Android has no local continuous adapter yet; retain its working single-command path. */
@@ -15,10 +15,13 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   if (/^(?:hey|hello|hi|yo|ok|okay)\s+/i.test(wakePhrase.trim())) return stripped;
   const bare = parse(result);
   const prefixed = parse(stripped);
+  // Numeric syntax still matters when zero/fractions are invalid standalone reps.
+  // Completing a fragment with "one" recognizes "zero point"/"one hundred and" using the same grammar.
+  const prefixHasMeaning = Boolean(parse({ text: wakePhrase }) || parseWeightQuantity(wakePhrase, 'kg') ||
+    parseWeightQuantity(`${wakePhrase} one`, 'kg') || parseSpokenInteger(wakePhrase) !== undefined);
   // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
   if (bare && 'multipleSets' in bare) {
-    const phrase = parse({ text: wakePhrase });
-    if (phrase) return result;
+    if (prefixHasMeaning) return result;
   }
   // Keep the clarification result type, including an unresolved target with no options.
   if (bare && 'options' in bare) {
@@ -30,7 +33,7 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
     if (bare.exerciseNeedsConfirmation && !prefixed.exerciseNeedsConfirmation) return result;
     if ('exercise' in bare.intent && bare.intent.exercise &&
       (!('exercise' in prefixed.intent) || prefixed.intent.exercise?.id !== bare.intent.exercise.id)) return result;
-    if ('metrics' in bare.intent && 'metrics' in prefixed.intent && parse({ text: wakePhrase })) {
+    if ('metrics' in bare.intent && 'metrics' in prefixed.intent && prefixHasMeaning) {
       const before = bare.intent.metrics, after = prefixed.intent.metrics;
       // Protect a meaningful numeric/command prefix, not a number inside an inert assistant name.
       if (before.reps !== undefined && after.reps !== undefined && before.reps !== after.reps) return result;

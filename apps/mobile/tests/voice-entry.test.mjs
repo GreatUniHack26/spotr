@@ -161,6 +161,12 @@ test('an optional wake prefix cannot split a spoken metric into a different valu
     ['twenty', 'twenty-five kilos for eight reps'],
     ['twenty', 'twenty five reps'],
     ['one', 'one point five kilos for eight reps'],
+    ['zero', 'zero point five kilos for eight reps'],
+    ['zero point', 'zero point five kilos for eight reps'],
+    ['zero-point', 'zero-point-five kilos for eight reps'],
+    ['zero point zero', 'zero point zero five kilos for eight reps'],
+    ['zero point five', 'zero point five six kilos for eight reps'],
+    ['one hundred and', 'one hundred and five kilos for eight reps'],
   ]) {
     const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
     const bare = parseCommandResult(spoken, defaultExerciseCatalogue);
