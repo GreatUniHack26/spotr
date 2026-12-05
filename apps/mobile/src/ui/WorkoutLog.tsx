@@ -167,7 +167,7 @@ export function ExercisePicker({ label, onSelected }: { label?: string; onSelect
       <SafeAreaProvider>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalViewport}>
       <SafeAreaView style={styles.backdrop}><View accessibilityViewIsModal style={styles.sheet}>
-        <View style={s.spread}><Text accessibilityRole="header" style={[s.body, styles.pickerTitle]}>{creating ? 'New exercise' : 'Exercises'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close exercise picker" onPress={() => setOpen(false)} style={styles.dismiss}><ControlIcon name="close" /></Pressable></View>
+        <View style={s.spread}><Text accessibilityRole="header" accessibilityLabel={creating ? 'Create exercise' : 'Exercise library'} style={[s.body, styles.pickerTitle]}>{creating ? 'Create' : 'Library'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close exercise picker" onPress={() => setOpen(false)} style={styles.dismiss}><ControlIcon name="close" /></Pressable></View>
         {creating ? <ScrollView style={styles.pickerContent} contentContainerStyle={styles.createForm} keyboardShouldPersistTaps="handled">
           <Text style={s.body}>{name}</Text>
           <View style={{ gap: 8 }}>
@@ -176,15 +176,20 @@ export function ExercisePicker({ label, onSelected }: { label?: string; onSelect
           </View>
           <Button label="Create exercise" onPress={() => { void create(); }} disabled={disabled} />
           <Button label="Back to search" secondary disabled={saving} onPress={() => setCreating(false)} />
-        </ScrollView> : <>
-          <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Search exercises" placeholder="Search" placeholderTextColor={colors.quiet} style={s.input} autoCorrect={false} maxLength={100} />
+          {!!error && <Text style={s.caption} accessibilityLiveRegion="polite">{error}</Text>}
+        </ScrollView> :
           <FlatList data={results} keyExtractor={exercise => exercise.id} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" style={styles.pickerContent}
+            ListHeaderComponent={<TextInput value={query} onChangeText={setQuery} accessibilityLabel="Search exercises" placeholder="Search"
+              placeholderTextColor={colors.quiet} style={[s.input, styles.pickerSearch]} autoCorrect={false} maxLength={100}
+              returnKeyType="search" submitBehavior="blurAndSubmit" />}
+            ListHeaderComponentStyle={styles.searchHeader}
             renderItem={({ item: exercise }) => <View style={styles.option}><ExerciseLabel id={exercise.id} name={exercise.name}
               disabled={disabled} onSelect={() => { void select(exercise); }} /></View>}
             ListEmptyComponent={<Text style={s.muted}>No matching exercises.</Text>}
-            ListFooterComponent={canCreate ? <View style={styles.createAction}><Button label="Create new exercise" disabled={disabled} secondary onPress={() => setCreating(true)} /></View> : undefined} />
-        </>}
-        {!!error && <Text style={s.caption} accessibilityLiveRegion="polite">{error}</Text>}
+            ListFooterComponent={canCreate || !!error ? <View style={styles.createAction}>
+              {!!error && <Text style={s.caption} accessibilityLiveRegion="polite">{error}</Text>}
+              {canCreate && <Button label="Create new exercise" disabled={disabled} secondary onPress={() => setCreating(true)} />}
+            </View> : undefined} />}
       </View></SafeAreaView>
       </KeyboardAvoidingView>
       </SafeAreaProvider>
@@ -222,10 +227,12 @@ const styles = StyleSheet.create({
   modalViewport: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)' },
   backdrop: { flex: 1, padding: 12 },
   sheet: { flex: 1, minHeight: 0, width: '100%', maxWidth: 480, alignSelf: 'center', padding: 16, gap: 12, backgroundColor: '#111113', borderWidth: 1, borderColor: '#454549', borderRadius: 24 },
-  pickerTitle: { flex: 1, minWidth: 0, fontSize: 17, fontWeight: '700' },
+  pickerTitle: { flex: 1, minWidth: 0, fontSize: 17, lineHeight: 22, fontWeight: '700' },
   pickerContent: { flex: 1, minHeight: 0 },
+  pickerSearch: { paddingVertical: 10 },
+  searchHeader: { paddingBottom: 12 },
   createForm: { gap: 12, paddingBottom: 12 },
-  createAction: { paddingVertical: 12 },
+  createAction: { paddingVertical: 12, gap: 12 },
   option: { borderBottomWidth: 1, borderColor: colors.line },
   dismiss: { width: 48, height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
 });
