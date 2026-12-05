@@ -9,6 +9,7 @@ import { defaultExerciseCatalogue, finishWorkout, makeWorkoutCommands, metricsFo
   planConversation, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
 import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
+import { activityRows } from '../src/ui/activity.ts';
 
 const migration = await readFile(new URL('../../../database/sqlite/001_initial.sql', import.meta.url), 'utf8');
 const assets = JSON.parse(await readFile(new URL('../src/data/clientAssets.json', import.meta.url), 'utf8'));
@@ -69,6 +70,9 @@ test('creates a plan from chat, reopens SQLite, and starts separate workouts fro
     assert.ok(projection.sets.every(({ record }) => record.status === 'planned' && !record.actual.length));
     assert.equal(projection.sets[0].record.targets[0].value, 8);
     assert.equal(projection.routineId, plan.days[0].routine_id);
+    const progress = saved => activityRows(saved).filter(row => row.progress).map(({ progress: summary }) =>
+      summary.exercises.map(({ completed, planned }) => [completed, planned]));
+    assert.deepEqual(progress(sessionEvents), [[[0, 3], [0, 2]]]);
     await assert.rejects(startPlanDay(store, sessionEvents, plan.days[1], sessionClock), /active workout/);
     const updated = await commitCommand(store, commands, { kind: 'log', metrics: { reps: 7 } }, 'manual', 'confirmed');
     const sets = commands.project(updated).sets;
@@ -76,15 +80,27 @@ test('creates a plan from chat, reopens SQLite, and starts separate workouts fro
     assert.equal(sets[0].record.status, 'completed');
     assert.equal(sets[0].record.targets[0].value, 8);
     assert.equal(sets[0].record.actual[0].value, 7);
+    assert.deepEqual(progress(updated), [[[1, 3], [0, 2]]]);
     const withUndo = await commitCommand(store, commands, { kind: 'undo', target: 'set' }, 'manual', 'confirmed');
     assert.equal(commands.project(withUndo).sets[0].record.status, 'planned');
-    await finishWorkout(store, withUndo, now(), 'manual');
+    const namedLog = await commitCommand(store, commands, {
+      kind: 'log', exercise: followUp.plan.days[0].exercises[1].exercise, metrics: { reps: 5 },
+    }, 'voice', 'confirmed');
+    assert.deepEqual(progress(namedLog), [[[0, 3], [1, 2]]]);
+    const namedUndo = await commitCommand(store, commands, { kind: 'undo', target: 'set' }, 'voice', 'confirmed');
+    assert.equal(commands.project(namedUndo).activeBlock.id, projection.blocks[1].id);
+    assert.equal(commands.project(namedUndo).sets.length, 5);
+    assert.deepEqual(progress(namedUndo), [[[0, 3], [0, 2]]]);
+    const completed = await commitCommand(store, commands, { kind: 'log', metrics: { reps: 8 } }, 'manual', 'confirmed');
+    await finishWorkout(store, completed, now(), 'manual');
     const finished = await store.listEvents();
     assert.equal(commands.project(finished), null);
+    assert.deepEqual(progress(finished), [[[0, 3], [1, 2]]]);
     assert.equal(nextPlanDay(plan, finished), 1);
     const next = await startPlanDay(store, finished, plan.days[1], sessionClock);
     assert.notEqual(session.stream_id, next.stream_id);
     assert.equal(commands.project(await store.listEvents()).sets.length, 3);
+    assert.deepEqual(progress(await store.listEvents()), [[[0, 3]], [[0, 3], [1, 2]]]);
   } finally {
     db.close();
     await rm(directory, { recursive: true, force: true });
@@ -101,6 +117,7 @@ test('applies the accepted migration, reopens durable data and replays correctio
     const run = async text => commands.execute(parseCommand({ text }, defaultExerciseCatalogue).intent,
       commands.project(await store.listEvents()), 'manual', 'confirmed');
     const start = await run('start bench press');
+    assert.ok(activityRows(await store.listEvents()).every(row => row.progress === null));
     const set = await run('60 kg for 8');
     const correction = await run('that was 7 reps');
     assert.equal(correction.payload.operations[0].corrects_event_id, set.id);
