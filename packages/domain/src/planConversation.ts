@@ -1,5 +1,5 @@
 import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
-import { mentionsCreation, planForMe, requestsPlan } from './planIntent.ts';
+import { describesPlanForMe, mentionsCreation, requestedPlanEnd } from './planIntent.ts';
 import { parseCommandResult, type Exercise } from './voice.ts';
 
 type Target = Pick<PlanExercise, 'sets' | 'reps'>;
@@ -62,15 +62,16 @@ function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[
 
 export function planConversation(raw: string, previous: PlanDraft | null, catalogue: readonly Exercise[]): Reply | null {
   const nextRequest = afterWorkoutReport.exec(raw.trim())?.[1];
-  if (nextRequest && requestsPlan(nextRequest)) {
+  if (nextRequest && requestedPlanEnd(nextRequest) !== undefined) {
     return planConversation(nextRequest, previous, catalogue);
   }
   const text = numeric(raw).trim();
   const isPlanTarget = targetPattern.test(text);
   const describedPlan = planObject.exec(text);
   if (!describedPlan && pastPerformance.test(text)) return null;
-  const requested = requestsPlan(text);
-  if (!describedPlan && !requested && mentionsCreation.test(text)) return null;
+  const requestEnd = requestedPlanEnd(text);
+  const requested = requestEnd !== undefined;
+  if (!describedPlan && !requested && (mentionsCreation.test(text) || describesPlanForMe.test(text))) return null;
   const matches = [...text.matchAll(dayPattern())].filter(match => !match[1] || Number(match[1]) >= 1 && Number(match[1]) <= 7);
   const referringToDraftDay = previous && matches.some(match => dayPlanReference.test(text.slice(match.index + match[0].length)));
   const creating = !referringToDraftDay && !negated(raw) && requested;
@@ -119,9 +120,9 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
         .replace(/[\s,;]+(?:and\s*)?$/, ''), catalogue);
     });
   } else {
-    const boundary = describedPlan ?? (creating ? /\b(?:plan|routine)\b/.exec(text) : null);
-    let content = boundary ? text.slice(boundary.index + boundary[0].length) : text;
-    if (creating && planForMe.test(text)) content = content.replace(/^\s+for me\b/i, '');
+    const boundary = describedPlan ? describedPlan.index + describedPlan[0].length : creating ? requestEnd : undefined;
+    let content = text.slice(boundary ?? 0);
+    if (creating) content = content.replace(/^\s+for me\b/i, '');
     if (name) content = content.replace(planName, '');
     if (count) {
       const prefix = /^\s*(?:i\s+(?:(?:can|want to|would like to)\s+)?(?:train|work out|do)|(?:let'?s\s+)?do|i have|probably|about)\s*/i;

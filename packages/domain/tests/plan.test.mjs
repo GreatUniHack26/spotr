@@ -180,10 +180,10 @@ test('only routine requests addressed to Spotr create drafts after a workout rep
     assert.equal(turn(report), null, report);
     assert.equal(turn(report, initial.draft), null, report);
   }
-  for (const request of ['make me a routine', 'I need a routine', 'I want a routine', 'can you make a routine', 'let’s make a routine', 'a workout plan for me']) {
+  for (const request of ['make me a routine', 'I need a routine', 'I want a routine', 'can you make a routine', 'let’s make a routine', 'make a workout plan for me']) {
     assert.equal(turn(`I finished my workout, ${request}`)?.kind, 'ask', request);
   }
-  const forMe = turn('A workout plan for me');
+  const forMe = turn('Make a workout plan for me');
   assert.equal(turn('One day with bench press 3x8', forMe.draft)?.kind, 'save');
 });
 
@@ -192,6 +192,18 @@ test('an indirect request for a plan is not a logged set', () => {
   assert.equal(turn(text)?.kind, 'ask');
   assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null);
   assert.equal(parseCommand({ text: 'How can I build a plan for bench press for 8 reps per set?' }, defaultExerciseCatalogue), null);
+});
+
+test('for me does not make a routine description a request', () => {
+  const initial = turn('Make a one day plan called Strength');
+  const text = 'A routine for me usually looks like this: Monday bench 3x8';
+  assert.equal(turn(text), null);
+  assert.equal(turn(text, initial.draft), null);
+  for (const request of ['Plan a routine for me', 'Suggest a routine for me']) {
+    const reply = turn(request);
+    assert.equal(reply?.kind, 'ask');
+    assert.equal(turn('One day with bench press 3x8', reply.draft)?.kind, 'save');
+  }
 });
 
 test('referencing my plan when answering for a day preserves the existing draft', () => {
