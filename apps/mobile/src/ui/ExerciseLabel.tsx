@@ -86,7 +86,7 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
     <View style={[styles.row, stacked && styles.stackedRow]}>
       {stacked ? <>{selection}{artwork}</> : <>{artwork}{selection}</>}
     </View>
-    {showCredit && image && <View style={styles.credit}>
+    {showCredit && image && <View key={`credits-${width}-${fontScale}`} style={styles.credit}>
       <View style={[styles.poses, stacked && styles.stackedRow]}>
         {image.poses.map((pose, index) => <View key={pose.url} style={[styles.pose, stacked && styles.naturalSize]}>
           {pose.url !== failedUrl && <Image source={pose.url} recyclingKey={pose.url} cachePolicy="disk"
