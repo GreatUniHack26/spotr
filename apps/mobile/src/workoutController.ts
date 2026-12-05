@@ -602,6 +602,7 @@ export function useWorkoutController(openVoice?: () => void) {
   });
 
   async function stopVoice() {
+    autoListenPending.current = false;
     setListeningSessionStarted(false);
     if (localContinuous.current) { await endVoice(false); return; }
     if (realtime.current) {
@@ -1011,11 +1012,15 @@ export function useWorkoutController(openVoice?: () => void) {
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
     cloud, cloudIssue, handsFree, wakePhrase, wakeInput, setWakeInput,
     setCloud(value: boolean) { if (value) setProxyStatus(null); void updatePreferences({ cloud: value }); },
-    setHandsFree(value: boolean) { void updatePreferences({ handsFree: value }); },
+    setHandsFree(value: boolean) {
+      if (!value) autoListenPending.current = false;
+      void updatePreferences({ handsFree: value });
+    },
     toggleFeedback() {
       void stopFeedback();
       if (restChime.playing) restChime.pause();
       const enabled = !feedbackEnabled.current;
+      if (!enabled) autoListenPending.current = false;
       feedbackEnabled.current = enabled;
       if (enabled) tone.prepare();
       void updatePreferences({ feedbackEnabled: enabled }).then(saved => {
