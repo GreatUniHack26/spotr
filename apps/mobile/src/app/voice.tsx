@@ -72,11 +72,11 @@ function VoiceControls({ app, preferences }: {
             : 'Type yes or no, or use the buttons.'}</Text>
           <View style={styles.actions}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
         </Glass> : <View style={styles.response}>
-          {!!app.transcript && <Text numberOfLines={2} style={styles.transcript}>{app.transcript}</Text>}
-          <Text accessibilityLiveRegion="polite" numberOfLines={3} style={[s.caption, { textAlign: 'center' }]}><Text key={app.events.at(-1)?.id}>{app.status}</Text></Text>
+          {!!app.transcript && <Text style={styles.transcript}>{app.transcript}</Text>}
+          <Text accessibilityRole="text" accessibilityLabel={`Voice status: ${app.status.replace(/[.!?]+$/, '')}`} accessibilityLiveRegion="polite" style={[s.caption, { textAlign: 'center' }]}><Text key={app.events.at(-1)?.id}>{app.status}</Text></Text>
         </View>}
         <View style={styles.actions}>
-          <Glass radius={999} style={styles.inputPill}>
+          <Glass radius={999} style={[styles.inputPill, typing && styles.inputFocused]}>
             <TextInput accessibilityLabel="Message spotr" placeholder="Message spotr" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
               onFocus={() => { setTyping(true); setDetails(false); if (recording && !app.pending) void app.endVoice(); }} onBlur={() => setTyping(false)} editable={!starting && !processing}
               onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" allowFontScaling style={styles.input} />
@@ -111,8 +111,9 @@ const styles = StyleSheet.create({
   transcript: { color: colors.text, fontSize: 17, lineHeight: 23, textAlign: 'center' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   confirm: { padding: 16, gap: 12 },
-  inputPill: { flex: 1, minWidth: 0, minHeight: 56, flexDirection: 'row', alignItems: 'center' },
-  input: { flex: 1, width: 0, minWidth: 0, color: colors.text, fontSize: 15, minHeight: 54, paddingLeft: 16 },
+  inputPill: { flex: 1, minWidth: 0, minHeight: 56, paddingLeft: 16, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderStyle: 'solid', borderColor: 'transparent' },
+  inputFocused: { borderColor: colors.lime },
+  input: { flex: 1, width: 0, minWidth: 0, color: colors.text, fontSize: 15, minHeight: 54, paddingLeft: 0, outlineWidth: 0 },
   circle: { width: 44, height: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151517', borderWidth: 1, borderColor: '#353538' },
   mic: { width: 54, height: 54 },
   activeMic: { backgroundColor: colors.lime, borderColor: colors.lime },

@@ -11,7 +11,7 @@ import { canOpenWorkout, defaultPreferences, shouldRequireActivation, type Prefe
 import { feedback as hapticFeedback, setHapticsEnabled } from './ui/haptics';
 import type { VoiceCheckResult } from './voice/check';
 import type { PermissionKind, VoicePermission } from './voice/permissions';
-import { loadPreferences, loadRestDeadline, savePreferences } from './ui/storage';
+import { loadOnboardingStep, loadPreferences, loadRestDeadline, saveOnboardingStep, savePreferences } from './ui/storage';
 import { useRestTimer } from './ui/useRestTimer';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
@@ -54,6 +54,11 @@ function describe(intent: Intent) {
 
 export function useWorkoutController(openVoice?: () => void) {
   const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [onboardingStep, setOnboardingStep] = useState(1);
+  const rememberOnboardingStep = useCallback((step: number) => {
+    setOnboardingStep(step);
+    return saveOnboardingStep(step);
+  }, []);
   const [preferenceError, setPreferenceError] = useState('');
   const feedbackEnabled = useRef(true);
   const [onboardingSound, setOnboardingSound] = useState(true);
@@ -172,8 +177,9 @@ export function useWorkoutController(openVoice?: () => void) {
 
   useEffect(() => {
     let active = true;
-    void loadPreferences().then(value => {
+    void Promise.all([loadPreferences(), loadOnboardingStep().catch(() => 1)]).then(([value, step]) => {
       if (active) {
+        setOnboardingStep(step);
         feedbackEnabled.current = value.feedbackEnabled;
         setOnboardingSound(value.feedbackEnabled);
         setPreferences(value);
@@ -716,6 +722,7 @@ export function useWorkoutController(openVoice?: () => void) {
     state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,
+    onboardingStep, rememberOnboardingStep,
     onboardingVoiceCheck, setOnboardingVoiceCheck, onboardingPermissions, setOnboardingPermissions,
     activationRequired,
     restTimer: rest.timer, adjustRest: rest.adjust, skipRest: rest.skip,

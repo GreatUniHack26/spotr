@@ -2,9 +2,13 @@ import { randomUUID } from 'expo-crypto';
 import storage from 'expo-sqlite/kv-store';
 import { createActivationDeviceIdLoader } from './activation';
 import { parsePreferences, type Preferences } from './preferences';
+import { createOnboardingProgress } from './onboardingProgress';
 
 const key = 'spotr.preferences.v1';
 const restKey = 'spotr.rest-timer.v1';
+const progress = createOnboardingProgress(storage);
+export const loadOnboardingStep = progress.load;
+export const saveOnboardingStep = progress.save;
 export const loadPreferences = async () => parsePreferences(await storage.getItem(key));
 export const savePreferences = (value: Preferences) => storage.setItem(key, JSON.stringify(value));
 export const loadRestDeadline = () => storage.getItem(restKey);

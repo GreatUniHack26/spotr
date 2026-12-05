@@ -25,8 +25,8 @@ export default function Onboarding() {
   const { step: parameter } = useLocalSearchParams<{ step?: string }>();
   const app = useWorkout();
   const unitGroup = useId();
-  const { preferences, updatePreferences, onboardingSound: sound, setOnboardingSound: setSound, setOnboardingPermissions: remember } = app;
-  const { step: position, lastStep, setupStep: step, activationStep } = resolveOnboardingStep(parameter, preferences, app.activationRequired);
+  const { preferences, updatePreferences, onboardingSound: sound, setOnboardingSound: setSound, setOnboardingPermissions: remember, rememberOnboardingStep } = app;
+  const { step: position, lastStep, setupStep: step, activationStep } = resolveOnboardingStep(parameter, preferences, app.activationRequired, app.onboardingStep);
   const [key, setKey] = useState('');
   const [redeemed, setRedeemed] = useState(false);
   const busy = useRef(false);
@@ -37,6 +37,11 @@ export default function Onboarding() {
   const [requesting, setRequesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
+  const incomplete = !!preferences && !preferences.onboarded;
+  useEffect(() => {
+    if (!incomplete) return;
+    void rememberOnboardingStep(step).catch(() => setNotice('Could not save setup progress. Please try again.'));
+  }, [incomplete, rememberOnboardingStep, step]);
   const checking = step >= 4 && checked !== step;
   const kind: PermissionKind | null = step === 4 ? 'microphone' : step === 5 ? 'speech' : null;
   const permission = kind === 'microphone' ? mic : speech;
@@ -101,14 +106,24 @@ export default function Onboarding() {
     if (permission.status === 'granted' || permission.status === 'unavailable') { next(); return; }
     if (permission.status === 'denied' && !permission.canAskAgain) {
       if (Platform.OS === 'web') await requestPermission(false);
-      else await Linking.openSettings().catch(() => setNotice('Open device Settings to change this permission.'));
+      else {
+        setRequesting(true);
+        try { await rememberOnboardingStep(step); await Linking.openSettings(); }
+        catch { setNotice('Could not save setup progress or open Settings. Please try again.'); }
+        finally { setRequesting(false); }
+      }
     } else await requestPermission(true);
   }
   async function finish(voice = false) {
     if (busy.current || !canFinishOnboarding(preferences, app.activationRequired)) return;
     busy.current = true;
     setSaving(true);
-    try { if (await updatePreferences({ onboarded: true, feedbackEnabled: sound })) router.replace(voice ? '/voice' : '/'); }
+    try {
+      if (await updatePreferences({ onboarded: true, feedbackEnabled: sound })) {
+        await rememberOnboardingStep(1).catch(() => {});
+        router.replace(voice ? '/voice' : '/');
+      }
+    }
     finally { busy.current = false; setSaving(false); }
   }
   const ready = mic.status === 'granted' && speech.status === 'granted';
