@@ -39,7 +39,8 @@ export interface WorkoutStore {
   listEvents(): Promise<WorkoutEvent[]>;
   /** If provided, reject atomically unless the append-only event count is unchanged. */
   append(streamId: string, body: EventBody, expectedEventCount?: number): Promise<WorkoutEvent>;
-  appendBatch(entries: readonly { streamId: string; body: EventBody }[]): Promise<WorkoutEvent[]>;
+  /** If provided, reject atomically unless the append-only event count is unchanged. */
+  appendBatch(entries: readonly { streamId: string; body: EventBody }[], expectedEventCount?: number): Promise<WorkoutEvent[]>;
 }
 export interface WorkoutCommands {
   project(events: readonly WorkoutEvent[]): Projection | null;

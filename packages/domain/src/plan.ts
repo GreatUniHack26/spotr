@@ -11,7 +11,8 @@ const header = 'spotr-plan-day-v1:';
 const command = (operations: Operation[], source: Source): EventBody =>
   ({ event_type: 'command', target_event_id: null, payload: { source, operations } });
 
-export async function savePlan(store: WorkoutStore, plan: WorkoutPlan, uuid: () => string, source: Source, prior?: SavedPlan) {
+export async function savePlan(store: WorkoutStore, plan: WorkoutPlan, uuid: () => string, source: Source, prior?: SavedPlan,
+  expectedEventCount?: number) {
   if (!plan.name.trim() || !plan.days.length || plan.days.length > 7) throw new Error('Name the routine and include 1–7 days.');
   for (const day of plan.days) {
     if (!day.name.trim() || !day.exercises.length) throw new Error('Name each day and add at least one exercise.');
@@ -59,7 +60,7 @@ export async function savePlan(store: WorkoutStore, plan: WorkoutPlan, uuid: () 
     return { streamId: existing?.routine_id ?? uuid(), body: command(operations, source) };
   });
   for (const streamId of remaining.keys()) entries.push({ streamId, body: command([{ op: 'stream.archive' }], source) });
-  return store.appendBatch(entries);
+  return store.appendBatch(entries, expectedEventCount);
 }
 
 const validReps = (reps: number | undefined): reps is number =>

@@ -538,6 +538,23 @@ test('applies the accepted migration, reopens durable data and replays correctio
   }
 });
 
+test('a routine save rejects a stale event snapshot at the batch write', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), randomUUID, 'manual');
+    const snapshot = await store.listEvents();
+    const [original] = savedPlans(snapshot);
+    const first = { ...editablePlan(original, defaultExerciseCatalogue), name: 'First edit' };
+    const second = { ...first, name: 'Stale edit' };
+    await savePlan(store, first, randomUUID, 'manual', original, snapshot.length);
+    const committed = await store.listEvents();
+    await assert.rejects(savePlan(store, second, randomUUID, 'manual', original, snapshot.length), /data changed/);
+    assert.deepEqual(await store.listEvents(), committed);
+    assert.equal(savedPlans(committed)[0].name, 'First edit');
+  } finally { db.close(); }
+});
+
 test('committing uses corrections saved by another client since the last render', async () => {
   const first = connect(':memory:');
   try {

@@ -415,7 +415,7 @@ export function useWorkoutController(openVoice?: () => void) {
     if (id && (!prior || (version !== undefined && version !== prior.days.map(day => day.at_event_id).join(',')))) {
       throw new Error('This routine changed. Reopen it before saving.');
     }
-    const created = await savePlan(workout.store, plan, randomUUID, source, prior);
+    const created = await savePlan(workout.store, plan, randomUUID, source, prior, prior ? saved.length : undefined);
     setEvents([...saved, ...created]);
     return `${prior ? 'Updated' : 'Saved'} ${plan.name}.`;
   }
