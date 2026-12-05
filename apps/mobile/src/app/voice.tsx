@@ -42,7 +42,8 @@ function VoiceControls({ app, preferences }: {
     if (router.canGoBack()) router.back();
     else router.replace('/');
   }
-  const status = recording ? app.conversationActive ? 'Conversation active' : 'Listening' : starting ? 'Connecting' : processing ? 'Processing' : 'Microphone off';
+  const status = recording ? app.cloudWakeListening ? 'Cloud listening · mic streaming' : app.conversationActive ? 'Conversation active' : 'Listening'
+    : starting ? app.cloudWakeListening ? 'Connecting to cloud voice' : 'Connecting' : processing ? 'Processing' : 'Microphone off';
   return <SafeAreaView style={s.page}>
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.header}>

@@ -27,7 +27,7 @@ import {
   type FeedbackSpeechOptions, type VoiceFeedback,
 } from './voice/feedback';
 import { realtimeKeyterms } from './voice/keyterms';
-import { localRecognizer } from './voice/local';
+import { hasLocalRecognition, localRecognizer } from './voice/local';
 import { createLocalContinuousRecognizer } from './voice/local-continuous';
 import { supportsPcm } from './voice/mic';
 import { readVoicePermission } from './voice/permissions';
@@ -75,6 +75,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const pendingCommand = useRef<typeof pending>(null);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'busy'>('idle');
   const [listeningSessionStarted, setListeningSessionStarted] = useState(false);
+  const [cloudWakeListening, setCloudWakeListening] = useState(false);
   const [conversationActive, setConversationActive] = useState(false);
   const [conversation] = useState(() => createConversation(active => {
     setConversationActive(active);
@@ -632,6 +633,7 @@ export function useWorkoutController(openVoice?: () => void) {
   async function endVoice(discardVoiceConfirmation = true, keepBusy = false) {
     autoListenPending.current = false;
     setListeningSessionStarted(false);
+    setCloudWakeListening(false);
     conversation.close();
     const generation = ++voiceGeneration.current;
     if (discardVoiceConfirmation && pendingCommand.current?.source === 'voice') {
@@ -703,6 +705,7 @@ export function useWorkoutController(openVoice?: () => void) {
             if (generation !== voiceGeneration.current) return;
             tone.release();
             setListeningSessionStarted(false);
+            setCloudWakeListening(false);
             conversation.close();
             busy.current = false;
             setPhase('idle');
@@ -711,6 +714,7 @@ export function useWorkoutController(openVoice?: () => void) {
           return;
         }
         setListeningSessionStarted(false);
+        setCloudWakeListening(false);
         conversation.close();
         if (continuous) tone.release();
         if (!continuous && received) return;
@@ -723,7 +727,7 @@ export function useWorkoutController(openVoice?: () => void) {
     realtime.current = session;
     setPhase('recording');
     if (continuous) busy.current = false;
-    setStatus(continuous ? `Listening for “${wakePhrase}”…` : 'Listening… pauses end the command.');
+    setStatus(continuous ? `ElevenLabs is streaming microphone audio while listening for “${wakePhrase}”.` : 'Listening… pauses end the command.');
   }
 
   async function startVoice(continuous = handsFree, automatic = false) {
@@ -787,8 +791,14 @@ export function useWorkoutController(openVoice?: () => void) {
           busy.current = false;
           return;
         }
-        const fallback = voiceCaptureFallback(!!settings && supportsPcm(), automatic);
+        const localAvailable = Platform.OS === 'ios' || Platform.OS === 'web'
+          ? await hasLocalRecognition().catch(() => true)
+          : false;
+        if (generation !== voiceGeneration.current) return;
+        const fallback = voiceCaptureFallback(!!settings && supportsPcm(), automatic, localAvailable);
         if (fallback === 'cloud-listening' && settings) {
+          setCloudWakeListening(true);
+          setStatus('Connecting to ElevenLabs for cloud wake listening…');
           await listenRealtime(settings, generation, true);
           return;
         }
@@ -871,6 +881,7 @@ export function useWorkoutController(openVoice?: () => void) {
     } catch (error) {
       if (generation !== voiceGeneration.current) return;
       setListeningSessionStarted(false);
+      setCloudWakeListening(false);
       setStatus(error instanceof Error && ['NotAllowedError', 'PermissionDeniedError'].includes(error.name)
         ? 'Microphone access was denied. Allow it in your browser settings, or type a command.' : message(error));
       setPhase('idle');
@@ -972,7 +983,7 @@ export function useWorkoutController(openVoice?: () => void) {
       catch (error) { setStatus(message(error)); return; }
       if (listeningSessionStarted) { openVoice?.(); return; }
       openVoice?.();
-      if (handsFree) await startVoice(true);
+      if (handsFree) await startVoice(true, true);
     },
     async onBackgroundWorkoutIntent(prepare, complete) {
       if (!workout || !workoutAccess || busy.current || pending || capture.current) { await complete(false); return; }
@@ -1007,7 +1018,7 @@ export function useWorkoutController(openVoice?: () => void) {
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,
     activationRequired,
-    conversationActive, previewCloudVoice, stopVoicePreview: stopFeedback,
+    conversationActive, cloudWakeListening, previewCloudVoice, stopVoicePreview: stopFeedback,
     restTimer: rest.timer, adjustRest: rest.adjust, skipRest: rest.skip,
     disabled: !commands || phase === 'starting' || phase === 'busy' || !!capture.current || !!pending,
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),

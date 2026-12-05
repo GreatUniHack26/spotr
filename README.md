@@ -54,8 +54,9 @@ stream 16 kHz mono PCM directly to ElevenLabs using short-lived, single-use toke
 Expo Go still uses record-then-upload. Partials appear while listening. Server VAD and a local
 silence detector end each utterance (`EXPO_PUBLIC_VOICE_SILENCE_MS` defaults to 900 ms).
 Hands-free listening starts with a workout. Say “hey spotr” (or your configured phrase) to start
-a conversation. The cloud fallback streams audio even before the wake phrase when the microphone is
-on. You can turn off either hands-free listening or ElevenLabs in Settings. Review provider retention
+a conversation. Look for the cloud listening indicator: when no on-device recognizer is available,
+cloud wake detection streams audio even before the wake phrase. You can turn off either hands-free
+listening or ElevenLabs in Settings. Review provider retention
 before deploying your proxy.
 Realtime recognition biases toward the configured wake phrase, the active exercise, and catalogue aliases.
 ElevenLabs charges 20% more for realtime transcription with keyterms.

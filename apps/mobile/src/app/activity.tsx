@@ -31,7 +31,7 @@ export default function Activity() {
   return <Screen footer={<Tabs active="activity" />}>
     <Back label="Workout" />
     <Text style={s.title} accessibilityRole="header">Activity</Text>
-    {app.phase === 'recording' && <Button label="Stop listening" onPress={() => { void app.stopVoice(); }} />}
+    {app.phase === 'recording' && <Button label={app.cloudWakeListening ? 'Stop cloud listening' : 'Stop listening'} onPress={() => { void app.stopVoice(); }} />}
     {!rows.length ? <View style={[s.card, { marginTop: 24 }]}><Text style={s.heading}>No activity yet</Text>
       <Text style={s.muted}>Start an exercise on the Workout tab. Your sets and corrections will show up here.</Text></View> :
       rows.map(({ event, progress }) => <View key={event.id} style={s.gap}>

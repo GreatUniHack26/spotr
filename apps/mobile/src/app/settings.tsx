@@ -15,7 +15,7 @@ export default function Settings() {
   return <Screen footer={<Tabs active="settings" />}>
     <Back label="Workout" />
     <Text style={s.title} accessibilityRole="header">Settings</Text>
-    {app.phase === 'recording' && <Button label="Stop listening" onPress={() => { void app.stopVoice(); }} />}
+    {app.phase === 'recording' && <Button label={app.cloudWakeListening ? 'Stop cloud listening' : 'Stop listening'} onPress={() => { void app.stopVoice(); }} />}
     <View style={s.gap}>
       <View style={s.spread}><View style={{ flex: 1, gap: 4 }}><Text style={s.heading}>Sound feedback</Text><Text style={s.muted}>Voice feedback and the rest timer chime.</Text></View>
         <Switch value={app.preferences.feedbackEnabled} onValueChange={app.toggleFeedback} accessibilityLabel="Sound feedback" trackColor={switchColors} thumbColor={colors.text} /></View>
@@ -49,7 +49,7 @@ export default function Settings() {
       <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>Hands-free listening</Text>
         <Switch value={app.handsFree} onValueChange={app.setHandsFree} disabled={locked} accessibilityLabel="Enable hands-free listening" trackColor={switchColors} thumbColor={colors.text} /></View>
       <Text style={s.muted}>Listening starts with a workout. Say “{app.wakePhrase}” to start a conversation, then speak naturally without repeating it. Spotr tries on-device speech first, then ElevenLabs if enabled and supported.</Text>
-      <Text style={s.caption}>Only commands after the wake phrase are acted on. If cloud listening is active, audio streams before the wake phrase.</Text>
+      <Text style={s.caption}>Wake detection stays on-device when supported. If your device has no on-device recognizer, cloud listening shows a streaming indicator and sends audio before the wake phrase.</Text>
       <BackgroundListeningSettings />
       <Text style={s.body}>Wake phrase</Text>
       <TextInput style={s.input} value={app.wakeInput} onChangeText={app.setWakeInput} maxLength={60} autoCorrect={false}

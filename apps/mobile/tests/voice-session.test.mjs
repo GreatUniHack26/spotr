@@ -3,10 +3,15 @@ import { test } from 'node:test';
 import { canFinishWhileListening, confirmationReply, RealtimeSessionExpiredError, shouldAutoListen, shouldRenewSession, voiceCaptureFallback } from '../src/voice/session.ts';
 
 test('without continuous recognition a mic tap records, but automatic listening does not', () => {
-  assert.equal(voiceCaptureFallback(false, false), 'push-to-talk');
-  assert.equal(voiceCaptureFallback(false, true), 'manual-only');
-  assert.equal(voiceCaptureFallback(true, false), 'cloud-listening');
-  assert.equal(voiceCaptureFallback(true, true), 'cloud-listening');
+  assert.equal(voiceCaptureFallback(false, false, false), 'push-to-talk');
+  assert.equal(voiceCaptureFallback(false, true, false), 'manual-only');
+  assert.equal(voiceCaptureFallback(true, false, false), 'cloud-listening');
+  assert.equal(voiceCaptureFallback(true, true, false), 'cloud-listening');
+});
+
+test('failed local startup cannot silently send room audio to the cloud', () => {
+  assert.equal(voiceCaptureFallback(true, true, true), 'manual-only');
+  assert.equal(voiceCaptureFallback(true, false, true), 'push-to-talk');
 });
 
 test('finishing allows idle or hands-free recording, not another operation or push-to-talk', () => {

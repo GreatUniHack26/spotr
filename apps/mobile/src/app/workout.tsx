@@ -16,7 +16,7 @@ export default function WorkoutScreen() {
   const recording = phase === 'recording';
   const sets = state?.sets.filter(({ record }) => record.status === 'completed').length ?? 0;
   return <Screen footer={<Tabs active="workout" />}>
-    <View style={s.header}><Wordmark /><Pressable accessibilityRole="button" onPress={() => router.push('/voice')} style={styles.voice}><Text style={[s.body, s.accent]}>{recording ? '● Voice active' : '◉ Voice'}</Text></Pressable></View>
+    <View style={s.header}><Wordmark /><Pressable accessibilityRole="button" onPress={() => router.push('/voice')} style={styles.voice}><Text style={[s.body, s.accent]}>{recording ? app.cloudWakeListening ? '● Cloud mic on' : '● Voice active' : '◉ Voice'}</Text></Pressable></View>
     <View style={s.spread}>
       <Text style={[s.title, { flex: 1 }]} accessibilityRole="header">{state?.routineId ? state.workout.name : 'Workout'}</Text>
       <Text style={[s.caption, s.numbers]}>{sets} saved {sets === 1 ? 'set' : 'sets'}</Text>
