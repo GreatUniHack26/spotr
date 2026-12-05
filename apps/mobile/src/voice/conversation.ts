@@ -35,6 +35,25 @@ export function isUnexpectedPromptEcho(text: string, prompt: string, awaitingCon
   return !(awaitingConfirmation && confirmationReply(text)) && isPromptEcho(text, prompt);
 }
 
+// How the iPhone hears the wake word anywhere in a sentence ("…log that, spotter").
+const wakeAnywhere = /(?:^|[\s,.!?])(?:(?:hey|hi|hello|ok(?:ay)?|yo)[\s,]+)?(?:spotter|spotr|spottr|spotted|sporter|spotty|harry potter|hey potter)\b[\s,.!?:]*/gi;
+
+/**
+ * The wake word said anywhere in the sentence, not only first: the command is what follows
+ * it, or what came before it when nothing follows ("did 85 for six, log that spotter").
+ * Text "" means the wake word alone. Null when the sentence has no wake word.
+ */
+export function afterWakeWordAnywhere(transcript: Transcript): Transcript | null {
+  const matches = [...transcript.text.matchAll(wakeAnywhere)];
+  const last = matches.at(-1);
+  if (!last) return null;
+  const end = last.index! + last[0].length;
+  const after = transcript.text.slice(end).trim();
+  const before = transcript.text.slice(0, last.index).replace(wakeAnywhere, ' ').trim();
+  const text = after || (before.split(/\s+/).length >= 2 ? before : '');
+  return { ...transcript, text, words: undefined };
+}
+
 export function createConversation(onChange: (active: boolean) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active = false;
@@ -69,7 +88,7 @@ export function createConversation(onChange: (active: boolean) => void) {
      * window closes: background talk after a logged set is never treated as a command.
      */
     final(transcript: Transcript, wakePhrase: string) {
-      const woken = afterWakePhrase(transcript, wakePhrase);
+      const woken = afterWakePhrase(transcript, wakePhrase) ?? afterWakeWordAnywhere(transcript);
       if (!woken && !active) return null;
       const command = woken ?? transcript;
       // "Hey Spotr" on its own: listen for the command that follows, no wake phrase needed.

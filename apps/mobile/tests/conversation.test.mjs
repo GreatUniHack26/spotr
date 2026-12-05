@@ -78,3 +78,13 @@ test('set-count chatter is dropped before parsing', async () => {
   assert.equal(withoutSetChatter('I just did my second set of bench 85 kg for six reps'), 'I just did bench 85 kg for six reps');
   assert.equal(withoutSetChatter('bench 80 for 8'), 'bench 80 for 8');
 });
+
+test('the wake word works anywhere in the sentence', async () => {
+  const { afterWakeWordAnywhere } = await import('../src/voice/conversation.ts');
+  const say = text => afterWakeWordAnywhere({ text })?.text ?? null;
+  assert.equal(say('Spotter he spotter I did'), 'I did');
+  assert.equal(say('Century Harry Potter'), '');
+  assert.equal(say('I did 85 for six log that spotter'), 'I did 85 for six log that');
+  assert.equal(say('okay spotter how many sets'), 'how many sets');
+  assert.equal(say('I did 85 for six'), null);
+});

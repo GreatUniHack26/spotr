@@ -21,7 +21,8 @@ import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
 import { duckAudio, mixAudio } from './voice/audioMode';
 import { decideTranscript } from './voice/confidence';
 import { createConversation, isUnexpectedPromptEcho, stripPromptEcho } from './voice/conversation';
-import { deleteAudio, getProxyStatus, synthesize, synthesizePhrase, transcribeAudio, warmPhrases, type CloudSettings } from './voice/elevenlabs';
+import { deleteAudio, getProxyStatus, synthesize, synthesizePhrase, transcribeAudio, understandCommand, warmPhrases, type CloudSettings } from './voice/elevenlabs';
+import { questionText, workoutContext } from './voice/understand';
 import {
   createFeedbackEchoGuard, createVoiceFeedback, localWebVoice, playSavedFeedback, voiceFeedback, watchClipStatus,
   type FeedbackSpeechOptions, type VoiceFeedback,
@@ -131,6 +132,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const awaitingDay = useRef(0);
   /** A set said with a piece missing; Spotr asked for that piece. */
   const setDraft = useRef<SetDraft | null>(null);
+  /** Words Claude couldn't act on yet; joined with the next sentence ("I did" … "85 for six"). */
+  const pendingFragment = useRef<{ text: string; at: number } | null>(null);
   const coachFocus = useRef<Exercise | undefined>(undefined);
   const routinePreview = useRef<WorkoutPlan | null>(null);
   const routineRemoval = useRef<{ request: RoutineRemoval; source: InputSource; deadline: number } | null>(null);
@@ -642,6 +645,8 @@ export function useWorkoutController(openVoice?: () => void) {
     const plain = source === 'voice' ? withoutSetChatter(result.text) : result.text;
     const parseable = plain === result.text ? result : { ...result, text: plain, words: undefined };
     const outcome = parseCommandResult(parseable, exercises, preferences?.weightUnit ?? 'kg', prior);
+    if (source === 'voice' && (!outcome || 'multipleSets' in outcome || ('options' in outcome && !outcome.options.length)) &&
+      !startsKnownExercise(result.text) && await claudeCommand(result.text)) { setParsed(null); return; }
     if (outcome && 'multipleSets' in outcome) {
       setParsed(null);
       const prompt = 'Reps and weight for that set?';
@@ -673,6 +678,7 @@ export function useWorkoutController(openVoice?: () => void) {
       return commitWithFeedback(command, source, 'confirmed');
     }
     const decision = decideTranscript(command, parseable, priorFor(command.intent));
+    if (decision === 'reask' && source === 'voice' && await claudeCommand(result.text)) return;
     if (decision === 'reask') {
       setStatus('I’m not sure about the numbers. Please say the command again.');
       if (source === 'voice') playFeedback(voiceFeedback.reask);
@@ -1023,6 +1029,88 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   /** The answer to "How many reps?" and the like: logs the set once nothing is missing. */
+  /** True when the on-phone reader will start an exercise from this text (no Claude needed). */
+  function startsKnownExercise(text: string) {
+    return !!exerciseNamed(text.replace(/^\s*(?:(?:ok(?:ay)?|now|so|i just said|next)[,\s]+)*(?:(?:we'?re|i'?m|let'?s|let us)\s+)?(?:doing|do|go(?:ing)?(?: to)?|on|to|start|starting)?\s*/i, '')
+      .replace(/\s+(?:now|please|next)[.!?]*$/i, ''), exercises);
+  }
+
+  /**
+   * Claude reads what the on-phone patterns couldn't, against the whole workout, and Spotr
+   * acts on it: log (several identical sets too), start, answer a question, finish, undo.
+   * True when it handled the sentence (including deciding to wait for the rest of it).
+   */
+  async function claudeCommand(text: string): Promise<boolean> {
+    if (!settings || !workout) return false;
+    const held = pendingFragment.current && Date.now() - pendingFragment.current.at < 20_000 ? `${pendingFragment.current.text} ` : '';
+    pendingFragment.current = null;
+    const said = `${held}${text}`.slice(-400);
+    const awaiting = setDraft.current ? slotQuestions[setDraft.current.asking] : awaitingDay.current ? greeting : null;
+    const before = workout.commands.project(await workout.store.listEvents());
+    let actions;
+    try {
+      actions = (await understandCommand(settings, said, workoutContext(before, weightUnit, awaiting))).actions;
+    } catch (error) {
+      voiceLog('understand.error', { message: message(error) });
+      return false;
+    }
+    voiceLog('understand', { said: said.slice(0, 120), actions });
+    actions = actions.filter(action => action.type !== 'none');
+    if (!actions.length) {
+      // Half a thought ("I did…"): keep it and take the next sentence without the wake phrase.
+      pendingFragment.current = { text: said, at: Date.now() };
+      conversation.expectReply();
+      return true;
+    }
+    let current = before?.activeBlock ? { id: before.activeBlock.exercise_id, category: before.activeBlock.category } : undefined;
+    let spoke = false;
+    let saved = false;
+    for (const action of actions) {
+      if (action.type === 'finish') {
+        setStatus(await completeWorkout('voice'));
+        playFeedback(voiceFeedback.beep);
+        return true;
+      }
+      if (action.type === 'undo') {
+        await saveIntent({ kind: 'undo', target: 'set' }, 'voice', 'unreviewed');
+        saved = true;
+        continue;
+      }
+      if (action.type === 'question') {
+        const latest = workout.commands.project(await workout.store.listEvents());
+        const answer = action.question === 'next_exercise'
+          ? latest?.nextExercise ? `Next, ${latest.nextExercise.exercise_name}.` : 'Nothing planned next.'
+          : workoutAnswer(questionText(action), latest, exercises);
+        if (answer) { setStatus(answer); void speak(answer); spoke = true; }
+        continue;
+      }
+      const exercise = action.exercise
+        ? exerciseNamed(action.exercise, exercises) ?? customExercise(newExerciseName(action.exercise) ?? action.exercise, randomUUID)
+        : undefined;
+      if (action.type === 'start') {
+        if (exercise) {
+          await saveIntent({ kind: 'start', exercise }, 'voice', 'unreviewed');
+          current = { id: exercise.id, category: exercise.category };
+          saved = true;
+        }
+        continue;
+      }
+      const onCurrent = !exercise || exercise.id === current?.id;
+      const lastWeight = onCurrent && current?.id === before?.activeBlock?.exercise_id ? prior?.weight : undefined;
+      const weight = action.weight ? { value: action.weight, unit: action.unit ?? weightUnit } : workingWeight?.weight ?? lastWeight;
+      const draft = { ...(exercise && !onCurrent && { exercise }), ...(action.reps && { reps: action.reps }), ...(weight && { weight }) };
+      const slot = nextSlot(draft, { active: current && { exercise_id: current.id, category: current.category }, knownWeight: !!weight });
+      if (slot) { ask({ ...draft, asking: slot, at: Date.now() }); spoke = true; break; }
+      for (let set = 0; set < Math.min(Math.max(action.sets ?? 1, 1), 10); set++) {
+        await commit(draftCommand({ ...draft, asking: 'reps', at: 0 }), 'voice', 'unreviewed');
+      }
+      if (exercise) current = { id: exercise.id, category: exercise.category };
+      saved = true;
+    }
+    if (saved && !spoke) playFeedback(voiceFeedback.beep);
+    return true;
+  }
+
   /** "Start moon jumps" with a name Spotr doesn't know creates that exercise and starts it. */
   async function startNewExercise(text: string, source: InputSource) {
     // Just an exercise name, said naturally ("bench press", "let's do bench press"): start it.
