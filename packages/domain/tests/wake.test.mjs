@@ -9,4 +9,6 @@ test('default wake aliases preserve the command and its confidence', () => {
     assert.deepEqual(afterWakePhrase(transcript, defaultWakePhrase), { text: 'log 6 reps', words: words.slice(-3) });
     assert.equal(afterWakePhrase(transcript, 'hey coach'), null);
   }
+  assert.equal(afterWakePhrase({ text: 'I need a spotter for the bench' }, defaultWakePhrase), null);
+  assert.equal(afterWakePhrase({ text: 'Um, a spotter, log six reps' }, defaultWakePhrase)?.text, 'log six reps');
 });
