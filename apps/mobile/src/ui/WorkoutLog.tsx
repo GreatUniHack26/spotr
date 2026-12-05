@@ -55,7 +55,8 @@ function QuickSet() {
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
   const [unit, setUnit] = useState<'kg' | 'lb'>('kg');
-  const valid = /^\d+(\.\d+)?$/.test(weight) && Number(weight) > 0 && /^\d+$/.test(reps) && Number(reps) > 0;
+  const normalizedWeight = weight.trim().replace(',', '.');
+  const valid = /^\d+(\.\d+)?$/.test(normalizedWeight) && Number.isFinite(Number(normalizedWeight)) && /^\d+$/.test(reps) && Number(reps) > 0;
   return <View style={{ gap: 12 }}>
     <View style={styles.columns}>
       <View style={{ flex: 1, gap: 6 }}><Text style={s.caption}>Weight</Text><TextInput value={weight} onChangeText={setWeight}
@@ -65,7 +66,7 @@ function QuickSet() {
       <View style={{ flex: 1, gap: 6 }}><Text style={s.caption}>Reps</Text><TextInput value={reps} onChangeText={setReps}
         accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="0" placeholderTextColor={colors.quiet} style={[s.input, styles.numberInput]} editable={!app.disabled} /></View>
     </View>
-    <Button label="Add set  +" secondary disabled={app.disabled || !valid} onPress={() => { void app.submit(`${weight} ${unit} for ${reps}`); }} />
+    <Button label="Add set  +" secondary disabled={app.disabled || !valid} onPress={() => { void app.submitIntent({ kind: 'log', metrics: { weight: { value: Number(normalizedWeight), unit }, reps: Number(reps) } }); }} />
   </View>;
 }
 
