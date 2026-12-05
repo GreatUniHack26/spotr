@@ -24,7 +24,8 @@ function VoiceControls({ app, preferences }: {
   app: ReturnType<typeof useWorkout>;
   preferences: NonNullable<ReturnType<typeof useWorkout>['preferences']>;
 }) {
-  const { height } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
+  const largeText = fontScale > 1.2;
   const [leaving, setLeaving] = useState(false);
   const [details, setDetails] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -48,10 +49,10 @@ function VoiceControls({ app, preferences }: {
   return <SafeAreaView style={s.page}>
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
-      <View style={styles.header}>
+      <View style={[styles.header, largeText && styles.headerLarge]}>
         <Wordmark />
-        <View accessibilityLiveRegion="polite" style={styles.sessionLabel}><View style={[styles.dot, recording && { backgroundColor: colors.lime }]} /><Text style={[s.caption, { flexShrink: 1 }]}>{status}</Text></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Voice settings" onPress={() => router.push('/settings')} style={styles.circle}><ControlIcon name="settings" /></Pressable>
+        <View accessibilityLiveRegion="polite" style={[styles.sessionLabel, largeText && { width: '100%' }]}><View style={[styles.dot, recording && { backgroundColor: colors.lime }]} /><Text style={[s.caption, { flexShrink: 1 }]}>{status}</Text></View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Voice settings" onPress={() => router.push('/settings')} style={[styles.circle, largeText && styles.settingsLarge]}><ControlIcon name="settings" /></Pressable>
       </View>
       <View style={styles.center}>
         {!typing && <>
@@ -101,6 +102,8 @@ function VoiceControls({ app, preferences }: {
 const styles = StyleSheet.create({
   page: { flex: 1, width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 20 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, gap: 8 },
+  headerLarge: { flexDirection: 'column', alignItems: 'flex-start', gap: 12 },
+  settingsLarge: { position: 'absolute', top: 12, right: 0 },
   sessionLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
   dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.quiet },
   center: { flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
