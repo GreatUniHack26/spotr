@@ -1,0 +1,60 @@
+import type { Transcript } from '@spotr/domain';
+import { requireOptionalNativeModule } from 'expo';
+import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
+import { normalizeConfidence, type Capture, type SpeechRecognizer } from './recognizer';
+
+async function loadNative(): Promise<typeof ExpoSpeechRecognitionModule | null> {
+  if (!requireOptionalNativeModule('ExpoSpeechRecognition')) return null;
+  return (await import('expo-speech-recognition')).ExpoSpeechRecognitionModule;
+}
+
+export const localRecognizer: SpeechRecognizer = {
+  async start({ saveAudio, onTranscript }): Promise<Capture | null> {
+    const native = await loadNative();
+    if (!native?.supportsOnDeviceRecognition() || !native.isRecognitionAvailable()) return null;
+    const permission = await native.requestPermissionsAsync();
+    if (!permission.granted) return null;
+    let transcript: Transcript | null = null;
+    let uri: string | null = null;
+    let resolveEnd: () => void = () => {};
+    const ended = new Promise<void>(resolve => { resolveEnd = resolve; });
+    let finished = false;
+    const finish = () => {
+      finished = true;
+      resolveEnd();
+    };
+    const listeners = [
+      native.addListener('result', event => {
+        const result = event.results[0];
+        if (!result?.transcript) return;
+        const words = event.isFinal ? result.segments.map(segment => ({
+          text: segment.segment, confidence: normalizeConfidence(segment.confidence),
+        })) : undefined;
+        transcript = { text: result.transcript, words };
+        onTranscript(result.transcript);
+      }),
+      native.addListener('audioend', event => { uri = event.uri; }),
+      native.addListener('end', finish),
+    ];
+    try {
+      native.start({
+        lang: 'en-US', interimResults: true, maxAlternatives: 1, requiresOnDeviceRecognition: true,
+        recordingOptions: { persist: saveAudio && native.supportsRecording() },
+      });
+    } catch (error) {
+      listeners.forEach(listener => listener.remove());
+      throw error;
+    }
+    return {
+      async stop() {
+        if (!finished) native.stop();
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([ended, new Promise<void>(resolve => { timeout = setTimeout(resolve, 2500); })]);
+        clearTimeout(timeout);
+        if (!finished) native.abort();
+        listeners.forEach(listener => listener.remove());
+        return { transcript, uri };
+      },
+    };
+  },
+};

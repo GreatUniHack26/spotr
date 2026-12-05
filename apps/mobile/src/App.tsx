@@ -1,22 +1,351 @@
-import { EVENT_SCHEMA_VERSION } from '@spotr/domain';
+import {
+  decide, lastSet, makeWorkoutCommands, metricsFor, parseCommand,
+  type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent,
+} from '@spotr/domain';
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
+import { randomUUID } from 'expo-crypto';
+import * as Speech from 'expo-speech';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { exercises, openStore } from './data';
+import { deleteAudio, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
+import { localRecognizer } from './voice/local';
+import { FallbackRecognizer } from './voice/recognizer';
+
+const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
+const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.';
+
+function describe(intent: Intent) {
+  if (intent.kind === 'start') return intent.exercise ? `Start ${intent.exercise.name}` : 'Start workout';
+  if (intent.kind === 'undo') return 'Undo last action';
+  if (intent.kind === 'same') return 'Repeat last set';
+  if (!('metrics' in intent)) return '';
+  const { reps, weight } = intent.metrics;
+  return [intent.kind === 'log' ? 'Log' : 'Correct to', reps === undefined ? '' : `${reps} reps`,
+    weight ? `${weight.value} ${weight.unit}` : ''].filter(Boolean).join(' ');
+}
 
 export default function App() {
+  const [commands, setCommands] = useState<WorkoutCommands | null>(null);
+  const [events, setEvents] = useState<WorkoutEvent[]>([]);
+  const [status, setStatus] = useState('Opening local SQLite…');
+  const [input, setInput] = useState('');
+  const [transcript, setTranscript] = useState('');
+  const [parsed, setParsed] = useState<Parsed | null>(null);
+  const [pending, setPending] = useState<Parsed | null>(null);
+  const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'busy'>('idle');
+  const [cloud, setCloud] = useState(false);
+  const [token, setToken] = useState('');
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const beep = useAudioPlayer(require('../assets/command-beep.wav'));
+  const spoken = useAudioPlayer(null);
+  const feedbackVersion = useRef(0);
+  const busy = useRef(false);
+  const audioUri = useRef<string | null>(null);
+  const capture = useRef<Awaited<ReturnType<FallbackRecognizer['start']>>>(null);
+  const captureTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const state = commands?.project(events) ?? null;
+  const previous = lastSet(state);
+  const prior = previous ? metricsFor(previous.record) : undefined;
+  const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL ||
+    (Platform.OS === 'web' ? globalThis.location.origin : '');
+  const settings: CloudSettings | null = cloud && endpoint && token.trim() ? { endpoint, token: token.trim() } : null;
+
+  useEffect(() => {
+    let active = true;
+    openStore().then(async repository => {
+      const saved = await repository.listEvents();
+      if (!active) return;
+      setCommands(makeWorkoutCommands(repository, {
+        uuid: randomUUID, now: () => new Date().toISOString(),
+        timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      }));
+      setEvents(saved);
+      setStatus('Ready. Your workout is stored on this device.');
+    }).catch(error => { if (active) setStatus(message(error)); });
+    return () => {
+      active = false;
+      clearTimeout(captureTimeout.current);
+      void capture.current?.stop(true).catch(() => {});
+      void Speech.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    const listener = spoken.addListener('playbackStatusUpdate', playback => {
+      if (playback.didJustFinish && audioUri.current) {
+        deleteAudio(audioUri.current);
+        audioUri.current = null;
+      }
+    });
+    return () => {
+      listener.remove();
+      if (audioUri.current) deleteAudio(audioUri.current);
+    };
+  }, [spoken]);
+
+  function stopFeedback() {
+    feedbackVersion.current++;
+    void Speech.stop();
+    spoken.pause();
+    if (audioUri.current) {
+      deleteAudio(audioUri.current);
+      audioUri.current = null;
+    }
+  }
+
+  async function speak(text: string) {
+    stopFeedback();
+    const version = feedbackVersion.current;
+    if (settings) {
+      try {
+        const uri = await synthesize(settings, text);
+        if (version !== feedbackVersion.current) {
+          deleteAudio(uri);
+          return;
+        }
+        audioUri.current = uri;
+        spoken.replace(uri);
+        spoken.play();
+        return;
+      } catch {
+        // The confirmation chip remains available even without audio.
+      }
+    }
+    if (version !== feedbackVersion.current) return;
+    if (Platform.OS === 'web') {
+      const system = globalThis.speechSynthesis;
+      const voice = system?.getVoices().find(voice => voice.localService && voice.lang.startsWith('en'));
+      if (voice) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.voice = voice;
+        system.speak(utterance);
+      }
+    } else {
+      Speech.speak(text, { language: 'en-US' });
+    }
+  }
+
+  async function commit(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
+    if (!commands) return;
+    const event = await commands.execute(command.intent, state, source, review);
+    setEvents(existing => [...existing, event]);
+    setStatus(review === 'check_me' ? 'Saved · check me' : 'Saved on this device.');
+  }
+
+  async function handle(result: Transcript, source: Source) {
+    setTranscript(result.text);
+    const command = parseCommand(result, exercises);
+    setParsed(command);
+    if (!command) {
+      setStatus(`Command not recognized. ${hint}`);
+      if (source === 'voice') void speak('I didn’t recognize that. Please try again.');
+      return;
+    }
+    if (source === 'manual') return commit(command, source, 'confirmed');
+    const decision = decide(command, prior);
+    if (decision === 'reask') {
+      setStatus('I’m not sure about the numbers. Please say the command again.');
+      void speak('Please repeat the command.');
+    } else if (decision === 'confirm') {
+      setPending(command);
+      setStatus('Check the command before it is saved.');
+      void speak(`Did you mean: ${describe(command.intent)}?`);
+    } else {
+      await commit(command, source, decision === 'check_me' ? 'check_me' : 'unreviewed');
+      if (decision === 'beep') {
+        await beep.seekTo(0).catch(() => {});
+        beep.play();
+      } else {
+        void speak('Saved. Please check that set.');
+      }
+    }
+  }
+
+  async function stopVoice() {
+    const session = capture.current;
+    if (!session) return;
+    capture.current = null;
+    clearTimeout(captureTimeout.current);
+    setPhase('busy');
+    setStatus('Processing command…');
+    try {
+      const result = await session.stop();
+      if (result) await handle(result, 'voice');
+      else setStatus('No speech recognized. Try again or type a command.');
+    } catch (error) {
+      setStatus(message(error));
+    } finally {
+      setPhase('idle');
+      busy.current = false;
+    }
+  }
+
+  async function startVoice() {
+    if (busy.current || !commands || pending) return;
+    busy.current = true;
+    setPhase('starting');
+    stopFeedback();
+    setTranscript('');
+    setParsed(null);
+    setStatus('Starting microphone…');
+    try {
+      await setAudioModeAsync({ playsInSilentMode: true });
+      const recognizer = new FallbackRecognizer(
+        localRecognizer, {
+          async start() {
+            const permission = await requestRecordingPermissionsAsync();
+            if (!permission.granted) throw new Error('Microphone permission was denied. You can still type a command.');
+            await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+            try {
+              await recorder.prepareToRecordAsync();
+              recorder.record();
+            } catch (error) {
+              await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+              throw error;
+            }
+            return {
+              async stop() {
+                try {
+                  await recorder.stop();
+                  return { transcript: null, uri: recorder.uri };
+                } finally {
+                  await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+                }
+              },
+            };
+          },
+        },
+        uri => {
+          if (!settings) throw new Error('Cloud voice is disabled.');
+          return transcribeAudio(settings, uri);
+        },
+        deleteAudio,
+        result => {
+          const command = parseCommand(result, exercises);
+          return !command || Object.values(command.confidence).some(score => score === null) || decide(command, prior) === 'reask';
+        },
+        Platform.OS === 'web',
+      );
+      capture.current = await recognizer.start({ saveAudio: !!settings, onTranscript: setTranscript });
+      if (!capture.current) throw new Error('On-device recognition is unavailable. Type a command or enable the optional voice service.');
+      setPhase('recording');
+      setStatus('Listening… tap Stop to process the command.');
+      captureTimeout.current = setTimeout(() => { void stopVoice(); }, 12_000);
+    } catch (error) {
+      setStatus(message(error));
+      setPhase('idle');
+      busy.current = false;
+    }
+  }
+
+  async function submit() {
+    if (!commands || !input.trim() || busy.current || pending) return;
+    busy.current = true;
+    setPhase('busy');
+    stopFeedback();
+    try {
+      await handle({ text: input.trim() }, 'manual');
+      setInput('');
+    } catch (error) {
+      setStatus(message(error));
+    } finally {
+      busy.current = false;
+      setPhase('idle');
+    }
+  }
+
+  async function accept() {
+    if (!pending || busy.current) return;
+    busy.current = true;
+    setPhase('busy');
+    stopFeedback();
+    setPending(null);
+    try {
+      await commit(pending, 'voice', 'confirmed');
+      void speak('Saved.');
+    } catch (error) {
+      setStatus(message(error));
+    } finally {
+      busy.current = false;
+      setPhase('idle');
+    }
+  }
+
+  const disabled = !commands || phase !== 'idle' || !!pending;
   return (
-    <View style={styles.container}>
-      <Text accessibilityRole="header">Spotr</Text>
-      <Text>Development build · Event contract v{EVENT_SCHEMA_VERSION}</Text>
-      <StatusBar style="auto" />
-    </View>
+    <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <StatusBar style="dark" />
+      <Text style={styles.title} accessibilityRole="header">Spotr</Text>
+      <Text style={styles.muted}>Local-first workout voice tester</Text>
+      <View style={styles.card}>
+        <Text style={styles.heading} accessibilityRole="header">Command</Text>
+        <Text style={styles.muted}>{hint}</Text>
+        <Button label={phase === 'recording' ? 'Stop listening' : 'Start listening'} disabled={phase !== 'recording' && disabled}
+          action={() => { void (phase === 'recording' ? stopVoice() : startVoice()); }} />
+        <TextInput style={styles.input} placeholder="Type a workout command" accessibilityLabel="Workout command"
+          value={input} onChangeText={setInput} onSubmitEditing={() => { void submit(); }} editable={!disabled} />
+        <Button label="Run typed command" disabled={disabled || !input.trim()} action={() => { void submit(); }} />
+        <Text style={styles.muted} accessibilityLiveRegion="polite">{status}</Text>
+        {!!transcript && <Text style={styles.body}>Transcript: {transcript}</Text>}
+        {!!parsed && <Text style={styles.body}>Command: {describe(parsed.intent)}{Object.entries(parsed.confidence)
+          .map(([metric, score]) => ` · ${metric}: ${score === null ? 'unknown' : `${Math.round(score)}%`}`).join('')}</Text>}
+        {!!pending && <View style={styles.row}>
+          <Button label="Confirm command" action={() => { void accept(); }} />
+          <Button label="Cancel" action={() => { stopFeedback(); setPending(null); setStatus('Command discarded.'); }} />
+        </View>}
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.heading} accessibilityRole="header">Current workout</Text>
+        {!state && <Text style={styles.muted}>No active workout yet.</Text>}
+        {state?.blocks.map(block => <View key={block.id} style={styles.details}>
+          <Text style={styles.body}>{block.exercise_name}{state.activeBlock?.id === block.id ? ' · active' : ''}</Text>
+          {state.sets.filter(set => set.record.block_id === block.id).map(({ record }) => {
+            const { reps, weight } = metricsFor(record);
+            return <Text key={record.id} style={styles.muted}>
+              {reps} reps{weight ? ` × ${weight.value} ${weight.unit}` : ''}{record.review_state === 'check_me' ? ' · check me' : ''}
+            </Text>;
+          })}
+        </View>)}
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.heading} accessibilityRole="header">Event log · {events.length}</Text>
+        {!events.length && <Text style={styles.muted}>No events yet.</Text>}
+        {[...events].reverse().slice(0, 20).map(event => <Text style={styles.muted} key={event.id}>
+          #{event.lamport} {event.event_type === 'command' ? event.payload.operations
+            .map(op => op.op === 'set.put' && op.corrects_event_id ? 'set.correct' : op.op).join(', ') : event.event_type}
+        </Text>)}
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.heading} accessibilityRole="header">Optional ElevenLabs voice</Text>
+        <Text style={styles.muted}>When enabled, low-confidence or unsupported recognition sends the recording to ElevenLabs. Spoken feedback sends the prompt text. Your workout stays in local SQLite.</Text>
+        <Switch value={cloud} onValueChange={setCloud} disabled={phase !== 'idle'} accessibilityLabel="Enable ElevenLabs voice" />
+        {cloud && (endpoint ? <TextInput style={styles.input} placeholder="Tester access token" accessibilityLabel="Tester access token"
+          secureTextEntry autoCapitalize="none" autoCorrect={false} value={token} onChangeText={setToken} editable={phase === 'idle'} />
+          : <Text style={styles.muted}>No voice service URL is configured in this build.</Text>)}
+      </View>
+    </ScrollView>
   );
 }
 
+function Button({ label, action, disabled = false }: { label: string; action: () => void; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={action}
+    style={[styles.button, disabled && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  page: { flex: 1, backgroundColor: '#f6f7f9' },
+  content: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 62, paddingBottom: 36, gap: 14 },
+  title: { fontSize: 38, fontWeight: '800', color: '#142539' },
+  heading: { fontSize: 19, fontWeight: '700', color: '#142539' },
+  body: { fontSize: 16, color: '#142539' },
+  muted: { fontSize: 15, color: '#425268', lineHeight: 21 },
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, gap: 10 },
+  row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  details: { gap: 4 },
+  input: { minHeight: 46, padding: 10, borderColor: '#78889c', borderWidth: 1, borderRadius: 8, color: '#142539' },
+  button: { minHeight: 44, padding: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: '#104b75' },
+  disabled: { opacity: 0.48 },
+  buttonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });

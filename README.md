@@ -3,7 +3,7 @@
 Local-first strength and cardio logging in a React Native app for iOS and Android.
 Starting a workout enables hands-free listening, including while the screen is
 locked or the app is in the background. Listening can be paused and stops when
-the workout ends. These are MVP requirements; the current app is a development scaffold, without workout or listening features.
+the workout ends. These are MVP requirements; the current client tester uses foreground push-to-talk.
 
 The initial database foundation is ready for domain models and `WorkoutStore`:
 
@@ -26,8 +26,42 @@ The initial database foundation is ready for domain models and `WorkoutStore`:
   [DPIA](docs/privacy/dpia.md), [notices v1](docs/privacy/consent-notices/v1.md),
   [retention and erasure](docs/privacy/retention-and-erasure.md)
 
-See the data model for setup and schema tests. Auth, sync, STT providers and runtime domain
-models are not implemented yet; mobile and API scaffolds provide the build foundation.
+See the data model for setup and schema tests. Auth and sync are not part of the client voice tester.
+
+## Try the client voice pipeline
+
+Install the workspace dependencies with Node and pnpm as described in [local development](docs/development.md).
+
+| Surface | How to run |
+| --- | --- |
+| Expo Go on iPhone | Run `pnpm --filter @spotr/mobile start:go` and scan the QR with an SDK 58 Expo Go client. Typed commands work without configuration; Expo Go needs the optional ElevenLabs service for microphone commands because it does not bundle native recognition. |
+| Expo iOS development build | Run `pnpm ios`. The development build can use iOS on-device speech recognition when the locale is supported. |
+| Safari PWA | Run `pnpm --filter @spotr/mobile build:pwa`, then `pnpm --filter @spotr/mobile serve:pwa` and open `http://localhost:4173`. For a phone, serve the same build on HTTPS; in Safari use **Share → Add to Home Screen**. Safari versions without on-device Web Speech need the optional service for microphone commands. |
+| TestFlight | `apps/mobile/eas.json` has a `testflight` profile with deliberately invalid Apple account/app/team placeholders. Keep the existing iOS bundle ID provisionally; verify ownership, link the EAS project, replace the placeholders, and configure Apple signing and submit credentials before building or submitting. |
+
+Try `start bench press` → `60 kg for 8` → `that was 7 reps` → `same again` → `undo`.
+Reload to verify that the workout and append-only event log reopen from local SQLite. Typed commands are deliberate edits
+and bypass speech confidence checks. Voice uses push-to-talk; a confirmation chip is always available when confirmation is requested.
+
+For optional ElevenLabs Scribe and generated speech, configure the tester proxy using `apps/mobile/.env.example`.
+Keep the ElevenLabs API key on the server only; Expo public variables are embedded in the app.
+For Expo, set the public URL of the HTTPS proxy (omit it for a same-origin PWA).
+Enable ElevenLabs in the tester and enter the separate tester access token. Do not distribute the
+proxy or reuse the tester token for production. Without the proxy, typed commands and supported native
+on-device recognition/feedback still work. Cloud commands send the current recording or confirmation prompt
+only after opt-in; Spotr does not save recordings or raw transcripts in workout events.
+The proxy requests ElevenLabs zero-retention mode, which requires an eligible account. Complete the
+provider privacy/consent review before enabling it for a pilot.
+
+**Integration:** `packages/domain/src/voice.ts` turns recognition results into typed intents and decisions.
+`apps/mobile/src/voice` handles capture, fallback, confidence normalization, and cloud feedback.
+`WorkoutCommands` in `packages/domain/src/workout.ts` is where the teammate’s logging service
+can replace the tester’s basic command compiler and projection; the UI calls `execute` and `project`.
+`WorkoutStore` is the persistence boundary; its SQLite implementation in `apps/mobile/src/data/store.ts`
+uses the accepted v1 migration on both surfaces (Expo SQLite on iOS, sql.js persisted to IndexedDB on web).
+Regenerate its bundled migration/catalogue with
+`python3 scripts/catalogue/bundle_client.py <verified-Free-Exercise-DB-snapshot>`.
+The tester does not implement sign-in, sync, or background listening.
 
 ## Development
 

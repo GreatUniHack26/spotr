@@ -20,6 +20,18 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.avalanchetech.spotr"
     },
-    "scheme": "spotr"
+    "scheme": "spotr",
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      ["expo-audio", { "microphonePermission": "Allow Spotr to record workout voice commands." }],
+      "expo-sqlite",
+      ["expo-speech-recognition", {
+        "microphonePermission": "Allow Spotr to hear workout voice commands.",
+        "speechRecognitionPermission": "Allow Spotr to recognize workout voice commands on your device."
+      }]
+    ]
   }
 }

@@ -1,0 +1,19 @@
+{
+  "build": {
+    "testflight": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "node": "26.3.0",
+      "pnpm": "11.11.0"
+    }
+  },
+  "submit": {
+    "testflight": {
+      "ios": {
+        "appleId": "replace-with-apple-id@example.invalid",
+        "ascAppId": "0000000000",
+        "appleTeamId": "0000000000"
+      }
+    }
+  }
+}

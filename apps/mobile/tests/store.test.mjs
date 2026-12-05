@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { makeWorkoutCommands, metricsFor, parseCommand } from '@spotr/domain';
+import { createStore } from '../src/data/store.ts';
+
+const migration = await readFile(new URL('../../../database/sqlite/001_initial.sql', import.meta.url), 'utf8');
+const assets = JSON.parse(await readFile(new URL('../src/data/clientAssets.json', import.meta.url), 'utf8'));
+const now = () => '2026-12-05T09:00:00.000Z';
+
+function connect(file) {
+  const database = new DatabaseSync(file);
+  return {
+    close: () => database.close(),
+    execAsync: sql => database.exec(sql),
+    getFirstAsync: (sql, params = []) => database.prepare(sql).get(...params) ?? null,
+    getAllAsync: (sql, params = []) => database.prepare(sql).all(...params),
+    runAsync: (sql, params) => database.prepare(sql).run(...params),
+    async withTransactionAsync(task) {
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        await task();
+        database.exec('COMMIT');
+      } catch (error) {
+        database.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+}
+
+test('applies the accepted migration, reopens durable data and replays correction, same again and undo', async () => {
+  assert.equal(assets.migration, migration);
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-sqlite-'));
+  let db = connect(join(directory, 'workout.db'));
+  try {
+    const store = await createStore(db, assets.migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = async text => commands.execute(parseCommand({ text }, assets.exercises).intent,
+      commands.project(await store.listEvents()), 'manual', 'confirmed');
+    const start = await run('start bench press');
+    const set = await run('60 kg for 8');
+    const correction = await run('that was 7 reps');
+    assert.equal(correction.payload.operations[0].corrects_event_id, set.id);
+    assert.equal(correction.payload.operations[0].set.id, set.payload.operations[0].set.id);
+    await run('same again');
+    await run('undo');
+    const undoCorrection = await run('undo');
+    assert.equal(undoCorrection.target_event_id, correction.id);
+    const before = await store.listEvents();
+    assert.deepEqual(before.map(event => event.lamport), [1, 2, 3, 4, 5, 6]);
+    assert.ok(before.every(event => event.owner_id === start.owner_id && event.device_id === start.device_id));
+    assert.throws(() => db.execAsync('UPDATE events SET lamport = 100'), /append-only/);
+    await assert.rejects(store.append(start.stream_id, { event_type: 'undo', target_event_id: randomUUID(), payload: {} }));
+    db.close();
+    db = connect(join(directory, 'workout.db'));
+    const reopened = await createStore(db, assets.migration, randomUUID, now);
+    assert.deepEqual(await reopened.listEvents(), before);
+    const workout = commands.project([...before].reverse());
+    assert.equal(workout?.sets.length, 1);
+    assert.deepEqual(metricsFor(workout.sets[0].record), { reps: 8, weight: { value: 60, unit: 'kg' } });
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
