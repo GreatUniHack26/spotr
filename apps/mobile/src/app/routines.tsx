@@ -136,7 +136,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
     <Text style={s.title} accessibilityRole="header">Routines</Text>
     <View style={s.gap}>
       <Button label={activeWorkout ? 'Resume workout' : 'Start empty workout'} onPress={() => router.push('/workout')} />
-      <Button secondary label={app.phase === 'recording' ? 'Voice active' : 'Open voice'} onPress={() => router.push('/voice')} />
+      <Button secondary label={app.phase === 'recording' ? app.cloudWakeListening ? 'Cloud mic on' : 'Voice active' : 'Open voice'} onPress={() => router.push('/voice')} />
     </View>
     {loadError ? <View style={s.card}>
       <Text style={s.heading}>Could not load routines</Text>
