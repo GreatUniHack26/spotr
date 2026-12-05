@@ -1,7 +1,7 @@
 import type { Projection, WorkoutEvent } from '@spotr/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { adjustRestTimer, restCompletionMs, restTimerAfterCommit, restoreRestTimer, type RestDuration, type RestTimer } from '../restTimer';
+import { adjustRestTimer, restCompletionMs, restTimerAfterCommit, restoreRestTimer, type RestTimer } from '../restTimer';
 import { saveRestDeadline } from './storage';
 
 export function useRestTimer(announceEnd: () => void) {
@@ -50,8 +50,8 @@ export function useRestTimer(announceEnd: () => void) {
   return {
     timer,
     restore,
-    afterCommit(event: WorkoutEvent, workout: Projection | null, duration: RestDuration) {
-      update(restTimerAfterCommit(current.current, event, workout, duration, Date.now()));
+    afterCommit(event: WorkoutEvent, workout: Projection | null) {
+      update(restTimerAfterCommit(current.current, event, workout, Date.now()));
     },
     adjust(direction: -1 | 1) {
       if (current.current) update(adjustRestTimer(current.current, direction, Date.now()));
