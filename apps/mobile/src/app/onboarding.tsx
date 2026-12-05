@@ -9,6 +9,10 @@ export default function Onboarding() {
   const step = parameter === '2' ? 2 : parameter === '3' ? 3 : 1;
   const { preferences, updatePreferences, preferenceError, onboardingSound: sound, setOnboardingSound: setSound } = useWorkout();
   const [saving, setSaving] = useState(false);
+  function leaveTour() {
+    setSound(preferences?.feedbackEnabled ?? true);
+    router.replace('/settings');
+  }
   async function finish() {
     setSaving(true);
     if (await updatePreferences({ onboarded: true, feedbackEnabled: sound })) router.replace('/');
@@ -18,7 +22,7 @@ export default function Onboarding() {
     <View style={s.header}>
       <Wordmark />
       {step > 1 || preferences?.onboarded ? <Pressable style={s.back} accessibilityRole="button" accessibilityLabel="Back"
-        onPress={() => step > 1 ? router.replace({ pathname: '/onboarding', params: { step: String(step - 1) } }) : router.replace('/settings')}>
+        onPress={() => step > 1 ? router.replace({ pathname: '/onboarding', params: { step: String(step - 1) } }) : leaveTour()}>
         <Text style={s.muted}>‹  Back</Text>
       </Pressable> : <Text style={s.caption}>Made for the set.</Text>}
     </View>
