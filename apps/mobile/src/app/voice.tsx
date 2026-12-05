@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
   activeMic: { backgroundColor: colors.lime, borderColor: colors.lime },
   end: { width: 54, height: 54, backgroundColor: '#252528' },
   icon: { fontSize: 22, color: colors.text },
-  send: { width: 36, height: 36, marginRight: 8, backgroundColor: colors.lime, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 44, height: 44, flexShrink: 0, marginRight: 8, backgroundColor: colors.lime, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   sendText: { color: colors.ink, fontSize: 22 },
-  sound: { paddingVertical: 8, paddingLeft: 16, minHeight: 36 },
+  sound: { paddingVertical: 8, paddingLeft: 16, minHeight: 44 },
 });
