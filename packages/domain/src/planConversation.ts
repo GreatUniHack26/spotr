@@ -17,6 +17,7 @@ const negated = (text: string) => /\b(?:don't|don’t|do not|not|never)\b/i.test
 const planNoun = /\b(?:plan|routine|(?:weekly|\d+[- ]day) workout schedule)\b/i;
 const pastPerformance = /^(?:i|we)\s+(?:did|performed|completed|finished|logged)\b/i;
 const planObject = /^(?:i|we)\s+(?:did|performed|completed|finished|logged|made|built|created|designed)\s+(?:(?:a|the|my|our|this)\s+)?(?:workout\s+)?plan\b/i;
+const afterWorkoutReport = /^(?:i|we)\s+(?:finished|completed)\s+(?:(?:my|our|the|this)\s+)?(?:workout|session)\s*[,;.!]\s*(?:and\s+)?(.+)$/i;
 const create = /\b(?:create|make|build|design|set up|put together|plan out|save|give me|help me with|i (?:need|want|would like)|i['’]d like)\b/i;
 const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
 const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
@@ -61,6 +62,10 @@ function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[
 }
 
 export function planConversation(raw: string, previous: PlanDraft | null, catalogue: readonly Exercise[]): Reply | null {
+  const nextRequest = afterWorkoutReport.exec(raw.trim())?.[1];
+  if (nextRequest && create.test(nextRequest) && planNoun.test(nextRequest)) {
+    return planConversation(nextRequest, previous, catalogue);
+  }
   const text = numeric(raw).trim();
   const isPlanTarget = targetPattern.test(text);
   const describedPlan = planObject.exec(text);
