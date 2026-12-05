@@ -11,7 +11,7 @@ import { Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, type Preferences } from './ui/preferences';
 import { loadPreferences, savePreferences } from './ui/storage';
 import { openStore } from './data';
-import { commitCommand } from './data/commands';
+import { commitCommand, setActiveExerciseRest } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
 import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
 import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
@@ -747,6 +747,13 @@ export function useWorkoutController(openVoice?: () => void) {
     state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
     plans,
     saveRoutine: (plan: WorkoutPlan, id?: string, version?: string) => persistRoutine(plan, 'manual', id, version),
+    setExerciseRest(blockId: string, restSeconds?: number) {
+      return runPlanButton(async () => {
+        if (!workout) return '';
+        setEvents(await setActiveExerciseRest(workout.store, blockId, restSeconds));
+        return 'Rest updated for this workout.';
+      });
+    },
     startPlan: (id: string) => runPlanButton(() => startSavedPlan(id)),
     finishWorkout: () => runPlanButton(() => completeWorkout('manual')),
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,

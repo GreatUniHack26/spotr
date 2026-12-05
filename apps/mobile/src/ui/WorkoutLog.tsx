@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, s } from './components';
+import { ExerciseRestPicker } from './ExerciseRestPicker';
 import { exerciseSetRows, metricsInUnit, weightText, type WeightUnit } from '../workoutPresentation';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
@@ -13,6 +14,8 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
   return <View style={styles.exercise} accessibilityLiveRegion="polite">
     <View style={s.spread}><View style={{ flex: 1, gap: 4 }}>
       <Text style={[s.heading, s.accent]}>{block.exercise_name}</Text>
+      {!compact && <ExerciseRestPicker key={block.id} exerciseName={block.exercise_name} restSeconds={block.restSeconds}
+        disabled={app.disabled} onChange={seconds => { void app.setExerciseRest(block.id, seconds); }} />}
     </View></View>
     <SetTable state={app.state} exerciseId={block.exercise_id} unit={app.preferences?.weightUnit ?? 'kg'} compact={compact} />
     {!compact && <QuickSet key={block.id} />}
