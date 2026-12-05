@@ -141,6 +141,11 @@ test('rep targets in questions and alternative requests do not log completed set
   }
 });
 
+test('an alternative question mentioning a set count goes to coaching', () => {
+  const text = 'The leg press is busy, what can I do for 3 sets?';
+  assert.match(coachRequest(text, undefined, undefined, new Map(), 'kg')?.reply ?? '', /Instead of Leg Press/);
+});
+
 test('strength estimates anchor singles, bound rep extrapolation and account for reserve', () => {
   const estimates = oneRepMaxEstimates(100, 5);
   assert.equal(Object.keys(estimates).length, 6);

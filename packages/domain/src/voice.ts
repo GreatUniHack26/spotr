@@ -176,7 +176,7 @@ export function parseCommandResult(
     }
     return parseCommandResult({ ...transcript, text: retained.join(' '), words: aligned ? retainedWords : undefined },
       catalogue, defaultUnit, previous);
-  }
+  };
   if (logClause && logClauses.some(isEquipmentNote)) return parseWithoutClauses(isEquipmentNote);
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
   const isQuestionClause = (clause: string) => questionLead.test(normalizeRequest(tokens(clause).join(' ')));
@@ -209,20 +209,6 @@ export function parseCommandResult(
   const command = preface ? normalizeRequest(tokens(transcript.text.slice(preface.length)).join(' ')) : request;
   const correctionCommand = command.replace(correctionFillers, '');
   if (/ \bactually\b/.test(correctionCommand)) return { multipleSets: true };
-  for (let from = 0; from < words.length; from++) {
-    if (!startsNumber(words[from])) continue;
-    const count = readNumber(words, from);
-    if (!count) continue;
-    const { to, value } = count;
-    const afterCount = words.slice(to, to + 3).join(' ');
-    const remaining = /^(?:left|remaining)$/.test(words[to + 1]);
-    const completed = performedSetCount.test(words.slice(0, from).join(' '));
-    if ((value > 1 && words[to] === 'sets' && (!remaining || completed)) ||
-      (mentionsWarmup && /^(?:(?:warm ?ups?|working) )?sets?\b/.test(afterCount))) return { multipleSets: true };
-    const multiplier = words[to] === 'x' ? readNumber(words, to + 1) : undefined;
-    if (multiplier && !Object.hasOwn(unitNames, words[multiplier.to])) return { multipleSets: true };
-    from = to - 1;
-  }
   if (request === 'undo' || request === 'scratch that') return action({ kind: 'undo' });
   if (/^undo (?:last )?set$/.test(request)) return action({ kind: 'undo', target: 'set' });
   if (/^(?:undo|scratch|take that back|remove|delete)\b/.test(request)) return null;
@@ -252,11 +238,25 @@ export function parseCommandResult(
   if (correction && ordinalSet.test(request)) return unclear;
   if (!correction) {
     const question = /\?\s*$/.test(transcript.text) ||
-      /,\s*(?:can|could|should|may|would)\s+(?:i|we)\b/i.test(transcript.text) ||
+      logClauses.some(isQuestionClause) ||
       transcript.text.split(/[.!?;]\s+/).some(clause =>
-        /^(?:what|which|how|where|when|why|(?:can|could|should|may|would) (?:i|we))\b/.test(normalizeRequest(tokens(clause).join(' '))));
+        /^which\b/.test(normalizeRequest(tokens(clause).join(' '))));
     const alternative = /\b(?:what else|alternatives? to|substitutes? for|replacement for)\b/.test(request);
     if (!logClause && (question || alternative)) return null;
+  }
+  for (let from = 0; from < words.length; from++) {
+    if (!startsNumber(words[from])) continue;
+    const count = readNumber(words, from);
+    if (!count) continue;
+    const { to, value } = count;
+    const afterCount = words.slice(to, to + 3).join(' ');
+    const remaining = /^(?:left|remaining)$/.test(words[to + 1]);
+    const completed = performedSetCount.test(words.slice(0, from).join(' '));
+    if ((value > 1 && words[to] === 'sets' && (!remaining || completed)) ||
+      (mentionsWarmup && /^(?:(?:warm ?ups?|working) )?sets?\b/.test(afterCount))) return { multipleSets: true };
+    const multiplier = words[to] === 'x' ? readNumber(words, to + 1) : undefined;
+    if (multiplier && !Object.hasOwn(unitNames, words[multiplier.to])) return { multipleSets: true };
+    from = to - 1;
   }
   const named = correction ? undefined : findLogExercises(words, catalogue);
   const permitsBareCount = named?.options.every(exercise => exercise.repBased !== false) ?? true;
