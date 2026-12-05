@@ -91,3 +91,40 @@ test('a wake phrase cannot remove a bare correction action or ambiguous exercise
   assert.equal(parseCommandResult(weightedPrefix, catalogue).options.length, 2);
   assert.equal(prepare(weightedPrefix, 'lift 20kg', undefined, catalogue).text, 'press 8 reps');
 });
+
+test('a wake prefix must not narrow an existing exercise ambiguity', () => {
+  const spoken = { text: 'squat to calf raise, eight reps' };
+  assert.equal(parseCommandResult(spoken, defaultExerciseCatalogue).options.length, 2);
+  assert.equal(prepare(spoken, 'squat'), spoken);
+});
+
+test('a wake prefix must not remove a qualifier confirmation even when exercise IDs match', () => {
+  const spoken = { text: 'incline push-ups, eight reps' };
+  const bare = parseCommandResult(spoken, defaultExerciseCatalogue);
+  const stripped = parseCommandResult({ text: 'push-ups, eight reps' }, defaultExerciseCatalogue);
+  assert.equal(bare.intent.exercise.id, stripped.intent.exercise.id);
+  assert.equal(bare.exerciseNeedsConfirmation, true);
+  assert.equal(stripped.exerciseNeedsConfirmation, undefined);
+  assert.equal(prepare(spoken, 'incline'), spoken);
+});
+
+test('a wake phrase with its own set-type rejection cannot convert warm-ups into working sets or corrections', () => {
+  for (const text of ['warm up squat, eight reps at 60 kilos', 'warm up actually six reps']) {
+    const spoken = { text };
+    assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { multipleSets: true });
+    assert.equal(prepare(spoken, 'warm up', { reps: 8 }), spoken);
+  }
+});
+
+test('named exercises keep their identity but do not inherit weights from the wake phrase', () => {
+  const text = 'hey ten kilo coach bench press 8 reps';
+  const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+  const bare = parseCommandResult(spoken, defaultExerciseCatalogue);
+  const prepared = prepare(spoken, 'hey ten kilo coach');
+  const parsed = parseCommandResult(prepared, defaultExerciseCatalogue);
+  assert.equal(prepared.text, 'bench press 8 reps');
+  assert.equal(parsed.intent.exercise.id, bare.intent.exercise.id);
+  assert.deepEqual(bare.intent.metrics.weight, { value: 10, unit: 'kg' });
+  assert.equal(parsed.intent.metrics.weight, undefined);
+  assert.deepEqual(prepared.words, spoken.words.slice(4));
+});
