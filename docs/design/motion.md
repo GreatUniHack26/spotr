@@ -31,7 +31,7 @@ SwiftUI: `.timingCurve(0.16, 1, 0.3, 1, duration: d)`.
 | --- | --- | --- | --- |
 | Reveal on scroll into view | 1.0 s | standard | from `opacity 0, y +20`; once; triggers 60 px before visible (`Reveal.tsx`) |
 | Wordmark letters in | 1.4 s | standard | from `opacity 0, blur 14 px`, x offset s −60, p −40, t +40, r +60; delays s 0.15, p 0.25, t 0.25, r 0.35 s (`Wordmark.tsx`) |
-| Hero lines in | 1.2 s | standard | line 1 `y +16` delay 0.7; line 2 fade, delay 0.9; form `y +12` delay 1.05 (`Hero.tsx`) |
+| Hero lines in | 1.2 s | standard | headline `y +16` delay 0.7; form `y +12` delay 0.9 (`Hero.tsx`) |
 | Step change (crossfade) | 0.4 s | standard | in from `y +14`, out to `y −14` (`VoiceDemo.tsx`) |
 | Spoken words highlight | 0.2 s each | linear | opacity 0.15 → 1, stagger 0.09 s per word, starts at 0.1 s |
 | Reply bubble after words | default | — | from `opacity 0, x −10`, delay `0.25 + words × 0.09` s |

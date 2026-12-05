@@ -63,18 +63,10 @@ export default function Hero() {
             >
               Say the set. <span className="text-lime">It’s logged.</span>
             </motion.p>
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 1.2, ease, delay: 0.9 }}
-              className="mt-3 max-w-md text-[16px] leading-relaxed text-white/55 sm:text-[17px]"
-            >
-              Hands-free workout logging through your earbuds. Even with your phone locked.
-            </motion.p>
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 1.2, ease, delay: 1.05 }}
+              transition={{ duration: 1.2, ease, delay: 0.9 }}
               className="mt-7 w-full"
             >
               <WaitlistForm align="center" />
