@@ -1,8 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
+// Absolute base for link previews. On Vercel, falls back to the project's production domain.
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3100');
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3100'),
+  metadataBase: new URL(siteUrl),
   title: 'Spotr — Say the set. It’s logged.',
   description:
     'Hands-free workout logging through your earbuds. Call out your sets and Spotr logs them, even with your phone locked. Join early access.',
