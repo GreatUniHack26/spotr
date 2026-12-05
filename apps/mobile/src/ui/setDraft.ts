@@ -1,0 +1,34 @@
+import { metricsFor, type Metrics, type SetRecord } from '@spotr/domain';
+import { displayMetrics, weightText, type WeightUnit } from '../workoutPresentation.ts';
+
+type Weight = NonNullable<Metrics['weight']>;
+export type SetDraft = { unit: WeightUnit; weight: string; reps: string; sourceWeight: Weight | null };
+
+function typedWeight(text: string, unit: WeightUnit): Weight | null {
+  const normalized = text.trim().replace(',', '.');
+  const value = Number(normalized);
+  return /^\d+(\.\d+)?$/.test(normalized) && Number.isFinite(value) ? { value, unit } : null;
+}
+
+/** Displayed conversions are approximate; an untouched prefill retains its exact load. */
+export function createSetDraft(record: SetRecord | undefined, unit: WeightUnit): SetDraft {
+  if (!record) return { unit, weight: '', reps: '', sourceWeight: null };
+  const metrics = metricsFor(record);
+  const shown = displayMetrics(metrics, unit);
+  return { unit, weight: shown.weight ? weightText(shown.weight.value) : '', reps: metrics.reps === undefined ? '' : String(metrics.reps), sourceWeight: metrics.weight ? { ...metrics.weight } : null };
+}
+
+/** Derive the chosen-unit view without dropping edits or round-tripping their source. */
+export function presentSetDraft(draft: SetDraft, unit: WeightUnit): SetDraft {
+  if (draft.unit === unit) return draft;
+  const sourceWeight = draft.sourceWeight ?? typedWeight(draft.weight, draft.unit);
+  const shown = sourceWeight && displayMetrics({ weight: sourceWeight, reps: 0 }, unit).weight;
+  return { ...draft, unit, weight: shown ? weightText(shown.value) : draft.weight, sourceWeight };
+}
+
+export function setDraftMetrics(draft: SetDraft): Metrics | null {
+  const weight = typedWeight(draft.weight, draft.unit);
+  const reps = Number(draft.reps);
+  if (!weight || !/^\d+$/.test(draft.reps) || !Number.isSafeInteger(reps) || reps <= 0) return null;
+  return { weight: draft.sourceWeight ? { ...draft.sourceWeight } : weight, reps };
+}

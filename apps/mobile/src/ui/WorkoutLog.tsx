@@ -5,6 +5,7 @@ import { useWorkout } from '../App';
 import { Button, colors, s } from './components';
 import { displayMetricsFor, exerciseSetRows, weightText, type WeightUnit } from '../workoutPresentation';
 import { MotionEntry, MotionPressable as Pressable } from './motion';
+import { createSetDraft, presentSetDraft, setDraftMetrics } from './setDraft';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
 export function CurrentExercise({ compact = false }: { compact?: boolean }) {
@@ -55,29 +56,28 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
 
 function QuickSet() {
   const app = useWorkout();
-  const [weight, setWeight] = useState('');
-  const [reps, setReps] = useState('');
   const [open, setOpen] = useState(false);
   const unit = app.preferences?.weightUnit ?? 'kg';
-  const normalizedWeight = weight.trim().replace(',', '.');
-  const valid = /^\d+(\.\d+)?$/.test(normalizedWeight) && Number.isFinite(Number(normalizedWeight)) && /^\d+$/.test(reps) && Number(reps) > 0;
+  const [draft, setDraft] = useState(() => createSetDraft(undefined, unit));
+  const shown = presentSetDraft(draft, unit);
+  const metrics = setDraftMetrics(shown);
+  const valid = metrics !== null;
   async function save() {
-    if (valid && await app.submitIntent({ kind: 'log', metrics: { weight: { value: Number(normalizedWeight), unit }, reps: Number(reps) } })) { setWeight(''); setReps(''); setOpen(false); }
+    if (metrics && await app.submitIntent({ kind: 'log', metrics })) { setDraft(createSetDraft(undefined, unit)); setOpen(false); }
   }
   return <View style={{ gap: 8 }}>
     {open && <MotionEntry><View style={[styles.columns, styles.draftRow]}>
       <Text style={[s.body, styles.setNumber]}>+</Text><Text style={[s.caption, styles.previous]}>New</Text>
-      <TextInput value={weight} onChangeText={setWeight} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
-      <TextInput value={reps} onChangeText={setReps} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <TextInput value={shown.weight} onChangeText={weight => setDraft({ ...shown, weight, sourceWeight: null })} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <TextInput value={shown.reps} onChangeText={reps => setDraft({ ...shown, reps })} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <Pressable accessibilityRole="button" accessibilityLabel="Save set" disabled={app.disabled || !valid} onPress={save} style={[styles.tickSpace, styles.saveSet, (!valid || app.disabled) && { opacity: 0.35 }]}><Text style={s.accent}>✓</Text></Pressable>
     </View></MotionEntry>}
     <Button secondary label={open ? 'Cancel new set' : '+ Add set'} disabled={app.disabled} onPress={() => {
       if (open) { setOpen(false); return; }
       const last = app.state?.activeBlock && exerciseSetRows(app.state, app.state.activeBlock.exercise_id).at(-1);
-      const prior = last ? displayMetricsFor(last.record, unit) : null;
-      setWeight(prior?.weight ? weightText(prior.weight.value) : ''); setReps(prior?.reps ? String(prior.reps) : ''); setOpen(true);
+      setDraft(createSetDraft(last ? last.record : undefined, unit)); setOpen(true);
     }} />
-    <Pressable accessibilityRole="button" accessibilityLabel={`Weight unit ${unit}. Switch unit`} disabled={app.disabled} onPress={() => { void app.updatePreferences({ weightUnit: unit === 'kg' ? 'lb' : 'kg' }).then(saved => { if (saved) { setOpen(false); setWeight(''); setReps(''); } }); }} style={styles.unit}><Text style={s.caption}>{unit} ⇅</Text></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Weight unit ${unit}. Switch unit`} disabled={app.disabled} onPress={() => { void app.updatePreferences({ weightUnit: unit === 'kg' ? 'lb' : 'kg' }); }} style={styles.unit}><Text style={s.caption}>{unit} ⇅</Text></Pressable>
   </View>;
 }
 
