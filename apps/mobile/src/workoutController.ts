@@ -32,7 +32,7 @@ import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
 import { confirmationReply, shouldRenewSession } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
-import { workoutConversation } from './workoutConversation';
+import { commandDiscarded, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
@@ -361,7 +361,7 @@ export function useWorkoutController(openVoice?: () => void) {
       setPending(null);
       waitingForConfirm.current = false;
       if (reply === 'confirm') await confirmPending(pending);
-      else setStatus('Command discarded.');
+      else setStatus(commandDiscarded);
       return;
     }
     const newWeight = parseWorkingWeight(result.text, weightUnit, !!previous);
@@ -390,6 +390,12 @@ export function useWorkoutController(openVoice?: () => void) {
       return;
     }
     const conversation = workoutConversation(result.text, planDraft.current, state?.activeBlock, coachFocus.current, coachHistory, weightUnit);
+    if (conversation?.discardedCommand) {
+      setParsed(null);
+      setStatus(conversation.discardedCommand);
+      if (source === 'voice') void speak(conversation.discardedCommand);
+      return;
+    }
     if (conversation?.recommendation) {
       const { recommendation } = conversation;
       coachFocus.current = recommendation.focus;
@@ -852,6 +858,6 @@ export function useWorkoutController(openVoice?: () => void) {
       const db = recorder.getStatus().metering;
       return db === undefined ? 0 : Math.min(1, Math.pow(10, db / 20) * 7);
     },
-    cancel() { stopFeedback(); setPending(null); setStatus('Command discarded.'); },
+    cancel() { stopFeedback(); setPending(null); setStatus(commandDiscarded); },
   };
 }

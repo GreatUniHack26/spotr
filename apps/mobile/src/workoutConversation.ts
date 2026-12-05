@@ -1,9 +1,14 @@
 import { coachRequest, defaultExerciseCatalogue, planAction, planConversation,
   type Block, type CoachHistory, type Exercise, type PlanDraft, type Unit } from '@spotr/domain';
 
+export const commandDiscarded = 'Command discarded.';
+
 export function workoutConversation(
   text: string, draft: PlanDraft | null, active: Block | undefined, focus: Exercise | undefined, history: CoachHistory, unit: Unit,
 ) {
+  if (/(?:^|[.!?;,])\s*(?:(?:please|can you|could you)\s+)*log\b.*(?:[.!?;,]\s*(?:actually\s+)?|\s+actually\s+)(?:cancel|discard|don['’]?t save)(?:\s+(?:that(?: set)?|it|the set))?[.!?]*\s*$/is.test(text)) {
+    return { discardedCommand: commandDiscarded } as const;
+  }
   const explicitPlan = planConversation(text, draft, defaultExerciseCatalogue, { explicitOnly: true });
   if (explicitPlan) return { plan: explicitPlan } as const;
   const recommendation = coachRequest(text, active, focus, history, unit);

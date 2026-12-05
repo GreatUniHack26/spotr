@@ -29,6 +29,16 @@ test('chat routes a plan name mentioning unavailable equipment to the plan build
   assert.ok(route('I only have dumbbells, no bench', created.plan.draft)?.recommendation);
 });
 
+test('a self-cancelled set log acknowledges the discard instead of offering equipment advice', () => {
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Leg Press');
+  const active = { exercise_id: exercise.id };
+  const route = text => workoutConversation(text, null, active, undefined, new Map(), 'kg');
+  const text = 'Log 55 kg for 8 reps, the cable station is busy, actually cancel that';
+  assert.deepEqual(route(text), { discardedCommand: 'Command discarded.' });
+  assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null);
+  assert.match(route('The cable station is busy').recommendation.reply, /Instead of Leg Press/);
+});
+
 test('an occupied machine with a name does not rename a workout draft', () => {
   const draft = { name: 'Strength', days: [] };
   const text = 'the machine called Leg Press is occupied';
