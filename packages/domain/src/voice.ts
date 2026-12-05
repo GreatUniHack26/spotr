@@ -29,7 +29,7 @@ const unitNames: Record<string, Unit> = {
 };
 
 function tokens(text: string): string[] {
-  return text.toLowerCase().match(/-?(?:\d*\.)?\d+|[a-z]+/g) ?? [];
+  return text.toLowerCase().match(/-?(?:\d*\.)?\d+|[a-z]+|%/g) ?? [];
 }
 
 function number(words: string[]): number | null {
@@ -63,6 +63,8 @@ export function parseCommand(transcript: Transcript, catalogue: readonly Exercis
 }
 
 const normalizeName = (name: string) => tokens(name).join(' ');
+const metadataBefore = /\b(?:(?:set|round)(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
+const metadataAfter = /^(?:percent(?:age)?|per cent|seconds?|secs?|minutes?|mins?|hours?|hrs?|sets)\b/;
 
 export function parseCommandResult(
   transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg',
@@ -108,6 +110,7 @@ export function parseCommandResult(
   const confidence: Parsed['confidence'] = {};
   const repsWords = new Set(['rep', 'reps', 'repetitions']);
   const quantities: { from: number; to: number; value: number; unit?: Unit; reps: boolean }[] = [];
+  let ignoredMetadata = false;
   for (let from = 0; from < words.length; from++) {
     if (!/^-?\d|^-?\.\d/.test(words[from]) && !small.includes(words[from]) && !tens.includes(words[from])) continue;
     if (words[from].startsWith('-')) return null;
@@ -118,15 +121,23 @@ export function parseCommandResult(
     }
     if (!candidate) return null;
     const { to, value } = candidate;
-    quantities.push({ from, to, value, unit: Object.hasOwn(unitNames, words[to]) ? unitNames[words[to]] : undefined, reps: repsWords.has(words[to]) });
+    if (words[to] === '%' || metadataAfter.test(words.slice(to, to + 2).join(' ')) ||
+      (to + 1 === words.length && /^(?:rpe|rir)$/.test(words[to])) ||
+      metadataBefore.test(words.slice(0, from).join(' ') + ' ')) {
+      ignoredMetadata = true;
+    } else {
+      quantities.push({ from, to, value, unit: Object.hasOwn(unitNames, words[to]) ? unitNames[words[to]] : undefined, reps: repsWords.has(words[to]) });
+    }
     from = to - 1;
   }
   if (!quantities.length || quantities.length > 2) return null;
   let [first, second] = quantities;
   if (second) {
-    const between = words.slice(first.to, second.from);
-    const weightFirst = Boolean(first.unit || second.reps || between.includes('for'));
-    const repsFirst = Boolean(first.reps || second.unit || between.includes('at') || between.includes('with'));
+    const between = words.slice(first.to, second.from).join(' ');
+    const weightConnector = /^for(?: (?:about|around|roughly))?$/.test(between);
+    const repsConnector = /^(?:(?:rep|reps|repetitions) )?(?:at|with)(?: (?:about|around|roughly))?$/.test(between);
+    const weightFirst = Boolean(first.unit || weightConnector);
+    const repsFirst = Boolean(second.unit || repsConnector);
     if (weightFirst === repsFirst) return null;
     if (repsFirst) [first, second] = [second, first];
     if (first.reps || second.unit || !Number.isSafeInteger(second.value) || second.value <= 0) return null;
@@ -138,7 +149,8 @@ export function parseCommandResult(
     metrics.weight = { value: first.value, unit: first.unit };
     confidence.weight = score(first.from, first.to);
   } else if (Number.isSafeInteger(first.value) && first.value > 0 &&
-    !first.unit && (first.reps || correction || request.replace(/^log /, '') === words.slice(first.from, first.to).join(' '))) {
+    !first.unit && (first.reps || (correction && !ignoredMetadata) ||
+      request.replace(/^log /, '') === words.slice(first.from, first.to).join(' '))) {
     metrics.reps = first.value;
     confidence.reps = score(first.from, first.to);
   } else return null;
