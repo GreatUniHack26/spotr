@@ -54,7 +54,7 @@ export default function VoiceSession() {
           <View style={styles.actions}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
         </Glass> : <View style={styles.response} accessibilityLiveRegion="polite">
           {!!app.transcript && <Text numberOfLines={2} style={styles.transcript}>{app.transcript}</Text>}
-          <Text numberOfLines={3} style={[s.caption, { textAlign: 'center' }]}>{app.status}</Text>
+          <Text numberOfLines={5} style={[s.caption, { textAlign: 'center' }]}>{app.status}</Text>
         </View>}
         <View style={styles.actions}>
           <Glass radius={999} style={styles.inputPill}>

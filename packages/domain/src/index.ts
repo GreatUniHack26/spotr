@@ -4,3 +4,5 @@ export * from './voice.ts';
 export * from './workout.ts';
 export * from './plan.ts';
 export * from './planConversation.ts';
+export * from './coach.ts';
+export * from './strength.ts';
