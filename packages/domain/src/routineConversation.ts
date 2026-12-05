@@ -120,6 +120,7 @@ const stripEditFillers = (text: string) => text.trim().replace(leadingEditFiller
 const exerciseReference = (name: string) => stripEditFillers(stripEditFillers(name).replace(/^exercise\s+/i, ''));
 const exerciseKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const exerciseModifier = /^(?:incline[ds]?|decline[ds]?|flat|seated|standing|lying|kneeling|assisted|weighted|bodyweight|barbells?|dumbbells?|kettlebells?|cables?|machine|smith|front|back|wide|narrow|neutral|close|reverse|grip|unilateral|single|alternating|arms?|legs?)$/;
+const dumbbellPress = /^(?:dumbbell|db) press$/i;
 
 function routineExerciseMatches(days: WorkoutPlan['days'], name: string) {
   const key = exerciseKey(exerciseReference(name));
@@ -127,25 +128,31 @@ function routineExerciseMatches(days: WorkoutPlan['days'], name: string) {
   const entries = days.flatMap(day => day.exercises.map(item => ({ day, item })));
   const find = (query: string) => {
     const queryTokens = new Set(query.split(' '));
-    let best = Infinity;
+    let bestTier = Infinity, fewestModifiers = Infinity;
     let matches: typeof entries = [];
     for (const entry of entries) {
       const { exercise } = entry.item;
       const names = [exercise.name, ...exercise.aliases].map(exerciseKey);
-      const exact = names.includes(query);
+      const exact = names.includes(query) || (names[0] === 'dumbbell bench press' && dumbbellPress.test(query));
+      const phrase = names.some(name => ` ${name} `.includes(` ${query} `));
       const tokens = names[0].split(' ');
-      if (!exact && !names.some(name => {
+      if (!exact && !phrase && !names.some(name => {
         const words = name.split(' ');
         return [...queryTokens].every(token => words.includes(token));
       })) continue;
-      const score = exact ? 0 : 1 + tokens.filter(token => !queryTokens.has(token) && exerciseModifier.test(token)).length;
-      if (score < best) { best = score; matches = []; }
-      if (score === best) matches.push(entry);
+      const tier = exact ? 0 : phrase ? 1 : 2;
+      const modifiers = exact ? 0 : tokens.filter(token => !queryTokens.has(token) && exerciseModifier.test(token)).length;
+      if (tier < bestTier || (tier === bestTier && modifiers < fewestModifiers)) {
+        bestTier = tier;
+        fewestModifiers = modifiers;
+        matches = [];
+      }
+      if (tier === bestTier && modifiers === fewestModifiers) matches.push(entry);
     }
     return matches;
   };
   const matches = find(key);
-  return matches.length || !/^(?:dumbbell|db) press$/.test(key) ? matches : find('dumbbell bench');
+  return matches.length || !dumbbellPress.test(key) ? matches : find('dumbbell bench');
 }
 
 export function routineRemovalReply(raw: string, removal: RoutineRemoval): Reply | null {
@@ -221,7 +228,7 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   const dayChange = /^day\s+(.+)$/i.exec(detail);
   const resolve = (name: string) => {
     name = exerciseReference(name);
-    if (/^(?:dumbbell|db) press$/i.test(name)) name = 'dumbbell bench';
+    if (dumbbellPress.test(name)) name = 'dumbbell bench';
     const found = parseCommandResult({ text: `start ${name}` }, catalogue);
     return found && 'intent' in found && found.intent.kind === 'start' && found.intent.exercise?.repBased !== false ?
       found.intent.exercise : undefined;

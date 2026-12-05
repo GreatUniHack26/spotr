@@ -397,9 +397,25 @@ test('routine exercise matches rank exact aliases and fewer extra modifiers, and
     assert.equal(reply?.kind, 'save', query);
     assert.deepEqual(reply.plan.days[0].exercises.map(item => item.restSeconds), [90, undefined, undefined], query);
   }
-  const tie = routineConversation('Set rest for dumbbell press to 90 seconds on day 2', plans, catalogue, null);
+  const tie = routineConversation('Set rest for press dumbbell to 90 seconds on day 2', plans, catalogue, null);
   assert.equal(tie?.kind, 'say');
   assert.match(tie.text, /Which exercise\?.*Incline Dumbbell Press.*Decline Dumbbell Bench Press/);
+});
+
+test('routine exercise phrase matches outrank unordered tokens before modifiers break ties', async () => {
+  const { store, uuid, events } = memory();
+  const exercises = [
+    { id: 'bench-squat-press', name: 'Barbell Bench Squat Press', category: 'strength', aliases: [] },
+    { id: 'close-grip-press', name: 'Close-Grip Bench Press', category: 'strength', aliases: ['barbell bench'] },
+  ];
+  await savePlan(store, { name: 'Strength', days: [{ name: 'Push',
+    exercises: exercises.map(exercise => ({ exercise, sets: 3, reps: 8 })),
+  }] }, uuid, 'manual');
+  for (const query of ['bench press', 'barbell bench']) {
+    const reply = routineConversation(`Set rest for ${query} to 90 seconds`, savedPlans(events), exercises, null);
+    assert.equal(reply?.kind, 'save', query);
+    assert.deepEqual(reply.plan.days[0].exercises.map(item => item.restSeconds), [undefined, 90], query);
+  }
 });
 
 test('routine edit exercise references ignore leading and trailing politeness', async () => {
