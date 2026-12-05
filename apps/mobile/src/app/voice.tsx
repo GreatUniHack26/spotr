@@ -14,6 +14,7 @@ export default function VoiceSession() {
   const { height } = useWindowDimensions();
   const [leaving, setLeaving] = useState(false);
   const [details, setDetails] = useState(false);
+  const [typing, setTyping] = useState(false);
   const stop = useRef(app.endVoice);
   useEffect(() => { stop.current = app.endVoice; }, [app.endVoice]);
   useEffect(() => () => { void stop.current(); }, []);
@@ -38,7 +39,7 @@ export default function VoiceSession() {
         <View accessibilityLiveRegion="polite" style={styles.sessionLabel}><View style={[styles.dot, recording && { backgroundColor: colors.lime }]} /><Text style={s.caption}>{status}</Text></View>
         <Pressable accessibilityRole="button" accessibilityLabel="Voice settings" onPress={() => router.push('/settings')} style={styles.circle}><Text style={styles.icon}>☷</Text></Pressable>
       </View>
-      <View style={styles.center}>
+      <View style={[styles.center, typing && { opacity: 0 }]} pointerEvents={typing ? 'none' : 'auto'}>
         <VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} />
         {!!block && <Pressable accessibilityRole="button" accessibilityLabel="Show current exercise sets" onPress={() => setDetails(!details)} style={styles.exercise}>
           <Text numberOfLines={1} style={styles.exerciseName}>{block.exercise_name}</Text>
@@ -52,12 +53,12 @@ export default function VoiceSession() {
           <View style={styles.actions}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
         </Glass> : <View style={styles.response} accessibilityLiveRegion="polite">
           {!!app.transcript && <Text numberOfLines={2} style={styles.transcript}>{app.transcript}</Text>}
-          {!recording && <Text numberOfLines={3} style={[s.caption, { textAlign: 'center' }]}>{app.status}</Text>}
+          <Text numberOfLines={3} style={[s.caption, { textAlign: 'center' }]}>{app.status}</Text>
         </View>}
         <View style={styles.actions}>
           <Glass radius={999} style={styles.inputPill}>
             <TextInput accessibilityLabel="Voice session typed command" placeholder="Type a command" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
-              onFocus={() => { if (recording) void app.endVoice(); }} editable={!starting && !processing && !app.pending}
+              onFocus={() => { setTyping(true); setDetails(false); if (recording) void app.endVoice(); }} onBlur={() => setTyping(false)} editable={!starting && !processing && !app.pending}
               onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" style={styles.input} />
             {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send typed command" disabled={app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><Text style={styles.sendText}>↑</Text></Pressable>}
           </Glass>
@@ -81,7 +82,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, gap: 8 },
   sessionLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.quiet },
-  center: { flex: 1, minHeight: 200, alignItems: 'center', justifyContent: 'center' },
+  center: { flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   exercise: { alignItems: 'center', gap: 4, maxWidth: '100%', padding: 12 },
   exerciseName: { color: colors.text, fontSize: 15, fontWeight: '500' },
   bottom: { paddingBottom: 8, gap: 12 },
@@ -90,13 +91,13 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   confirm: { padding: 16, gap: 12 },
   inputPill: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 },
-  input: { flex: 1, minWidth: 0, color: colors.text, fontSize: 15, minHeight: 54 },
+  input: { flex: 1, minWidth: 0, color: colors.text, fontSize: 15, minHeight: 54, paddingLeft: 16 },
   circle: { width: 44, height: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151517', borderWidth: 1, borderColor: '#353538' },
   mic: { width: 54, height: 54 },
   activeMic: { backgroundColor: colors.lime, borderColor: colors.lime },
   end: { width: 54, height: 54, backgroundColor: '#252528' },
   icon: { fontSize: 22, color: colors.text },
-  send: { width: 36, height: 36, backgroundColor: colors.lime, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 36, height: 36, marginRight: 8, backgroundColor: colors.lime, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   sendText: { color: colors.ink, fontSize: 22 },
   sound: { paddingVertical: 8, paddingLeft: 16, minHeight: 36 },
 });
