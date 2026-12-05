@@ -11,6 +11,7 @@ export function ExerciseRestPicker({ exerciseName, restSeconds, disabled, onChan
   const close = () => setOpen(false);
   return <>
     <Pressable accessibilityRole="button" accessibilityState={{ disabled, expanded: open }}
+      aria-expanded={Platform.OS === 'web' ? open : undefined}
       accessibilityLabel={`Rest for ${exerciseName}: ${current === undefined ? 'off' : `${current} seconds`}`}
       disabled={disabled} onPress={() => setOpen(true)} style={[styles.pill, disabled && s.disabled]}>
       <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
