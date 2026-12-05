@@ -33,7 +33,9 @@ export function restoreRestTimer(value: string | null, workout: Projection | nul
       'endsAt' in saved && typeof saved.endsAt === 'number' && Number.isFinite(saved.endsAt) && saved.endsAt > now) {
       return { setId: saved.setId, endsAt: saved.endsAt, complete: false };
     }
-  } catch {}
+  } catch {
+    return null;
+  }
   return null;
 }
 

@@ -16,7 +16,7 @@ export function RestCountdown() {
   }, [deadline]);
 
   if (!restTimer) return null;
-  const seconds = remainingRestSeconds(restTimer.endsAt, now);
+  const seconds = Math.min(maxRestSeconds, remainingRestSeconds(restTimer.endsAt, now));
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   return <Glass radius={20} style={styles.timer}>
     <View style={styles.readout}>
