@@ -518,7 +518,7 @@ function useWorkoutController() {
   }
 
   async function submitIntent(intent: Intent) {
-    if (!workout || busy.current || pending) return;
+    if (!workout || busy.current || pending) return false;
     busy.current = true;
     setPhase('busy');
     stopFeedback();
@@ -527,6 +527,7 @@ function useWorkoutController() {
       setParsed({ command: { intent, confidence: {} }, source: 'manual' });
       setEvents(await commitCommand(workout.store, workout.commands, intent, 'manual', 'confirmed'));
       setStatus('Saved on this device.');
+      return true;
     } catch (error) { setStatus(message(error)); }
     finally { busy.current = false; setPhase(realtime.current ? 'recording' : 'idle'); }
   }
@@ -542,6 +543,7 @@ function useWorkoutController() {
       if (pending.source === 'voice') void speak('Saved.');
     } catch (error) {
       setStatus(message(error));
+      return false;
     } finally {
       busy.current = false;
       setPhase(realtime.current ? 'recording' : 'idle');

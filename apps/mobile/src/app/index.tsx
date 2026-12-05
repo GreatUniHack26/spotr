@@ -15,7 +15,7 @@ export default function WorkoutScreen() {
     <View style={s.header}><Wordmark /><Pressable accessibilityRole="button" onPress={() => router.push('/voice')} style={styles.voice}><Text style={[s.body, s.accent]}>{recording ? '● Voice active' : '◉ Voice'}</Text></Pressable></View>
     <View style={s.spread}>
       <Text style={s.title} accessibilityRole="header">Workout</Text>
-      <Text style={[s.caption, s.numbers]}>{sets} {sets === 1 ? 'set' : 'sets'}</Text>
+      <Text style={[s.caption, s.numbers]}>{sets} saved {sets === 1 ? 'set' : 'sets'}</Text>
     </View>
     {!state ? <View style={styles.empty}>
       <Text style={s.muted}>No exercises yet.</Text>

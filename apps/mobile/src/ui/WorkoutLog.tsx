@@ -61,18 +61,19 @@ function QuickSet() {
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
   const unit = app.preferences?.weightUnit ?? 'kg';
-  const nextSet = (app.state?.sets.filter(set => set.record.block_id === app.state?.activeBlock?.id).length ?? 0) + 1;
   const normalizedWeight = weight.trim().replace(',', '.');
   const valid = /^\d+(\.\d+)?$/.test(normalizedWeight) && Number.isFinite(Number(normalizedWeight)) && /^\d+$/.test(reps) && Number(reps) > 0;
-  function save() { if (valid) void app.submitIntent({ kind: 'log', metrics: { weight: { value: Number(normalizedWeight), unit }, reps: Number(reps) } }); }
+  async function save() {
+    if (valid && await app.submitIntent({ kind: 'log', metrics: { weight: { value: Number(normalizedWeight), unit }, reps: Number(reps) } })) { setWeight(''); setReps(''); }
+  }
   return <View style={{ gap: 8 }}>
     <View style={[styles.columns, styles.draftRow]}>
-      <Text style={[s.body, s.numbers, styles.setNumber]}>{nextSet}</Text><Text style={[s.caption, styles.previous]}>—</Text>
+      <Text style={[s.body, styles.setNumber]}>+</Text><Text style={[s.caption, styles.previous]}>New</Text>
       <TextInput value={weight} onChangeText={setWeight} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <TextInput value={reps} onChangeText={setReps} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <Pressable accessibilityRole="button" accessibilityLabel="Save set" disabled={app.disabled || !valid} onPress={save} style={[styles.tickSpace, styles.saveSet, (!valid || app.disabled) && { opacity: 0.35 }]}><Text style={s.accent}>✓</Text></Pressable>
     </View>
-    <View style={s.spread}><Pressable accessibilityRole="button" accessibilityLabel={`Weight unit ${unit}. Switch unit`} disabled={app.disabled} onPress={() => { void app.updatePreferences({ weightUnit: unit === 'kg' ? 'lb' : 'kg' }); }} style={styles.unit}><Text style={s.caption}>{unit} ⇅</Text></Pressable><Pressable accessibilityRole="button" disabled={app.disabled || !valid} onPress={save} style={styles.addSet}><Text style={s.accent}>＋ Add set</Text></Pressable></View>
+    <View style={s.spread}><Pressable accessibilityRole="button" accessibilityLabel={`Weight unit ${unit}. Switch unit`} disabled={app.disabled} onPress={() => { void app.updatePreferences({ weightUnit: unit === 'kg' ? 'lb' : 'kg' }); }} style={styles.unit}><Text style={s.caption}>{unit} ⇅</Text></Pressable><Pressable accessibilityRole="button" disabled={app.disabled || !valid} onPress={save} style={styles.addSet}><Text style={valid && !app.disabled ? s.accent : s.caption}>+ Add set</Text></Pressable></View>
   </View>;
 }
 
