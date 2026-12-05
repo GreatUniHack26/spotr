@@ -1,6 +1,6 @@
 import { Link, router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityState } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
 
@@ -21,10 +21,11 @@ export function Screen({ children, footer }: { children: ReactNode; footer?: Rea
   </SafeAreaView>;
 }
 
-export function Button({ label, onPress, disabled = false, secondary = false }: {
+export function Button({ label, onPress, disabled = false, secondary = false, accessibilityState }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
+  accessibilityState?: Pick<AccessibilityState, 'busy' | 'expanded' | 'selected'>;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, ...accessibilityState }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.button, secondary && s.secondaryButton, pressed && s.pressed, disabled && s.disabled]}>
     <Text style={[s.buttonText, secondary && s.secondaryButtonText]}>{label}</Text>
   </Pressable>;
