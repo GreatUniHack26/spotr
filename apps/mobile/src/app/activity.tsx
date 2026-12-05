@@ -22,7 +22,7 @@ export default function Activity() {
   if (!app.preferences) return <Screen><Text style={s.muted}>Loading activity…</Text></Screen>;
   if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
   const actions = recentWorkoutActions(app.events);
-  return <Screen voiceOverlay footer={<Tabs active="activity" />}>
+  return <Screen voiceOverlay footer={<Tabs active="profile" />}>
     <Back label="Workout" />
     <View style={s.gap}><Text style={s.title} accessibilityRole="header">Activity</Text><Text style={s.muted}>Your recent activity, saved on this device.</Text></View>
     {app.phase === 'recording' && <Button label="Stop listening" onPress={() => { void app.stopVoice(); }} />}

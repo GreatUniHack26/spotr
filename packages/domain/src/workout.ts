@@ -37,7 +37,8 @@ export type WorkoutEvent = EventBody & {
 };
 export interface WorkoutStore {
   listEvents(): Promise<WorkoutEvent[]>;
-  append(streamId: string, body: EventBody): Promise<WorkoutEvent>;
+  /** If provided, reject atomically unless the append-only event count is unchanged. */
+  append(streamId: string, body: EventBody, expectedEventCount?: number): Promise<WorkoutEvent>;
 }
 export interface WorkoutCommands {
   project(events: readonly WorkoutEvent[]): Projection | null;
@@ -242,9 +243,27 @@ export function makeWorkoutCommands(
 ): WorkoutCommands {
   return {
     project: currentWorkout,
-    execute(intent, state, source, review) {
+    async execute(intent, state, source, review) {
+      let expectedEventCount: number | undefined;
+      // Completion removes a workout from the active projection, but its final
+      // command must remain undoable until another workout takes its place.
+      if (!state && intent.kind === 'undo' && intent.target !== 'set') {
+        const events = await store.listEvents();
+        expectedEventCount = events.length;
+        if (currentWorkout(events)) throw new Error('The active workout changed. Try undo again.');
+        const streams = new Set([...events].sort(eventOrder).reverse().map(event => event.stream_id));
+        for (const stream of streams) {
+          const completed = replay(events, stream);
+          if (!completed) continue;
+          const last = events.find(event => event.id === completed.lastCommandId);
+          if (!completed.archived && completed.workout.status === 'completed' && last?.event_type === 'command' &&
+              last.payload.operations.length === 1 && last.payload.operations[0].op === 'workout.update' &&
+              last.payload.operations[0].status === 'completed') state = completed;
+          break;
+        }
+      }
       const candidate = compile(intent, state, { uuid: clock.uuid, now: clock.now(), timezone: clock.timezone(), source, review });
-      return store.append(candidate.streamId, candidate.body);
+      return store.append(candidate.streamId, candidate.body, expectedEventCount);
     },
   };
 }

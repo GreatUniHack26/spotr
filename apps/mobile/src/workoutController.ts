@@ -1,5 +1,5 @@
 import {
-  defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommandResult,
+  currentWorkout, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommandResult,
   type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
@@ -57,6 +57,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const [workout, setWorkout] = useState<{ store: WorkoutStore; commands: WorkoutCommands } | null>(null);
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
+  const [historyError, setHistoryError] = useState('');
   const [status, setStatus] = useState('Getting your workout ready…');
   const [input, setInput] = useState('');
   const [transcript, setTranscript] = useState('');
@@ -231,7 +232,7 @@ export function useWorkoutController(openVoice?: () => void) {
       setWorkout({ store: repository, commands });
       setEvents(saved);
       setStatus('Ready.');
-    }).catch(error => { if (active) setStatus(message(error)); });
+    }).catch(error => { if (active) { setHistoryError(message(error)); setStatus(message(error)); } });
     return () => {
       active = false;
       unsubscribe?.();
@@ -704,6 +705,26 @@ export function useWorkoutController(openVoice?: () => void) {
   });
 
   return {
+    historyReady: !!commands, historyError,
+    async finishWorkout(expectedStreamId: string) {
+      if (!workout || pending || phase !== 'idle' || busy.current) return false;
+      busy.current = true;
+      setPhase('busy');
+      try {
+        const saved = await workout.store.listEvents();
+        const current = currentWorkout(saved);
+        if (!current || current.streamId !== expectedStreamId) return false;
+        const finished = await workout.store.append(current.streamId, { event_type: 'command', target_event_id: null,
+          payload: { source: 'manual', operations: [{ op: 'workout.update', name: current.workout.name,
+            notes: current.workout.notes, started_at: current.workout.started_at, timezone: current.workout.timezone,
+            status: 'completed', ended_at: new Date().toISOString() }] } }, saved.length);
+        setEvents(latest => [...new Map([...saved, ...latest, finished].map(event => [event.id, event])).values()]);
+        rest.skip();
+        setStatus('Workout finished.');
+        return true;
+      } catch (error) { setStatus(message(error)); return false; }
+      finally { busy.current = false; setPhase('idle'); }
+    },
     state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,

@@ -43,16 +43,16 @@ export function Button({ label, onPress, disabled = false, secondary = false }: 
   </Pressable>;
 }
 
-export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' | '/onboarding'; label?: string }) {
+export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' | '/onboarding' | '/profile'; label?: string }) {
   return <Pressable accessibilityRole="button" style={s.back} onPress={() => router.dismissTo(href)}>
     <Text style={s.body}>‹  {label}</Text>
   </Pressable>;
 }
 
-export function Tabs({ active }: { active: 'workout' | 'activity' | 'settings' }) {
+export function Tabs({ active }: { active: 'workout' | 'profile' | 'settings' }) {
   const { reducedMotion, tabPosition } = useMotion();
   const [width, setWidth] = useState(0);
-  const tabs = [{ key: 'workout', href: '/', label: 'Workout' }, { key: 'activity', href: '/activity', label: 'Activity' },
+  const tabs = [{ key: 'workout', href: '/', label: 'Workout' }, { key: 'profile', href: '/profile', label: 'Profile' },
     { key: 'settings', href: '/settings', label: 'Settings' }] as const;
   const index = tabs.findIndex(tab => tab.key === active);
   useFocusEffect(useCallback(() => {
@@ -79,10 +79,12 @@ export function Tabs({ active }: { active: 'workout' | 'activity' | 'settings' }
   </Glass>;
 }
 
-function TabIcon({ name, selected }: { name: 'workout' | 'activity' | 'settings'; selected: boolean }) {
+function TabIcon({ name, selected }: { name: 'workout' | 'profile' | 'settings'; selected: boolean }) {
   const color = selected ? colors.ink : colors.muted;
-  if (name === 'activity') return <View style={s.tabIcon}>{[9, 17, 12, 21].map((height, i) =>
-    <View key={i} style={{ width: 3, height, borderRadius: 2, backgroundColor: color, alignSelf: 'flex-end' }} />)}</View>;
+  if (name === 'profile') return <View style={s.tabIcon}>
+    <View style={{ position: 'absolute', top: 0, width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: color }} />
+    <View style={{ position: 'absolute', bottom: 0, width: 21, height: 10, borderTopLeftRadius: 10, borderTopRightRadius: 10, borderWidth: 2, borderBottomWidth: 0, borderColor: color }} />
+  </View>;
   if (name === 'settings') return <View style={[s.tabIcon, { flexDirection: 'column', gap: 5 }]}>{[6, 13, 5].map((left, i) =>
     <View key={i} style={{ width: 22, height: 2, backgroundColor: color, borderRadius: 1 }}>
       <View style={{ position: 'absolute', left, top: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
@@ -132,7 +134,7 @@ export const s = StyleSheet.create({
   tabIndicator: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 27, backgroundColor: '#F5F5F7' },
   tab: { flex: 1, minHeight: 60, borderRadius: 27, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4, paddingVertical: 9 },
   tabIcon: { width: 24, height: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
-  tabText: { fontSize: 11, lineHeight: 15, fontWeight: '600', color: colors.muted },
+  tabText: { fontSize: 11, lineHeight: 15, fontWeight: '600', color: colors.muted, textAlign: 'center', flexShrink: 1, maxWidth: '100%' },
   activeTabText: { color: '#000000' },
   wave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 44, gap: 4 },
 });
