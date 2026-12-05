@@ -104,6 +104,14 @@ test('a comma-separated target answers the pending draft rather than logging rep
   assert.deepEqual(reply.plan.days[0].exercises.map(item => [item.sets, item.reps]), [[3, 8]]);
 });
 
+test('a past-tense set report goes to workout logging during a draft', () => {
+  const initial = turn('Create a one day plan with bench press');
+  const text = 'I did 3 sets, 8 reps';
+  assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent, { kind: 'log', metrics: { reps: 8 } });
+  assert.equal(turn(text, initial.draft), null);
+  assert.equal(turn('3 sets, 8 reps', initial.draft)?.kind, 'save');
+});
+
 test('referencing my plan when answering for a day preserves the existing draft', () => {
   const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
   assert.match(initial.prompt, /Which exercises.*Day 2/);
