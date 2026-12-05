@@ -152,14 +152,24 @@ test('does not borrow weights, reps, or exercises from a warm-up', () => {
     { kind: 'log', exercise: bench, metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } });
 });
 
-test('treats correction markers after a leading preface as corrections, not new sets', () => {
+test('treats correction markers after a plain warm-up preface as corrections, not new sets', () => {
   for (const text of ['After my warm-up, actually 8 reps at 60 kg', 'After my warmup actually 8 reps at 60 kg',
-    'After warming up, correct that to 8 reps at 60 kg', 'For bench press, actually 8 reps at 60 kg']) {
+    'After warming up, correct that to 8 reps at 60 kg']) {
     assert.deepEqual(parse(text)?.intent,
       { kind: 'correct', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } }, text);
   }
   assert.deepEqual(parse('After my warm-up, actually 8 reps at 60 kg',
     [1, 1, 1, 1, 96, 1, 1, 98, 1]).confidence, { weight: 98, reps: 96 });
+});
+
+test('clarifies a mid-utterance actually outside a plain warm-up preface', () => {
+  for (const text of ['Log bench press, actually 8 reps at 60 kg', 'For bench press, actually 8 reps at 60 kg',
+    'Log bench press actually 8 reps at 60 kg', 'Log, actually 8 reps at 60 kg', 'I did 60 kg for 8 reps actually',
+    'After my bench press warm-up, actually 8 reps at 60 kg', 'After my warm-up at 40 kg, actually 8 reps at 60 kg',
+    'After my warm-up, log bench press, actually 8 reps at 60 kg']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
 });
 
 test('never writes when an utterance contains a negation or cancellation', () => {

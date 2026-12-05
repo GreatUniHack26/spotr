@@ -147,6 +147,8 @@ export function parseCommandResult(
   const preface = warmupPreface.exec(transcript.text)?.[0];
   const unclear: OneSetRequired | null = mentionsWarmup ? { multipleSets: true } : null;
   if (mentionsWarmup && (warmups.length !== 1 || (!preface && !warmupAside.test(request)))) return unclear;
+  const command = preface ? normalizeRequest(tokens(transcript.text.slice(preface.length)).join(' ')) : request;
+  if (/ \bactually\b/.test(command)) return { multipleSets: true };
   for (let from = 0; from < words.length; from++) {
     if (!startsNumber(words[from])) continue;
     const count = readNumber(words, from);
@@ -191,11 +193,7 @@ export function parseCommandResult(
     const scores = scored.slice(start, end).map(word => word.confidence);
     return scores.length && scores.every((value): value is number => value !== null) ? Math.min(...scores) : null;
   };
-  const separator = transcript.text.search(/[,;:]/);
-  const prefaceEnd = preface?.length ?? (separator >= 0 &&
-    !tokens(transcript.text.slice(0, separator)).some(startsNumber) ? separator + 1 : 0);
-  const correction = correctionMarker.test(request) || (prefaceEnd > 0 &&
-    correctionMarker.test(normalizeRequest(tokens(transcript.text.slice(prefaceEnd)).join(' '))));
+  const correction = correctionMarker.test(command);
   if (correction && ordinalSet.test(request)) return unclear;
   const named = correction ? undefined : findLogExercises(words, catalogue);
   const permitsBareCount = named?.options.every(exercise => exercise.repBased !== false) ?? true;
