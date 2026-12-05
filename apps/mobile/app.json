@@ -5,14 +5,15 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.avalanchetech.spotr"
+      "bundleIdentifier": "com.sportter.com"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -20,6 +21,21 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.avalanchetech.spotr"
     },
-    "scheme": "spotr"
+    "scheme": "spotr",
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-audio", { "microphonePermission": "Allow Spotr to record workout voice commands." }],
+      "expo-sqlite",
+      ["expo-speech-recognition", {
+        "microphonePermission": "Allow Spotr to hear workout voice commands.",
+        "speechRecognitionPermission": "Allow Spotr to recognize workout voice commands on your device."
+      }],
+      ["react-native-audio-api", { "iosBackgroundMode": true, "androidForegroundService": false, "androidPermissions": [] }]
+    ]
   }
 }

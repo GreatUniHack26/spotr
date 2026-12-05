@@ -1,0 +1,31 @@
+import { metricsFor, type Projection, type SetRecord } from '@spotr/domain';
+
+export type WeightUnit = 'kg' | 'lb';
+
+/** Convert only the view/parser context; event records retain their entered units. */
+export function metricsInUnit(record: SetRecord, unit: WeightUnit) {
+  const metrics = metricsFor(record);
+  if (!metrics.weight || metrics.weight.unit === unit) return metrics;
+  const kilograms = metrics.weight.value * (metrics.weight.unit === 'lb' ? 0.45359237 : 1);
+  return { ...metrics, weight: { value: unit === 'kg' ? kilograms : kilograms / 0.45359237, unit } };
+}
+
+export function weightText(value: number) {
+  return String(Number(value.toFixed(2)));
+}
+
+export function workoutExercises(state: Projection) {
+  const groups = new Map<string, { exerciseId: string; name: string }>();
+  for (const block of state.blocks) groups.set(block.exercise_id, { exerciseId: block.exercise_id, name: block.exercise_name });
+  return [...groups.values()];
+}
+
+/** Keep visit boundaries for Previous, but present all visits in one exercise table. */
+export function exerciseSetRows(state: Projection, exerciseId: string) {
+  const visits = state.blocks.filter(block => block.exercise_id === exerciseId);
+  return visits.flatMap((block, visitIndex) => {
+    const sets = state.sets.filter(set => set.record.block_id === block.id);
+    const previous = state.sets.filter(set => set.record.block_id === visits[visitIndex - 1]?.id);
+    return sets.map(({ record }, index) => ({ record, previous: previous[index]?.record }));
+  });
+}

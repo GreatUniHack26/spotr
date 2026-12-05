@@ -1,2 +1,6 @@
-// Full domain models/codecs follow schema acceptance in #18 and implementation in #27.
 export const EVENT_SCHEMA_VERSION = 1;
+export { defaultExerciseCatalogue } from './exercises.ts';
+export * from './voice.ts';
+export * from './workout.ts';
+export * from './routineImport.ts';
+export * from './routine.ts';

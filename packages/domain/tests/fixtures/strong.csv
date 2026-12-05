@@ -1,0 +1,6 @@
+Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE
+2026-12-04 14:00:00,Upper,30m,Bench Press (Barbell),W,45,10,,,Warmup,"New session, not the older one",
+2026-12-04 14:00:00,Upper,30m,Bench Press (Barbell),1,125,8,,,"Pause
+Then press",,8
+2026-12-04 14:00:00,Upper,30m,Treadmill,1,,,0.5,120,,,
+2026-12-02 14:00:00,Upper,23m,Bench Press (Barbell),1,120,10,,,,Old session,
