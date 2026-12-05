@@ -55,6 +55,7 @@ export type Projection = {
   timers: Timer[];
   lastCommandId: string | undefined;
   lastSetEventId: string | undefined;
+  lastSetRemovalId?: string;
   activeBlock: Block | undefined;
 };
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
@@ -69,7 +70,7 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
   const groups = new Map<string, Group>();
   const blocks = new Map<string, Block>();
   const sets = new Map<string, ProjectedSet>();
-  const setEventIds: string[] = [];
+  const setEvents: { eventId: string; setId: string; includesSetup: boolean }[] = [];
   const timers = new Map<string, Timer>();
   let workout: Projection['workout'] | undefined;
   let archived = false;
@@ -99,7 +100,10 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
           const conflict = prior && prior.deviceId !== event.device_id && operation.corrects_event_id !== prior.eventId;
           const record = conflict ? { ...operation.set, review_state: 'check_me' as const } : operation.set;
           sets.set(record.id, { record, eventId: event.id, deviceId: event.device_id });
-          setEventIds.push(event.id);
+          setEvents.push({
+            eventId: event.id, setId: record.id,
+            includesSetup: event.payload.operations.some(op => op.op === 'workout.create' || op.op === 'block.put'),
+          });
           break;
         }
         case 'timer.put': timers.set(operation.timer.id, operation.timer); break;
@@ -115,13 +119,16 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
   const visibleBlocks = [...blocks.values()].sort(positionOrder)
     .map(block => block.group_id && !groups.has(block.group_id) ? { ...block, group_id: null } : block);
   const visibleSets = [...sets.values()].filter(set => blocks.has(set.record.block_id));
-  const completedSetEvents = new Set(visibleSets.filter(set => set.record.status === 'completed').map(set => set.eventId));
+  const completedSetEvents = new Map(visibleSets.filter(set => set.record.status === 'completed')
+    .map(set => [set.record.id, set.eventId]));
+  const latestSet = setEvents.reverse().find(set => completedSetEvents.get(set.setId) === set.eventId);
   return {
     streamId, workout, archived, lastCommandId,
     groups: [...groups.values()].sort(positionOrder),
     blocks: visibleBlocks,
     sets: visibleSets.sort((a, b) => positionOrder(a.record, b.record)),
-    lastSetEventId: setEventIds.reverse().find(id => completedSetEvents.has(id)),
+    lastSetEventId: latestSet?.eventId,
+    ...(latestSet?.includesSetup && { lastSetRemovalId: latestSet.setId }),
     timers: [...timers.values()].filter(timer => (!timer.block_id || blocks.has(timer.block_id)) &&
       (!timer.set_id || (sets.has(timer.set_id) && blocks.has(sets.get(timer.set_id)!.record.block_id)))),
     activeBlock: visibleBlocks.find(block => block.id === activeBlockId) ?? visibleBlocks.at(-1),
@@ -182,6 +189,10 @@ export function compile(
   if (intent.kind === 'start') {
     if (!operations.length) throw new Error('A workout is already active. Say “start” and an exercise name.');
   } else if (intent.kind === 'undo') {
+    if (intent.target === 'set' && state?.lastSetRemovalId) {
+      operations.push({ op: 'entity.remove', entity_type: 'set', entity_id: state.lastSetRemovalId });
+      return { streamId, body: { event_type: 'command', target_event_id: null, payload: { source: env.source, operations } } };
+    }
     const target = intent.target === 'set' ? state?.lastSetEventId : state?.lastCommandId;
     if (!target) throw new Error(intent.target === 'set' ? 'There is no set to undo.' : 'There is nothing to undo.');
     return { streamId, body: { event_type: 'undo', target_event_id: target, payload: {} } };
