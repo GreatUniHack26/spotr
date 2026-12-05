@@ -11,7 +11,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.sportter.com",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Spotr does not access your photo library."
+        "NSPhotoLibraryUsageDescription": "Spotr does not access your photo library.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
