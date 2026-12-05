@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { defaultExerciseCatalogue, editablePlan, finishWorkout, makeWorkoutCommands, metricsFor, nextPlanDay, parseCommand, parseHevyRoutinePage,
-  plannedReps, planConversation, routinePreset, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
+  plannedReps, planConversation, routineConversation, routinePreset, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
 import { commitCommand, setActiveExerciseRest } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
 import { activityRows } from '../src/ui/activity.ts';
@@ -268,6 +268,23 @@ test('editing a saved routine changes future starts without rewriting completed 
   } finally {
     db.close();
   }
+});
+
+test('a rep correction after a log updates the set rather than a routine target', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Full body', 'Rep range'), randomUUID, 'manual');
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const text = 'Change reps to 10';
+    const logged = await commitCommand(store, commands, parseCommand({ text: 'bench press 8 reps' }, defaultExerciseCatalogue).intent,
+      'manual', 'confirmed');
+    assert.equal(routineConversation(text, savedPlans(logged), defaultExerciseCatalogue, null), null);
+    const result = await commitCommand(store, commands, parseCommand({ text }, defaultExerciseCatalogue).intent, 'manual', 'confirmed');
+    assert.equal(commands.project(result).sets.length, 1);
+    assert.equal(metricsFor(commands.project(result).sets[0].record).reps, 10);
+    assert.deepEqual(savedPlans(result), savedPlans(logged));
+  } finally { db.close(); }
 });
 
 test('active workout rest changes the current block without changing its routine or sets', async () => {

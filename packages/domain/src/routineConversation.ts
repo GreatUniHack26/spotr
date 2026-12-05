@@ -241,6 +241,8 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   }
   const daySuffix = /\s+(?:to|on|in)\s+day\s+(.+)$/i.exec(detail);
   if (daySuffix) { dayName = daySuffix[1]; detail = detail.slice(0, daySuffix.index); }
+  if (!routineSuffix && !dayName && /^(?:set|change) reps$/.test(verb) &&
+      routineTarget(stripEditFillers(detail).replace(/^to\s+/i, ''))?.reps !== undefined) return null;
   if (verb === 'add' && !routineSuffix && !dayName) {
     for (const reference of editReferences(editText)) {
       const workoutSet = parseCommandResult({ text: reference }, catalogue);
