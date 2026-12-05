@@ -63,7 +63,7 @@ function QuickSet() {
   const app = useWorkout();
   const unit = app.preferences?.weightUnit ?? 'kg';
   const [draft, setDraft] = useState(() => createSetDraft(undefined, unit, app.workingWeight ?? undefined));
-  const shown = presentSetDraft(draft, unit, app.workingWeight ?? undefined);
+  const shown = presentSetDraft(draft, unit, app.workingWeight);
   const metrics = setDraftMetrics(shown);
   const valid = metrics !== null;
   async function save() {

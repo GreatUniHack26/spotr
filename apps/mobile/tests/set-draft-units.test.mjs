@@ -21,3 +21,15 @@ test('working-weight changes refresh pristine prefills but never replace explici
   const empty = { ...createSetDraft(undefined, 'kg'), reps: '6' };
   assert.deepEqual(setDraftMetrics(presentSetDraft(empty, 'kg', working)), { weight: working, reps: 6 });
 });
+
+test('undoing the first working weight clears an implicit prefill, not an explicitly edited load', () => {
+  const working = { value: 85, unit: 'kg' };
+  const shown = presentSetDraft(createSetDraft(undefined, 'kg'), 'kg', working);
+  const withReps = { ...shown, reps: '8' };
+  const undone = presentSetDraft(withReps, 'kg', null);
+  assert.equal(undone.weight, '');
+  assert.equal(undone.reps, '8');
+  assert.equal(setDraftMetrics(undone), null);
+  const edited = { ...withReps, weight: '82.5', sourceWeight: null, followWorkingWeight: false };
+  assert.deepEqual(setDraftMetrics(presentSetDraft(edited, 'kg', null)), { weight: { value: 82.5, unit: 'kg' }, reps: 8 });
+});
