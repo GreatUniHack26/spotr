@@ -16,9 +16,21 @@ var keychain: SecKeychain?
 guard SecKeychainOpen(CommandLine.arguments[2], &keychain) == errSecSuccess, let keychain else {
     fail("Could not open the temporary signing keychain.")
 }
+
+var codesign: SecTrustedApplication?
+guard SecTrustedApplicationCreateFromPath("/usr/bin/codesign", &codesign) == errSecSuccess, let codesign else {
+    fail("Could not identify the system code-signing tool.")
+}
+var access: SecAccess?
+guard SecAccessCreate("Spotr distribution signing" as CFString, [codesign] as CFArray, &access) == errSecSuccess,
+      let access else {
+    fail("Could not configure unattended access for codesign.")
+}
+
 let options = [
     kSecImportExportPassphrase as String: password,
     kSecImportExportKeychain as String: keychain,
+    kSecImportExportAccess as String: access,
 ] as CFDictionary
 var identities: CFArray?
 let status = SecPKCS12Import(data as CFData, options, &identities)

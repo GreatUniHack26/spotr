@@ -106,6 +106,9 @@ Before running `bash apps/mobile/scripts/testflight.sh --upload`, set:
   for the matching **App Store Connect distribution** profile (not Development, Ad Hoc,
   or Enterprise). `APPLE_TEAM_ID` defaults to `DNP3J4YTXL` and must match the profile.
   Supply these through secrets; never commit the files or their Base64 contents.
+- If the Mac is missing the signing certificate's intermediate, set `APPLE_WWDR_CERT_PATH`
+  to the matching [Apple WWDR intermediate certificate](https://www.apple.com/certificateauthority/)
+  file. The script imports it into the temporary signing keychain only.
 - `LAST_TESTFLIGHT_BUILD_NUMBER` to the most recent uploaded integer build number (`0` for
   a first upload). The script uses that value plus one and preserves it during export.
 - Optionally, `EXPO_PUBLIC_VOICE_PROXY_URL` to an approved HTTPS voice proxy. The provider

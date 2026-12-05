@@ -114,6 +114,10 @@ if [[ "$signing_style" == manual ]]; then
   changed_search_list=true
   security unlock-keychain -p "$keychain_password" "$keychain"
   security set-keychain-settings "$keychain"
+  if [[ -n "${APPLE_WWDR_CERT_PATH:-}" ]]; then
+    security import "$APPLE_WWDR_CERT_PATH" -k "$keychain" ||
+      fail "Could not import the Apple WWDR intermediate certificate."
+  fi
   APPLE_DIST_P12_PASSWORD="$p12_password" xcrun swift scripts/import-testflight-identity.swift "$distribution_p12" "$keychain"
   unset p12_password
   security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
