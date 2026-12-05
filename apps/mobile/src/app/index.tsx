@@ -28,11 +28,7 @@ export default function WorkoutScreen() {
       </View>)}
     </View>}
     <ExercisePicker />
-    {!!app.pending && <View style={styles.confirm} accessibilityLiveRegion="polite">
-      <Text style={[s.heading, s.accent]}>Confirm command</Text><Text style={s.body}>{app.pending}</Text>
-      <Button label="Confirm command" onPress={() => { void app.accept(); }} disabled={phase === 'busy'} />
-      <Button label="Discard" secondary onPress={app.cancel} disabled={phase === 'busy'} />
-    </View>}
+    {!!app.pending && <Button label="Review pending entry in Voice" onPress={() => router.push('/voice')} />}
     <Text style={s.caption} accessibilityLiveRegion="polite">{app.status}</Text>
   </Screen>;
 }
@@ -40,6 +36,4 @@ export default function WorkoutScreen() {
 const styles = StyleSheet.create({
   empty: { paddingVertical: 24 },
   voice: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: '#353538', backgroundColor: '#111113' },
-  confirm: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#7BA326', backgroundColor: '#131B05', borderRadius: 24, padding: 20, gap: 14 },
-  soundButton: { minWidth: 70, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
 });

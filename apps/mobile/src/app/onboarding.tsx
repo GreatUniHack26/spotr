@@ -86,7 +86,7 @@ export default function Onboarding() {
     <Button label={kind ? permissionButton : step === 1 ? 'Get started' : step === 6 ? saving ? 'Saving…' : 'Open workout' : 'Continue'}
       disabled={saving || requesting || checking || !preferences}
       onPress={() => { if (kind) void allow(); else if (step === 6) void finish(); else next(); }} />
-    {!!kind && permission.status !== 'granted' && <Pressable accessibilityRole="button" onPress={next} disabled={requesting} style={styles.skip}><Text style={s.muted}>Continue without {kind === 'microphone' ? 'microphone' : 'speech'}</Text></Pressable>}
+    {!!kind && !['granted', 'unavailable'].includes(permission.status) && <Pressable accessibilityRole="button" onPress={next} disabled={requesting} style={styles.skip}><Text style={s.muted}>Continue without {kind === 'microphone' ? 'microphone' : 'speech'}</Text></Pressable>}
     {blocked && Platform.OS !== 'web' && <Pressable accessibilityRole="button" disabled={requesting} onPress={() => { void checkAgain(); }} style={styles.skip}><Text style={s.body}>Check again</Text></Pressable>}
     {step === 6 && voiceReady && <Button label="Try voice" secondary disabled={saving} onPress={() => { void finish(true); }} />}
   </View>;
