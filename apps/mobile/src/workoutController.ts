@@ -1,6 +1,6 @@
 import {
   defaultExerciseCatalogue, lastSet, makeWorkoutCommands, parseCommandResult,
-  finishWorkout, discardWorkout, nextPlanDay, planDayChoice, renameWorkout, trainingFocus, savedPlans, savePlan, startPlanDay, restPrompt, routineConversation, routineRemovalReply,
+  finishWorkout, discardWorkout, removeExercise, restoreWorkout, nextPlanDay, planDayChoice, renameWorkout, trainingFocus, savedPlans, savePlan, startPlanDay, restPrompt, routineConversation, routineRemovalReply,
   buildCoachHistory, coachTargetText, parseWorkingWeight, workingWeightText, workingWeightTooHigh,
   type CloudVoiceId, type Exercise, type Intent, type Parsed, type PlanDraft, type Projection, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore, type WorkingWeight, type RoutineRemoval, type WorkoutPlan,
 } from '@spotr/domain';
@@ -137,6 +137,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const setDraft = useRef<SetDraft | null>(null);
   /** Words Claude couldn't act on yet; joined with the next sentence ("I did" … "85 for six"). */
   const pendingFragment = useRef<{ text: string; at: number } | null>(null);
+  /** Set while a voice command replaces the workout, so listening isn't stopped by the switch. */
+  const switchingWorkoutUntil = useRef(0);
   const coachFocus = useRef<Exercise | undefined>(undefined);
   const routinePreview = useRef<WorkoutPlan | null>(null);
   const routineRemoval = useRef<{ request: RoutineRemoval; source: InputSource; deadline: number } | null>(null);
@@ -945,6 +947,8 @@ export function useWorkoutController(openVoice?: () => void) {
     awaitingDay.current = Date.now();
     setStatus(greeting);
     void speak(greeting);
+    // The answer often comes a while later (unlocking, putting AirPods in): give it a minute.
+    conversation.expectReply(60_000);
   }
 
   /** The reply to the greeting: starts the plan day it names. False if it names none. */
@@ -1082,9 +1086,35 @@ export function useWorkoutController(openVoice?: () => void) {
         playFeedback(voiceFeedback.beep);
         return true;
       }
+      if (action.type === 'remove_exercise') {
+        // One exercise (all its visits and sets); the session stays.
+        const saved = await workout.store.listEvents();
+        const latest = workout.commands.project(saved);
+        const target = action.exercise
+          ? latest?.blocks.find(block => block.exercise_id === exerciseNamed(action.exercise!, exercises)?.id)
+            ?? latest?.blocks.find(block => block.exercise_name.toLowerCase().includes(action.exercise!.toLowerCase()))
+          : latest?.activeBlock;
+        const removed = target && await removeExercise(workout.store, saved, target.exercise_id, 'voice');
+        setEvents(await workout.store.listEvents());
+        const reply = removed ? `Removed ${target!.exercise_name.replace(/\s+[-–—]\s+Medium Grip$/i, '')}.` : 'That exercise isn’t in this workout.';
+        setStatus(reply);
+        if (removed) playFeedback(voiceFeedback.beep); else void speak(reply);
+        spoke = true;
+        continue;
+      }
+      if (action.type === 'restore') {
+        switchingWorkoutUntil.current = Date.now() + 10_000;
+        const restored = await restoreWorkout(workout.store, await workout.store.listEvents(), 'voice');
+        setEvents(await workout.store.listEvents());
+        const reply = restored ? 'Workout restored.' : 'Nothing to restore.';
+        setStatus(reply);
+        if (restored) playFeedback(voiceFeedback.beep); else void speak(reply);
+        return true;
+      }
       if (action.type === 'discard' || action.type === 'new_workout') {
         // "Remove this workout" archives it (restorable); "start a new one" finishes it.
         // Either way a fresh workout starts, listening carries on, and Spotr asks the day.
+        switchingWorkoutUntil.current = Date.now() + 10_000;
         const saved = await workout.store.listEvents();
         const active = workout.commands.project(saved);
         if (active && active.workout.status === 'active' && !active.archived) {
@@ -1279,6 +1309,7 @@ export function useWorkoutController(openVoice?: () => void) {
     shortcutReady: Boolean(workout && workoutAccess && wakeReady),
     shortcutBlockedByActivation: activationRequired && preferences?.activated === false,
     stopListening: endVoice,
+    switchingWorkout: () => Date.now() < switchingWorkoutUntil.current,
     stopFeedback,
     async onStartWorkoutIntent() {
       if (!workout || !workoutAccess || busy.current || pending) return;

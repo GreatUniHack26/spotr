@@ -2,7 +2,7 @@ import { metricsFor, type Projection } from '@spotr/domain';
 
 /** What Claude returns for a spoken sentence (see apps/web/src/server/understand.ts). */
 export type UnderstoodAction = {
-  type: 'log' | 'start' | 'question' | 'finish' | 'undo' | 'focus' | 'discard' | 'new_workout' | 'none';
+  type: 'log' | 'start' | 'question' | 'finish' | 'undo' | 'focus' | 'discard' | 'new_workout' | 'restore' | 'remove_exercise' | 'none';
   exercise: string | null; reps: number | null; weight: number | null; unit: 'kg' | 'lb' | null;
   sets: number | null; question: 'sets_done' | 'sets_left' | 'last_set' | 'next_exercise' | 'workout_summary' | null;
 };

@@ -16,6 +16,8 @@ export type WorkoutNativeOptions = {
   listeningSessionStarted: boolean;
   shortcutReady: boolean;
   shortcutBlockedByActivation: boolean;
+  /** True while the user switches workouts by voice: listening carries on into the new one. */
+  switchingWorkout?(): boolean;
   onStartWorkoutIntent(): void | Promise<void>;
   onBackgroundWorkoutIntent?(
     prepare: (activity: ActivityData) => Promise<boolean>,
@@ -78,7 +80,7 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
     if (!native) return;
     const previous = previousActiveSession.current;
     previousActiveSession.current = activeListening ? active : undefined;
-    if (previous && previous !== active && activeListening) {
+    if (previous && previous !== active && activeListening && !current.current.switchingWorkout?.()) {
       void Promise.resolve(current.current.stopListening()).catch(() => {});
     }
   }, [active, activeListening]);

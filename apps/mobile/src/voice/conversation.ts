@@ -41,7 +41,7 @@ export function isUnexpectedPromptEcho(text: string, prompt: string, awaitingCon
 }
 
 // How the iPhone hears the wake word anywhere in a sentence ("…log that, spotter").
-const wakeAnywhere = /(?:^|[\s,.!?])(?:(?:hey|hi|hello|ok(?:ay)?|yo)[\s,]+)?(?:spotter|spotr|spottr|spotted|sporter|spotty|harry potter|hey potter)\b[\s,.!?:]*/gi;
+const wakeAnywhere = /(?:^|[\s,.!?])(?:(?:hey|hi|hello|ok(?:ay)?|yo)[\s,]+)?(?:spotter|spotr|spottr|spotted|sporter|spotty|harry potter|hey potter)\b[\s,.!?:]*|^\s*(?:hey\s+)?spot\b[\s,.!?:]*/gi;
 
 /**
  * The wake word said anywhere in the sentence, not only first: the command is what follows
@@ -87,7 +87,7 @@ export function createConversation(onChange: (active: boolean) => void) {
     close,
     isActive: () => active,
     /** Spotr just asked a question: accept the answer without the wake phrase. */
-    expectReply: () => touch(),
+    expectReply: (ms?: number) => touch(ms),
     partial(text: string, prompt: string | undefined, stopSpeech: () => void, awaitingConfirmation = false) {
       if (!active || !words(text).length || (prompt && isUnexpectedPromptEcho(text, prompt, awaitingConfirmation))) return false;
       if (prompt) stopSpeech();

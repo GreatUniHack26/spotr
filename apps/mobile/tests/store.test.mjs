@@ -815,3 +815,52 @@ test('"remove this workout" archives it so a fresh one can start', async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('"bring back my last workout" restores the removed one in place of an empty new one', async () => {
+  const { discardWorkout, restoreWorkout } = await import('@spotr/domain');
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-restore-'));
+  const db = connect(join(directory, 'workout.db'));
+  try {
+    const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, clock);
+    const bench = defaultExerciseCatalogue.find(exercise => exercise.name === 'Barbell Bench Press - Medium Grip');
+    const events = await commitCommand(store, commands, { kind: 'log', exercise: bench, metrics: { reps: 8 } }, 'voice', 'unreviewed');
+    const original = commands.project(events).streamId;
+    await discardWorkout(store, events, 'voice');
+    await commitCommand(store, commands, { kind: 'start' }, 'voice', 'unreviewed');
+    assert.ok(await restoreWorkout(store, await store.listEvents(), 'voice'));
+    const back = commands.project(await store.listEvents());
+    assert.equal(back.streamId, original);
+    assert.equal(back.sets.length, 1);
+    assert.equal(await restoreWorkout(store, await store.listEvents(), 'voice'), null, 'nothing left to restore');
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('removing one exercise takes every visit and its sets; the day stays', async () => {
+  const { removeExercise } = await import('@spotr/domain');
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-remove-'));
+  const db = connect(join(directory, 'workout.db'));
+  try {
+    const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, clock);
+    const find = name => defaultExerciseCatalogue.find(exercise => exercise.name === name);
+    const bench = find('Barbell Bench Press - Medium Grip');
+    const squat = find('Barbell Squat');
+    await commitCommand(store, commands, { kind: 'log', exercise: bench, metrics: { reps: 8 } }, 'voice', 'unreviewed');
+    await commitCommand(store, commands, { kind: 'log', exercise: squat, metrics: { reps: 5 } }, 'voice', 'unreviewed');
+    const events = await commitCommand(store, commands, { kind: 'log', exercise: bench, metrics: { reps: 6 } }, 'voice', 'unreviewed');
+    assert.ok(await removeExercise(store, events, bench.id, 'voice'));
+    const after = commands.project(await store.listEvents());
+    assert.equal(after.workout.status, 'active');
+    assert.deepEqual(after.blocks.map(block => block.exercise_id), [squat.id]);
+    assert.equal(after.sets.length, 1);
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -208,6 +208,32 @@ export async function discardWorkout(store: WorkoutStore, events: readonly Worko
   return store.append(state.streamId, command([{ op: 'stream.archive' }], source), events.length);
 }
 
+/**
+ * Brings back the most recently removed (archived) workout. An empty workout started since
+ * is archived in its place; one with sets in it is left alone and nothing is restored.
+ */
+export async function restoreWorkout(store: WorkoutStore, events: readonly WorkoutEvent[], source: Source) {
+  const ordered = [...events].sort(eventOrder).reverse();
+  const archived = [...new Set(ordered.map(event => event.stream_id))]
+    .map(stream => replay(events, stream))
+    .find(state => state?.archived && state.workout.status === 'active');
+  if (!archived) return null;
+  const current = currentWorkout(events);
+  if (current && (current.blocks.length || current.sets.length)) return null;
+  let count = events.length;
+  if (current) { await store.append(current.streamId, command([{ op: 'stream.archive' }], source), count); count++; }
+  return store.append(archived.streamId, command([{ op: 'stream.restore' }], source), count);
+}
+
+/** Removes one exercise (every visit to it, with its sets) from the active workout. */
+export async function removeExercise(store: WorkoutStore, events: readonly WorkoutEvent[], exerciseId: string, source: Source) {
+  const state = currentWorkout(events);
+  const blocks = state?.blocks.filter(block => block.exercise_id === exerciseId) ?? [];
+  if (!state || !blocks.length) return null;
+  return store.append(state.streamId, command(blocks.map(block =>
+    ({ op: 'entity.remove', entity_type: 'block', entity_id: block.id } as const)), source), events.length);
+}
+
 const focusWords = /\b(full body|upper body|lower body|push|pull|legs?|upper|lower|chest|back|arms?|shoulders?|glutes?|core|abs|cardio)\b/;
 
 /** The training focus in a free reply like "we're doing push please" → "Push", or null. */

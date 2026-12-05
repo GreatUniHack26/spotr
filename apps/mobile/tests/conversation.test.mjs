@@ -86,3 +86,9 @@ test('the wake word works anywhere in the sentence', async () => {
   assert.equal(say('okay spotter how many sets'), 'how many sets');
   assert.equal(say('I did 85 for six'), null);
 });
+
+test('"Spot" at the start wakes Spotr; "spot me" mid-sentence does not', async () => {
+  const { afterWakeWordAnywhere } = await import('../src/voice/conversation.ts');
+  assert.equal(afterWakeWordAnywhere({ text: "Spot we're doing pool day" })?.text, "we're doing pool day");
+  assert.equal(afterWakeWordAnywhere({ text: 'can you spot me on this' }), null);
+});
