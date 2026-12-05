@@ -147,6 +147,14 @@ test('polite workout requests still run when punctuated as questions', () => {
   assert.equal(planAction('Could you please finish my workout?')?.kind, 'finish');
 });
 
+test('choice questions do not start a saved workout', () => {
+  for (const text of [
+    "Start today's workout or do it tomorrow?",
+    'Could you start day one or day two?',
+    'Please begin my Friday workout, or the next session?',
+  ]) assert.equal(planAction(text), null, text);
+});
+
 test('reporting a routine performed on a named day never completes an open plan', () => {
   const initial = turn('Make a one day plan called Strength');
   assert.equal(turn('I performed my routine on Monday: bench press 3 sets of 8 reps', initial.draft), null);

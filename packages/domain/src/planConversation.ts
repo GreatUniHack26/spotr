@@ -178,6 +178,7 @@ export function planAction(raw: string) {
     return { kind: 'finish' } as const;
   }
   if (!/^(?:start|begin|do|run|(?:(?:i'm|i am)\s+)?ready for)\b/.test(action)) return null;
+  if (action.endsWith('?') && /\bor\b/i.test(action)) return null;
   const day = /\bday\s+(\d+)\b/.exec(action);
   const label = new RegExp(`\\b(${weekdays}|${splits})\\s+(?:day|session|workout)\\b`).exec(action)?.[1];
   if (!day && !label && !savedPlanReference.test(action)) return null;
