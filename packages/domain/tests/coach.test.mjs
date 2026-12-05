@@ -197,3 +197,12 @@ test('rejects extreme working weights with or without comparable history', async
   assert.equal(workingWeightTooHigh(press, parseWorkingWeight('moving up to 230 lbs', 'kg'), history), true);
   assert.equal(workingWeightTooHigh(press, parseWorkingWeight('moving up to 60 kg', 'kg'), history), false);
 });
+
+test('accepts natural requests to adjust future loads even after a completed set', () => {
+  assert.deepEqual(parseWorkingWeight('Any chance we could bump the load to 32 kilos?', 'lb', true)?.weight, { value: 32, unit: 'kg' });
+  for (const verb of ['raise', 'up', 'drop', 'lower']) {
+    assert.deepEqual(parseWorkingWeight(`Could you ${verb} the weight to 40 lbs?`, 'kg', true)?.weight, { value: 40, unit: 'lb' });
+  }
+  assert.equal(parseWorkingWeight('Could you change the weight to 40 lbs?', 'kg', true), undefined);
+  assert.equal(parseWorkingWeight("Could we switch to Landmine 180's?", 'kg', true), undefined);
+});
