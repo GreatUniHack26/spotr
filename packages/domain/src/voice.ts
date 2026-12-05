@@ -19,6 +19,7 @@ export type Parsed = {
   intent: Intent;
   confidence: { reps?: number | null; weight?: number | null };
 };
+type AmbiguousExercise = { options: readonly Exercise[] };
 
 const small = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const tens = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
@@ -57,6 +58,15 @@ function number(words: string[]): number | null {
 }
 
 export function parseCommand(transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg'): Parsed | null {
+  const result = parseCommandResult(transcript, catalogue, defaultUnit);
+  return result && 'intent' in result ? result : null;
+}
+
+const normalizeName = (name: string) => tokens(name).join(' ');
+
+export function parseCommandResult(
+  transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg',
+): Parsed | AmbiguousExercise | null {
   const words = tokens(transcript.text);
   const text = words.join(' ');
   if (text === 'undo') return { intent: { kind: 'undo' }, confidence: {} };
@@ -65,8 +75,18 @@ export function parseCommand(transcript: Transcript, catalogue: readonly Exercis
   if (text === 'start workout' || text === 'start a workout') return { intent: { kind: 'start' }, confidence: {} };
   if (words[0] === 'start') {
     const name = words.slice(words[1] === 'exercise' ? 2 : 1).join(' ');
-    const matches = catalogue.filter(exercise => [exercise.name, ...exercise.aliases].some(alias => tokens(alias).join(' ') === name));
-    return matches.length === 1 ? { intent: { kind: 'start', exercise: matches[0] }, confidence: {} } : null;
+    if (!name) return null;
+    const exact = catalogue.find(exercise => normalizeName(exercise.name) === name);
+    if (exact) return { intent: { kind: 'start', exercise: exact }, confidence: {} };
+    const matches = new Map<string, Exercise>();
+    for (const exercise of catalogue) {
+      if (!exercise.aliases.some(alias => normalizeName(alias) === name)) continue;
+      const label = normalizeName(exercise.name);
+      if (!matches.has(label)) matches.set(label, exercise);
+    }
+    const options = [...matches.values()];
+    if (options.length > 1) return { options };
+    return options.length ? { intent: { kind: 'start', exercise: options[0] }, confidence: {} } : null;
   }
   if (!words.length) return null;
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];

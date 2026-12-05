@@ -1,5 +1,5 @@
 import {
-  decide, lastSet, makeWorkoutCommands, metricsFor, parseCommand,
+  decide, lastSet, makeWorkoutCommands, metricsFor, parseCommand, parseCommandResult,
   type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
@@ -138,7 +138,15 @@ export default function App() {
 
   async function handle(result: Transcript, source: InputSource) {
     setTranscript(result.text);
-    const command = parseCommand(result, exercises);
+    const outcome = parseCommandResult(result, exercises);
+    if (outcome && 'options' in outcome) {
+      setParsed(null);
+      const prompt = `Which exercise? Try “start” followed by one of: ${outcome.options.map(exercise => exercise.name).join(', ')}.`;
+      setStatus(prompt);
+      if (source === 'voice') void speak(prompt);
+      return;
+    }
+    const command = outcome;
     setParsed(command ? { command, source } : null);
     if (!command) {
       setStatus(`Command not recognized. ${hint}`);

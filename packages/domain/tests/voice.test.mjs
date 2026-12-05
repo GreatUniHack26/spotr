@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decide, parseCommand } from '@spotr/domain';
+import { decide, parseCommand, parseCommandResult } from '@spotr/domain';
 
 const bench = { id: 'bench', name: 'Barbell Bench Press', category: 'strength', aliases: ['bench press'] };
 const parse = (text, scores) => parseCommand({
@@ -47,4 +47,16 @@ test('preserves fractional weight and its confidence, with or without a leading 
   assert.equal(parse('-.5 kg for 8'), null);
   assert.equal(parse('2 kg for .5'), null);
   assert.equal(parse('two point five kg for eight').intent.metrics.weight.value, 2.5);
+});
+
+test('uses the first exact exercise name and returns options for genuinely ambiguous aliases', () => {
+  const smith = { ...bench, id: 'smith', name: 'Smith Machine Bench Press' };
+  const duplicate = { ...smith, id: 'duplicate' };
+  const alias = { ...bench, aliases: [...bench.aliases, smith.name] };
+  const catalogue = [alias, smith, duplicate];
+  const exact = parseCommand({ text: 'start Smith Machine Bench Press' }, catalogue);
+  assert.deepEqual(exact.intent, { kind: 'start', exercise: smith });
+  const ambiguous = { text: 'start bench press' };
+  assert.deepEqual(parseCommandResult(ambiguous, catalogue), { options: [alias, smith] });
+  assert.equal(parseCommand(ambiguous, catalogue), null);
 });
