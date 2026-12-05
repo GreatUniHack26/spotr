@@ -11,6 +11,7 @@ const host = process.env.HOST || '127.0.0.1';
 const key = process.env.ELEVENLABS_API_KEY;
 const token = process.env.VOICE_TESTER_TOKEN;
 const voice = process.env.ELEVENLABS_VOICE_ID;
+const zeroRetention = process.env.ELEVENLABS_ZERO_RETENTION !== 'false';
 const configured = Boolean(key?.trim() && token && token.length >= 24);
 const requestedLimit = Number(process.env.VOICE_TESTER_DAILY_LIMIT);
 const dailyLimit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? requestedLimit : 100;
@@ -62,7 +63,7 @@ async function proxy(request, response, type) {
     const extensions = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/aac': 'aac',
       'audio/x-m4a': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'video/mp4': 'mp4' };
     if (!Object.hasOwn(extensions, mime)) return response.writeHead(415).end();
-    path = '/speech-to-text?enable_logging=false';
+    path = '/speech-to-text';
     body = new FormData();
     body.set('model_id', 'scribe_v2');
     body.set('language_code', 'eng');
@@ -73,7 +74,7 @@ async function proxy(request, response, type) {
     let text;
     try { ({ text } = JSON.parse(bytes.toString())); } catch { return response.writeHead(400).end(); }
     if (typeof text !== 'string' || !text.trim() || text.length > 300) return response.writeHead(400).end();
-    path = `/text-to-speech/${voice}?enable_logging=false`;
+    path = `/text-to-speech/${voice}`;
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify({ text, model_id: 'eleven_flash_v2_5' });
   }
@@ -89,7 +90,7 @@ async function proxy(request, response, type) {
     }).end();
   }
   requestsToday++;
-  const upstream = await fetch(`https://api.elevenlabs.io/v1${path}`, {
+  const upstream = await fetch(`https://api.elevenlabs.io/v1${path}?enable_logging=${!zeroRetention}`, {
     method: 'POST', headers, body, signal: AbortSignal.timeout(12_000),
   });
   if (!upstream.ok) return response.writeHead(502, { 'Cache-Control': 'no-store' }).end();

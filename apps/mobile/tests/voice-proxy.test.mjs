@@ -9,7 +9,7 @@ const server = fileURLToPath(new URL('../scripts/serve-pwa.mjs', import.meta.url
 
 async function withProxy(key, run, options = {}) {
   const child = spawn(process.execPath, [...(options.args ?? []), server], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', ELEVENLABS_API_KEY: key,
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', ELEVENLABS_API_KEY: key, ELEVENLABS_ZERO_RETENTION: '',
       VOICE_TESTER_TOKEN: 'example-test-token-no-network', ELEVENLABS_VOICE_ID: '', ...options.env },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -59,4 +59,25 @@ test('only requests forwarded to the provider count toward the shared tester cap
     assert.ok(Number(response.headers.get('Retry-After')) > 0);
   }, { args: ['--import', `data:text/javascript,${encodeURIComponent(stub)}`],
     env: { VOICE_TESTER_DAILY_LIMIT: '1', ELEVENLABS_VOICE_ID: 'test-voice' } });
+});
+
+test('provider logging is off by default and enabled only by an explicit false zero-retention setting', async () => {
+  const stub = 'globalThis.fetch = async url => new Response(new URL(url).searchParams.get("enable_logging"))';
+  const args = ['--import', `data:text/javascript,${encodeURIComponent(stub)}`];
+  for (const [setting, logging] of [['', 'false'], ['true', 'false'], ['false', 'true']]) {
+    await withProxy('not-a-real-provider-key', async origin => {
+      for (const [route, contentType, body] of [
+        ['transcribe', 'audio/wav', 'test data'],
+        ['speak', 'application/json', '{"text":"test"}'],
+      ]) {
+        const response = await fetch(`${origin}/voice/${route}`, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer example-test-token-no-network', 'Content-Type': contentType },
+          body,
+        });
+        assert.equal(response.status, 200);
+        assert.equal(await response.text(), logging);
+      }
+    }, { args, env: { ELEVENLABS_ZERO_RETENTION: setting, ELEVENLABS_VOICE_ID: 'test-voice', VOICE_TESTER_DAILY_LIMIT: '100' } });
+  }
 });

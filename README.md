@@ -54,8 +54,12 @@ Enable ElevenLabs in the tester and enter the separate tester access token. Do n
 proxy or reuse the tester token for production. Without the proxy, typed commands and supported native
 on-device recognition/feedback still work. Cloud commands send the current recording or confirmation prompt
 only after opt-in; Spotr does not save recordings or raw transcripts in workout events.
-The proxy requests ElevenLabs zero-retention mode, which requires an eligible account. Complete the
-provider privacy/consent review before enabling it for a pilot.
+The proxy requests ElevenLabs zero-retention mode by default (`ELEVENLABS_ZERO_RETENTION=true`).
+For approved tests with non-enterprise keys that lack zero-retention access, set
+`ELEVENLABS_ZERO_RETENTION=false` and restart the proxy. This enables provider logging:
+ElevenLabs may retain recordings, transcripts, and feedback prompts under its terms.
+Use synthetic audio when testing with logging enabled; keep zero retention on for pilot data
+and complete the provider privacy/consent review before enabling cloud voice for a pilot.
 
 **Integration:** `packages/domain/src/voice.ts` turns recognition results into typed intents and decisions.
 `apps/mobile/src/voice` handles capture, fallback, confidence normalization, and cloud feedback.
