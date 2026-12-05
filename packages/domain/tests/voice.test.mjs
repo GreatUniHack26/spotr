@@ -97,18 +97,46 @@ test('ignores workout metadata numbers and requires context for an unlabeled wei
 
 test('asks for clarification instead of interpreting a batch as one set', () => {
   for (const text of ['bench 26kg 3 sets of 8 reps', 'three sets of 8 reps', 'log twenty five sets of eight reps',
-    'bench 3 sets of 8', 'bench 3x8', 'bench 3×8', '8 reps for three sets', '60 kg for 8 reps for 3 sets']) {
+    'bench 3 sets of 8', 'bench 3x8', 'bench 3×8', '8 reps for three sets', '60 kg for 8 reps for 3 sets',
+    'actually 3 sets of 8 reps', '3 sets of 8 on bench at 60 kg', '8 reps after 2 sets of 5 at 40 kg',
+    'after 2 sets of 5 at 40kg', '60 kg for 8 reps after doing 2 sets of 5 reps',
+    '60 kg for 8 reps after 2x5', '60 kg for 8 reps after 3 sets']) {
     assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true }, text);
     assert.equal(parse(text), null, text);
   }
 });
 
-test('does not treat contextual set counts as repetitions of the logged set', () => {
+test('asks for clarification when there is more than one weight or rep value', () => {
+  for (const text of ['8 reps or 9 reps', 'eight or nine', '60 kg or 65 kg', '60 kg or 65', '60 kg and 65',
+    'either 60 for 8 or 65 for 7',
+    'actually 60 kg or 65 kg', 'actually 8 reps or 9 reps', 'correct reps to eight or nine']) {
+    assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
+});
+
+test('drops warm-up clauses without borrowing their reps, weight, exercise, or confidence', () => {
   const intent = { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } };
-  for (const text of ['60 kg for 8 reps after 2 sets of warmups', '60 kg for 8 reps after doing 2 sets of 5 reps',
-    '60 kg for 8 reps after 2x5', '60 kg for 8 reps after 3 sets']) {
+  for (const text of ['60 kg for 8 reps after 2 sets of warmups',
+    '60 kg for 8 reps after doing 2 sets of 5 reps as a warm-up',
+    '60 kg for 8 reps after 2x5 to warm up', 'warm up with 3 sets then 60 kg for 8 reps',
+    'bench press warmup at 40 kg, 60 kg for 8 reps']) {
     assert.deepEqual(parse(text)?.intent, intent, text);
   }
+  for (const text of ['8 reps after 2 warmup sets of 5 at 40 kg', '8 reps after 2 sets of 5 at 40 kg to warm up',
+    'warm-up 3 sets of 8 on bench press at 60 kg; log 8 reps',
+    'warmup at 40 kg and 5 reps, then log 8 reps', 'warmup 40 kg for 5 and log 8 reps']) {
+    assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } }, text);
+  }
+  assert.deepEqual(parse('actually 8 reps after 3 warm-up sets of 8 reps')?.intent,
+    { kind: 'correct', metrics: { reps: 8 } });
+  assert.deepEqual(parse('warmup 40 kg for 5, then actually 8 reps')?.intent,
+    { kind: 'correct', metrics: { reps: 8 } });
+  assert.equal(parseCommandResult({ text: 'actually 3 warm-up sets of 8 reps' }, [bench]), null);
+  assert.deepEqual(parseCommandResult({ text: 'warmup 2x5, then 3 sets of 8 at 60 kg' }, [bench]),
+    { multipleSets: true });
+  assert.deepEqual(parse('warm-up 40 kg for 5, then 60 kg for 8',
+    [1, 1, 1, 1, 1, 1, 98, 1, 1, 96]).confidence, { weight: 98, reps: 96 });
 });
 
 test('re-asks rather than converting signed quantities to positive values', () => {
