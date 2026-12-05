@@ -37,7 +37,7 @@ Install the workspace dependencies with Node and pnpm as described in [local dev
 | Expo Go on iPhone | Run `pnpm --filter @spotr/mobile start:go` and scan the QR with an SDK 58 Expo Go client. Typed commands work without configuration; Expo Go needs the optional ElevenLabs service for microphone commands because it does not bundle native recognition. |
 | Expo iOS development build | Run `pnpm ios`. The development build can use iOS on-device speech recognition when the locale is supported. |
 | Safari PWA | Run `pnpm --filter @spotr/mobile build:pwa`, then `pnpm --filter @spotr/mobile serve:pwa` and open `http://localhost:4173`. For a phone, serve the same build on HTTPS; in Safari use **Share → Add to Home Screen**. Safari versions without on-device Web Speech need the optional service for microphone commands. |
-| TestFlight | The [local Xcode workflow](#local-testflight-upload) does not require an Expo account. `apps/mobile/eas.json` keeps the Apple account/app/team placeholders for a future EAS workflow. |
+| TestFlight | The [local Xcode workflow](#local-testflight-upload) does not require an Expo account. `apps/mobile/eas.json` points to the registered app and keeps the Apple account and team placeholders for a future EAS workflow. |
 
 Try `start bench press` → `60 kg for 8` → `that was 7 reps` → `same again` → `undo`.
 The parser runs on-device and also understands natural phrasing, such as “put me down for eight at sixty”,
@@ -91,10 +91,11 @@ project and archive an unsigned device release. The script regenerates `apps/mob
 keep native configuration in Expo config plugins. Archives go to `~/spotr-testflight`
 unless `TESTFLIGHT_OUTPUT_DIR` is set.
 
-For an upload, register the bundle ID and create the iOS app record in App Store Connect
-before running `bash apps/mobile/scripts/testflight.sh --upload`. Set:
+The registered App Store Connect app is **Spotter.AI** (Apple ID `6843320025`, SKU
+`Spotter`, bundle ID `com.sportter.com`) on the FAWRY FOR BANKING & PAYMENT TECHNOLOGY team.
+Before running `bash apps/mobile/scripts/testflight.sh --upload`, set:
 
-- `BUNDLE_ID` and `APPLE_TEAM_ID` to the registered bundle ID and Developer team ID.
+- `BUNDLE_ID=com.sportter.com` and `APPLE_TEAM_ID` to the team's Apple Developer team ID.
 - `ASC_KEY_ID` and `ASC_ISSUER_ID` to the App Store Connect team API key ID and issuer.
   The key must have team permissions for signing/provisioning and uploading builds.
 - `ASC_API_KEY_PATH` to the absolute path to the existing protected `AuthKey_<key ID>.p8`

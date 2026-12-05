@@ -16,7 +16,7 @@ mobile_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$mobile_dir"
 
 if "$dry_run"; then
-  BUNDLE_ID="${BUNDLE_ID:-com.avalanchetech.spotr}"
+  BUNDLE_ID="${BUNDLE_ID:-$(node -p 'require("./app.json").expo.ios.bundleIdentifier')}"
   LAST_TESTFLIGHT_BUILD_NUMBER="${LAST_TESTFLIGHT_BUILD_NUMBER:-0}"
 else
   : "${BUNDLE_ID:?Set BUNDLE_ID to the registered App Store Connect bundle ID}"

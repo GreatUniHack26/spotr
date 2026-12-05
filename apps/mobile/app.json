@@ -8,7 +8,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.avalanchetech.spotr"
+      "bundleIdentifier": "com.sportter.com"
     },
     "android": {
       "adaptiveIcon": {
