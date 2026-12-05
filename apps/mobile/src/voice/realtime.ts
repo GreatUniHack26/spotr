@@ -3,6 +3,7 @@ import { realtimeTicket, type CloudSettings } from './elevenlabs';
 import { microphone } from './mic';
 import { pcm16, sampleRate, silenceDetector } from './pcm';
 import { normalizeConfidence } from './recognizer';
+import { RealtimeSessionExpiredError } from './session';
 
 export const defaultSilenceMs = 900;
 const configuredSilenceMs = Number(process.env.EXPO_PUBLIC_VOICE_SILENCE_MS);
@@ -115,7 +116,7 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
         })),
       });
     } else if (payload.message_type === 'session_time_limit_exceeded') {
-      end(new Error('The listening session expired. Tap Start listening to reconnect.'));
+      end(new RealtimeSessionExpiredError('The listening session expired. Tap Start listening to reconnect.'));
     } else if (payload.message_type?.endsWith('error') && payload.message_type !== 'insufficient_audio_activity') {
       end(new Error('ElevenLabs ended the realtime transcription session.'));
     }

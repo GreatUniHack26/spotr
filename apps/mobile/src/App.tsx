@@ -22,7 +22,7 @@ import { FallbackRecognizer } from './voice/recognizer';
 import { startRealtime, voiceSilenceMs, type RealtimeSession } from './voice/realtime';
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
-import { confirmationReply } from './voice/session';
+import { confirmationReply, shouldRenewSession } from './voice/session';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.';
@@ -332,6 +332,7 @@ function useWorkoutController() {
   async function listenRealtime(cloudSettings: CloudSettings, generation: number, continuous: boolean) {
     let armedUntil = 0;
     let received = false;
+    const connectedAt = Date.now();
     const session = await startRealtime(cloudSettings, {
       continuous,
       keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
@@ -368,6 +369,19 @@ function useWorkoutController() {
       onEnd(error) {
         if (generation !== voiceGeneration.current) return;
         realtime.current = null;
+        if (shouldRenewSession(error, continuous, connectedAt) && !voiceAbort.current?.signal.aborted) {
+          busy.current = true;
+          setPhase('starting');
+          setStatus('Renewing hands-free listening…');
+          void listenRealtime(cloudSettings, generation, true).catch(error => {
+            if (generation !== voiceGeneration.current) return;
+            setListeningSessionStarted(false);
+            busy.current = false;
+            setPhase('idle');
+            setStatus(message(error));
+          });
+          return;
+        }
         setListeningSessionStarted(false);
         if (!continuous && received) return;
         busy.current = false;
