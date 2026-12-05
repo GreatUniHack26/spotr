@@ -167,6 +167,8 @@ test('an optional wake prefix cannot split a spoken metric into a different valu
     ['zero point zero', 'zero point zero five kilos for eight reps'],
     ['zero point five', 'zero point five six kilos for eight reps'],
     ['one hundred and', 'one hundred and five kilos for eight reps'],
+    ['log twenty', 'log twenty-five kilos for eight reps'],
+    ['record twenty', 'record twenty-five kilos for eight reps'],
   ]) {
     const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
     const bare = parseCommandResult(spoken, defaultExerciseCatalogue);
@@ -185,6 +187,16 @@ test('a metric wake phrase cannot turn a rejected multi-set into a single set', 
   const spoken = { text: 'eight reps, ten reps' };
   assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { multipleSets: true });
   for (const wake of ['eight reps', 'eight']) assert.equal(prepare(spoken, wake), spoken);
+  const prior = { reps: 10, weight: { value: 60, unit: 'kg' } };
+  for (const [wake, text] of [
+    ['eight reps', 'eight reps, actually six reps'],
+    ['sixty kilos', 'sixty kilos, eight reps at fifty kilos'],
+    ['60kg', '60kg, eight reps at fifty kilos'],
+  ]) {
+    const spoken = { text };
+    assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior), { multipleSets: true });
+    assert.equal(prepare(spoken, wake, prior), spoken);
+  }
 });
 
 test('an inert non-greeting prefix before an explicit correction still trims safely', () => {

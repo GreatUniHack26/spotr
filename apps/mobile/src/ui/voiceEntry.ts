@@ -21,9 +21,14 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   // A loose fallback log can also parse a number inside "Coach Eight Reps"; that is not prefix meaning.
   const prefixIsNumeric = Boolean(parseWeightQuantity(quantityText, 'kg') ||
     parseWeightQuantity(`${quantityText} one`, 'kg') || parseSpokenInteger(quantityText) !== undefined);
+  const lastWord = quantityText.match(/[a-z]+$/i)?.[0];
+  const hasWeightUnit = Boolean(lastWord && parseWeightQuantity(quantityText, 'kg') &&
+    parseSpokenInteger(lastWord) === undefined && parseSpokenInteger(`one ${lastWord}`) === undefined);
+  const completeMetricPrefix = prefixIsNumeric && (quantityText !== wakePhrase.trim() || hasWeightUnit);
   const prefixHasStrongMeaning = Boolean(prefix && (!('intent' in prefix) ||
     ('exercise' in prefix.intent && prefix.intent.exercise) ||
-    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection)));
+    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection))) || completeMetricPrefix ||
+    /^(?:log|record|save|add)\b/i.test(wakePhrase.trim());
   const prefixHasMeaning = prefixIsNumeric || prefixHasStrongMeaning;
   const prefixDelimited = /[,;:.!?]\s*$/.test(result.text.slice(0, result.text.length - stripped.text.length));
   // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
