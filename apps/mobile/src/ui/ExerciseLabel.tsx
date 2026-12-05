@@ -5,7 +5,7 @@ import { exerciseImage } from '@spotr/domain/exerciseImages';
 import { customEquipmentOptions, loadGuidance, type CustomEquipment } from '@spotr/domain/loadGuidance';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native';
 import { openStore } from '../data';
 import { Button, colors, s } from './components';
 import { ExerciseMuscleMap } from './ExerciseMuscleMap';
@@ -13,6 +13,8 @@ import { ExerciseMuscleMap } from './ExerciseMuscleMap';
 export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight, editable = false }: {
   id: string; name: string; labelStyle?: StyleProp<TextStyle>; onSelect?: () => void; disabled?: boolean; weight?: Weight; editable?: boolean;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale > 1.2;
   const image = exerciseImage(id);
   const [failedUrl, setFailedUrl] = useState<string>();
   const [creditId, setCreditId] = useState<string>();
@@ -64,12 +66,11 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
   const showCredit = Boolean(image && creditId === id);
   const url = image?.poses[0]?.url;
   const lightArt = image?.source === 'Everkinetic' || image?.source === 'Spotr (AI-generated)';
-  const label = <View style={styles.label}>
+  const label = <View style={[styles.label, stacked && !onSelect && styles.naturalSize]}>
     <Text style={[s.body, labelStyle]}>{name}</Text>
     {guidance && <Text style={s.caption}>{guidance.text}</Text>}
   </View>;
-  return <View>
-    <View style={styles.row}>
+  const artwork = <View style={styles.artwork}>
       {!!url && <Pressable accessibilityRole="button" accessibilityLabel={`Illustration and credits for ${name}`}
         style={[styles.thumbnail, url !== failedUrl && lightArt && styles.lightArt]}
         accessibilityState={{ expanded: showCredit }} onPress={() => setCreditId(showCredit ? undefined : id)}>
@@ -78,12 +79,16 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
             style={styles.image} onError={() => setFailedUrl(url)} />}
       </Pressable>}
       <ExerciseMuscleMap id={id} />
-      {onSelect ? <Pressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled}
-        onPress={onSelect} style={styles.select}>{label}<Text style={s.muted}>+</Text></Pressable> : label}
+    </View>;
+  const selection = onSelect ? <Pressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled}
+    onPress={onSelect} style={[styles.select, stacked && styles.naturalSize]}>{label}<Text style={s.muted}>+</Text></Pressable> : label;
+  return <View>
+    <View style={[styles.row, stacked && styles.stackedRow]}>
+      {stacked ? <>{selection}{artwork}</> : <>{artwork}{selection}</>}
     </View>
     {showCredit && image && <View style={styles.credit}>
-      <View style={styles.poses}>
-        {image.poses.map((pose, index) => <View key={pose.url} style={styles.pose}>
+      <View style={[styles.poses, stacked && styles.stackedRow]}>
+        {image.poses.map((pose, index) => <View key={pose.url} style={[styles.pose, stacked && styles.naturalSize]}>
           {pose.url !== failedUrl && <Image source={pose.url} recyclingKey={pose.url} cachePolicy="disk"
             contentFit="contain" accessible accessibilityLabel={`${name}, pose ${index + 1}`}
             style={[styles.largeImage, lightArt && styles.lightArt]} />}
@@ -142,6 +147,9 @@ function CreditLink({ label, url }: { label: string; url: string }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  artwork: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 0 },
+  stackedRow: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
+  naturalSize: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   label: { flex: 1, gap: 4 },
   select: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 8 },
   thumbnail: {
