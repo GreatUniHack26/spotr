@@ -1,4 +1,4 @@
-import { EVENT_SCHEMA_VERSION, type EventBody, type WorkoutEvent, type WorkoutStore } from '@spotr/domain';
+import { EVENT_SCHEMA_VERSION, type WorkoutEvent, type WorkoutStore } from '@spotr/domain';
 
 type Value = number | string | null;
 export interface Database {
@@ -42,21 +42,20 @@ export async function createStore(db: Database, migration: string, uuid: () => s
     queue = result.then(() => {}, () => {});
     return result;
   }
-  return {
-    listEvents: () => enqueue(async () => {
-      const rows = await db.getAllAsync<EventRow>(
-        'SELECT * FROM events WHERE owner_id = ? ORDER BY lamport, device_id, device_sequence, id', [owner_id],
-      );
-      return rows.map(row => ({ ...row, payload: JSON.parse(row.payload) }) as WorkoutEvent);
-    }),
-    append: (streamId: string, body: EventBody) => enqueue(async () => {
-      const event: WorkoutEvent = {
-        ...body, id: uuid(), owner_id, device_id, stream_id: streamId,
-        schema_version: EVENT_SCHEMA_VERSION, occurred_at: now(), device_sequence: 0, lamport: 0,
-      };
-      await db.withTransactionAsync(async () => {
-        if (body.event_type === 'command' && body.payload.operations.some(operation => operation.op === 'workout.create')) {
-          await db.runAsync("INSERT INTO streams (id, owner_id, kind) VALUES (?, ?, 'workout')", [streamId, owner_id]);
+  const appendBatch: WorkoutStore['appendBatch'] = entries => enqueue(async () => {
+    const events: WorkoutEvent[] = [];
+    await db.withTransactionAsync(async () => {
+      for (const { streamId, body } of entries) {
+        const event: WorkoutEvent = {
+          ...body, id: uuid(), owner_id, device_id, stream_id: streamId,
+          schema_version: EVENT_SCHEMA_VERSION, occurred_at: now(), device_sequence: 0, lamport: 0,
+        };
+        const create = body.event_type === 'command' && body.payload.operations.find(
+          operation => operation.op === 'workout.create' || operation.op === 'routine.create',
+        );
+        if (create) {
+          await db.runAsync('INSERT INTO streams (id, owner_id, kind) VALUES (?, ?, ?)',
+            [streamId, owner_id, create.op === 'routine.create' ? 'routine' : 'workout']);
         }
         const clock = await db.getFirstAsync<{ device_sequence: number; lamport: number }>(
           `SELECT COALESCE(MAX(CASE WHEN device_id = ? THEN device_sequence END), 0) + 1 AS device_sequence,
@@ -70,8 +69,19 @@ export async function createStore(db: Database, migration: string, uuid: () => s
           [event.id, owner_id, streamId, device_id, event.device_sequence, event.lamport, event.event_type,
             event.target_event_id, event.schema_version, event.occurred_at, JSON.stringify(event.payload)],
         );
-      });
-      return event;
+        events.push(event);
+      }
+    });
+    return events;
+  });
+  return {
+    listEvents: () => enqueue(async () => {
+      const rows = await db.getAllAsync<EventRow>(
+        'SELECT * FROM events WHERE owner_id = ? ORDER BY lamport, device_id, device_sequence, id', [owner_id],
+      );
+      return rows.map(row => ({ ...row, payload: JSON.parse(row.payload) }) as WorkoutEvent);
     }),
+    appendBatch,
+    async append(streamId, body) { return (await appendBatch([{ streamId, body }]))[0]; },
   };
 }

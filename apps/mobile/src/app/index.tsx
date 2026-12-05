@@ -10,24 +10,32 @@ export default function WorkoutScreen() {
   if (!app.preferences.onboarded) return <Redirect href="/onboarding" />;
   const { state, phase } = app;
   const recording = phase === 'recording';
-  const sets = state?.sets.length ?? 0;
+  const sets = state?.sets.filter(({ record }) => record.status === 'completed').length ?? 0;
   return <Screen footer={<Tabs active="workout" />}>
     <View style={s.header}><Wordmark /><Pressable accessibilityRole="button" onPress={() => router.push('/voice')} style={styles.voice}><Text style={[s.body, s.accent]}>{recording ? '● Voice active' : '◉ Voice'}</Text></Pressable></View>
     <View style={s.spread}>
-      <Text style={s.title} accessibilityRole="header">Workout</Text>
+      <Text style={[s.title, { flex: 1 }]} accessibilityRole="header">{state?.routineId ? state.workout.name : 'Workout'}</Text>
       <Text style={[s.caption, s.numbers]}>{sets} saved {sets === 1 ? 'set' : 'sets'}</Text>
     </View>
     {!state ? <View style={styles.empty}>
-      <Text style={s.muted}>No exercises yet.</Text>
+      {app.plans.length ? app.plans.map(plan => <View key={plan.id} style={s.gap}>
+        <Text style={s.heading}>{plan.name}</Text>
+        <Text style={s.caption}>Up next: {plan.days[plan.nextDay].dayName}</Text>
+        <Button label={`Start ${plan.days[plan.nextDay].dayName}`} disabled={app.disabled} onPress={() => { void app.startPlan(plan.id); }} />
+      </View>) : <>
+        <Text style={s.muted}>No exercises yet.</Text>
+        <Button label="Create a plan in chat" onPress={() => router.push('/voice')} />
+      </>}
     </View> : <View style={s.gap}>
       {state.blocks.length === 0 && <Text style={s.muted}>No exercises yet.</Text>}
       <CurrentExercise />
       {state.blocks.filter(block => block.id !== state.activeBlock?.id).map(block => <View key={block.id} style={[s.gap, { paddingVertical: 12, borderTopWidth: 1, borderColor: colors.line }]}>
-        <Text style={s.caption}>Earlier in this workout</Text><Text style={s.heading}>{block.exercise_name}</Text>
+        <Text style={s.caption}>{state.routineId ? 'In this workout' : 'Earlier in this workout'}</Text><Text style={s.heading}>{block.exercise_name}</Text>
         <SetTable state={state} blockId={block.id} />
       </View>)}
     </View>}
     <ExercisePicker />
+    {!!state && <Button label="Finish workout" secondary disabled={app.disabled} onPress={() => { void app.finishWorkout(); }} />}
     {!!app.pending && <Button label="Review pending entry in Voice" onPress={() => router.push('/voice')} />}
     <Text style={s.caption} accessibilityLiveRegion="polite">{app.status}</Text>
   </Screen>;

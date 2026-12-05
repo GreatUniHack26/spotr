@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { defaultExerciseCatalogue, planAction, planConversation } from '@spotr/domain';
+
+const turn = (text, draft = null) => planConversation(text, draft, defaultExerciseCatalogue);
+
+test('creates a named multi-day plan from one typed message or spoken numbers', () => {
+  const reply = turn('Could you build a two-day workout plan called Strength: Day one bench press five by five and day two squat 3 sets of 8?');
+  assert.equal(reply.kind, 'save');
+  assert.equal(reply.plan.name, 'Strength');
+  assert.deepEqual(reply.plan.days.map(day => [day.name, ...day.exercises.map(item => [item.sets, item.reps])]),
+    [['Day 1', [5, 5]], ['Day 2', [3, 8]]]);
+});
+
+test('collects missing days, exercises, and targets over several turns', () => {
+  let reply = turn("I'd like a workout plan.");
+  assert.match(reply.prompt, /How many days/);
+  reply = turn('I can train two days a week', reply.draft);
+  assert.match(reply.prompt, /exercises.*Day 1/);
+  reply = turn('On Monday bench press and squat', reply.draft);
+  assert.match(reply.prompt, /sets and reps.*Monday/);
+  reply = turn('Three sets of eight for each', reply.draft);
+  assert.match(reply.prompt, /exercises.*Day 2/);
+  reply = turn('Friday deadlift five by five', reply.draft);
+  assert.equal(reply.kind, 'save');
+  assert.deepEqual(reply.plan.days.map(day => [day.name, day.exercises.length]), [['Monday', 2], ['Friday', 1]]);
+});
+
+test('unknown exercises must be clarified, and unrelated logging or negated requests stay outside planning', () => {
+  const draft = turn('Create a one day plan with moon jumps 3x8 and bench press 3x8');
+  assert.match(draft.prompt, /moon jumps/);
+  assert.match(turn('3x8', draft.draft).prompt, /moon jumps/);
+  assert.equal(turn('squat 3x8', draft.draft).kind, 'save');
+  assert.equal(turn('log 60 kg for 8', draft.draft), null);
+  assert.equal(turn("don't create a plan"), null);
+  assert.equal(turn('never mind', draft.draft).kind, 'cancel');
+});
+
+test('recognizes starts and finishes without intercepting plain logging requests', () => {
+  assert.equal(planAction("Let's start today's workout").kind, 'start');
+  assert.equal(planAction('start day two').index, 1);
+  assert.equal(planAction('begin my Friday workout').label, 'friday');
+  assert.equal(planAction('finish this workout').kind, 'finish');
+  assert.equal(planAction("don't start the next session"), null);
+  assert.equal(planAction('start bench press'), null);
+});

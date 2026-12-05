@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { defaultExerciseCatalogue, makeWorkoutCommands, metricsFor, parseCommand } from '@spotr/domain';
+import { defaultExerciseCatalogue, finishWorkout, makeWorkoutCommands, metricsFor, nextPlanDay, parseCommand,
+  planConversation, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
 import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
 
@@ -33,6 +34,62 @@ function connect(file) {
     },
   };
 }
+
+test('creates a plan from chat, reopens SQLite, and starts separate workouts from its planned targets', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-plan-'));
+  const path = join(directory, 'workout.db');
+  let db = connect(path);
+  try {
+    const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+    let store = await createStore(db, migration, randomUUID, now);
+    const first = planConversation('Build a 2 day plan named Strength', null, defaultExerciseCatalogue);
+    const followUp = planConversation('Monday bench press 3x8 and squat 2x5; Thursday deadlift 3x5', first.draft, defaultExerciseCatalogue);
+    assert.equal(followUp.kind, 'save');
+    const routineEvents = await savePlan(store, followUp.plan, randomUUID, 'voice');
+    assert.deepEqual(routineEvents.map(event => event.lamport), [1, 2]);
+    assert.equal((await db.getAllAsync("SELECT * FROM streams WHERE kind = 'routine'")).length, 2);
+    db.close();
+    db = connect(path);
+    store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, clock);
+    const events = await store.listEvents();
+    const [plan] = savedPlans(events);
+    assert.equal(plan.name, 'Strength');
+    assert.equal(commands.project(events), null);
+    assert.deepEqual(plan.days.map(day => day.dayName), ['Monday', 'Thursday']);
+    assert.equal(nextPlanDay(plan, events), 0);
+    const sessionClock = { ...clock, now: now(), timezone: 'UTC' };
+    const session = await startPlanDay(store, events, plan.days[0], sessionClock);
+    const sessionEvents = await store.listEvents();
+    const projection = commands.project(sessionEvents);
+    assert.deepEqual(projection.blocks.map(block => block.exercise_id), plan.days[0].blocks.map(block => block.exercise_id));
+    assert.equal(projection.activeBlock.id, projection.blocks[0].id);
+    assert.notEqual(projection.blocks[0].id, plan.days[0].blocks[0].id);
+    assert.equal(projection.sets.length, 5);
+    assert.ok(projection.sets.every(({ record }) => record.status === 'planned' && !record.actual.length));
+    assert.equal(projection.sets[0].record.targets[0].value, 8);
+    assert.equal(projection.routineId, plan.days[0].routine_id);
+    await assert.rejects(startPlanDay(store, sessionEvents, plan.days[1], sessionClock), /active workout/);
+    const updated = await commitCommand(store, commands, { kind: 'log', metrics: { reps: 7 } }, 'manual', 'confirmed');
+    const sets = commands.project(updated).sets;
+    assert.equal(sets.length, 5);
+    assert.equal(sets[0].record.status, 'completed');
+    assert.equal(sets[0].record.targets[0].value, 8);
+    assert.equal(sets[0].record.actual[0].value, 7);
+    const withUndo = await commitCommand(store, commands, { kind: 'undo', target: 'set' }, 'manual', 'confirmed');
+    assert.equal(commands.project(withUndo).sets[0].record.status, 'planned');
+    await finishWorkout(store, withUndo, now(), 'manual');
+    const finished = await store.listEvents();
+    assert.equal(commands.project(finished), null);
+    assert.equal(nextPlanDay(plan, finished), 1);
+    const next = await startPlanDay(store, finished, plan.days[1], sessionClock);
+    assert.notEqual(session.stream_id, next.stream_id);
+    assert.equal(commands.project(await store.listEvents()).sets.length, 3);
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test('applies the accepted migration, reopens durable data and replays correction, same again and undo', async () => {
   assert.equal(assets.migration, migration);

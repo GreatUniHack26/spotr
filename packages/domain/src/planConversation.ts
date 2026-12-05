@@ -1,0 +1,137 @@
+import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
+import { parseCommandResult, type Exercise } from './voice.ts';
+
+type Target = Pick<PlanExercise, 'sets' | 'reps'>;
+type DraftDay = { name: string; exercises: { exercise: Exercise; target?: Target }[]; unknown: string[] };
+export type PlanDraft = { name: string; count?: number; days: DraftDay[] };
+type Reply = { kind: 'ask'; draft: PlanDraft; prompt: string } | { kind: 'save'; plan: WorkoutPlan } | { kind: 'cancel' };
+const numbers = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const weekdays = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
+const splits = 'push|pull|legs|upper body|lower body|full body';
+const dayPattern = () => new RegExp(`\\b(?:day\\s+(\\d+)|(?:(?:on|for)\\s+)?(${weekdays})|(${splits})\\s+day)\\b[:,]?\\s*`, 'gi');
+const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+const numeric = (text: string) => text.toLowerCase().replace(new RegExp(`\\b(${numbers.join('|')})\\b`, 'g'),
+  word => String(numbers.indexOf(word)));
+const negated = (text: string) => /\b(?:don't|don’t|do not|not|never)\b/i.test(text);
+const planNoun = /\b(?:plan|routine|(?:weekly|\d+[- ]day) workout schedule)\b/i;
+const create = /\b(?:create|make|build|design|set up|put together|plan out|save|give me|help me with|i (?:need|want|would like)|i['’]d like)\b/i;
+const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
+const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+of)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
+const getTarget = (text: string) => {
+  const match = targetPattern.exec(text);
+  if (!match) return undefined;
+  const sets = Number(match[1]), reps = Number(match[2]);
+  return sets >= 1 && sets <= 20 && reps >= 1 && reps <= 100 ? { sets, reps } : undefined;
+};
+
+function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[]) {
+  const cleaned = text.replace(/^\s*(?:(?:let'?s (?:do|add)|use|i (?:want|do|would like)|i'?ll do|it should have|with|do|include|add|has|is)\s+)+/i, '')
+    .replace(/\b(?:please|thanks)\s*[.!]?$/i, '').trim();
+  if (!cleaned) return;
+  let corrections = day.unknown.length;
+  const each = /\b(?:for each|each|for all of them|for all)\s*\.?$/i.test(cleaned);
+  const common = each ? getTarget(cleaned) : undefined;
+  for (const piece of cleaned.replace(/\b(?:for each|each|for all of them|for all)\s*\.?$/i, '').split(/[,;\n]|\s+(?:and|plus|then)\s+/i)) {
+    const part = piece.trim().replace(/[.!?]+$/, '');
+    if (!part) continue;
+    const target = getTarget(part) ?? common;
+    const name = part.replace(targetPattern, '').replace(/\s+(?:for|at|of)\s*$/, '').trim();
+    if (!name && target) {
+      const missing = day.exercises.filter(exercise => !exercise.target);
+      for (const entry of each ? missing : missing.slice(0, 1)) entry.target = target;
+      continue;
+    }
+    if (!name) continue;
+    const found = parseCommandResult({ text: `start ${name}` }, catalogue);
+    if (!found || !('intent' in found) || found.intent.kind !== 'start' || !found.intent.exercise) {
+      day.unknown.push(name);
+      continue;
+    }
+    const exercise = found.intent.exercise;
+    if (corrections > 0) { day.unknown.shift(); corrections--; }
+    const prior = day.exercises.find(entry => entry.exercise.id === exercise.id);
+    if (prior) prior.target = target ?? prior.target;
+    else day.exercises.push({ exercise, target });
+  }
+  if (common) for (const exercise of day.exercises) exercise.target ??= common;
+}
+
+export function planConversation(raw: string, previous: PlanDraft | null, catalogue: readonly Exercise[]): Reply | null {
+  const text = numeric(raw).trim();
+  const creating = !negated(raw) && create.test(raw) && planNoun.test(text);
+  if (!creating && !previous) return null;
+  if (previous && /^(?:please\s+)?(?:cancel|discard|forget|never mind|nevermind)(?:\s+(?:(?:the|this|my)\s+)?(?:plan|routine|it|that))?[.!]?$/i.test(raw.trim())) {
+    return { kind: 'cancel' };
+  }
+  if (negated(raw) || (!creating && /^(?:start|begin|switch to|move on to|log|undo|same again|that was)\b/i.test(raw.trim()))) return null;
+  const draft: PlanDraft = previous ? { ...previous, days: previous.days.map(day => ({
+    ...day, exercises: day.exercises.map(exercise => ({ ...exercise })), unknown: [...day.unknown],
+  })) } : { name: 'Workout plan', days: [] };
+  const splitName = /\bpush[\s/,-]+pull[\s/,-]+legs\b/i.test(text) ? 'Push / Pull / Legs' :
+    /\bupper[\s/,-]+lower\b/i.test(text) ? 'Upper / Lower' : /\bfull[- ]body\b/i.test(text) ? 'Full body' : undefined;
+  const name = planName.exec(raw)?.[1].trim();
+  if (name) draft.name = name;
+  else if (creating && splitName) draft.name = splitName;
+  const countPattern = /\b(\d+)\s*[- ]?\s*days?\b(?:\s+(?:a|per|each)\s+week)?/i;
+  const count = countPattern.exec(text) ?? (!draft.count && /^(\d+)[.!]?$/.exec(text));
+  if (count) {
+    const n = Number(count[1]);
+    if (n < 1 || n > 7) return { kind: 'ask', draft, prompt: 'How many training days? Choose between 1 and 7.' };
+    draft.count = n;
+    draft.days.length = Math.min(n, draft.days.length);
+  }
+  const dayAt = (index: number, label = `Day ${index + 1}`) => {
+    while (draft.days.length <= index) draft.days.push({ name: `Day ${draft.days.length + 1}`, exercises: [], unknown: [] });
+    const day = draft.days[index];
+    if (label !== `Day ${index + 1}`) day.name = label;
+    return day;
+  };
+  const matches = [...text.matchAll(dayPattern())].filter(match => !match[1] || Number(match[1]) >= 1 && Number(match[1]) <= 7);
+  if (matches.length) {
+    matches.forEach((match, i) => {
+      const label = match[1] ? `Day ${match[1]}` : capitalize(match[2] ?? match[3]);
+      const existing = draft.days.findIndex(day => day.name === label);
+      const empty = draft.days.findIndex(day => day.exercises.length === 0 && /^Day \d+$/.test(day.name));
+      const index = match[1] ? Number(match[1]) - 1 : existing >= 0 ? existing : empty >= 0 ? empty : draft.days.length;
+      if (index >= 7 || (draft.count && index >= draft.count)) return;
+      addExercises(dayAt(index, label), text.slice(match.index + match[0].length, matches[i + 1]?.index)
+        .replace(/[\s,;]+(?:and\s*)?$/, ''), catalogue);
+    });
+  } else {
+    const boundary = /\b(?:plan|routine)\b/.exec(text);
+    let content = creating && boundary ? text.slice(boundary.index + boundary[0].length) : text;
+    if (name) content = content.replace(planName, '');
+    if (count) {
+      const prefix = /^\s*(?:i\s+(?:(?:can|want to|would like to)\s+)?(?:train|work out|do)|(?:let'?s\s+)?do|i have|probably|about)\s*/i;
+      content = content.replace(new RegExp(prefix.source + countPattern.source, 'i'), '');
+    }
+    content = content.replace(countPattern, '').replace(/^[\s,;:.!-]+|[\s,;:.!-]+$/g, '');
+    if (count && content === count[1]) content = '';
+    const incomplete = draft.days.findIndex(day => !day.exercises.length || day.unknown.length > 0 || day.exercises.some(exercise => !exercise.target));
+    if (content) addExercises(dayAt(incomplete >= 0 ? incomplete : Math.min(draft.days.length, (draft.count ?? 7) - 1)), content, catalogue);
+  }
+  if (!draft.count) return { kind: 'ask', draft, prompt: 'How many days a week do you want to train?' };
+  for (let index = 0; index < draft.count; index++) {
+    const day = draft.days[index];
+    const label = day?.name ?? `Day ${index + 1}`;
+    if (day?.unknown.length) return { kind: 'ask', draft, prompt: `Which exercise did you mean by “${day.unknown[0]}” for ${label}?` };
+    if (!day?.exercises.length) return { kind: 'ask', draft, prompt: `Which exercises do you want for ${label}?` };
+    const missing = day.exercises.find(exercise => !exercise.target);
+    if (missing) return { kind: 'ask', draft, prompt: `How many sets and reps for ${missing.exercise.name} on ${label}?` };
+  }
+  const days: PlanDay[] = draft.days.slice(0, draft.count).map(day => ({
+    name: day.name, exercises: day.exercises.map(({ exercise, target }) => ({ exercise, ...target! })),
+  }));
+  return { kind: 'save', plan: { name: draft.name, days } };
+}
+
+export function planAction(raw: string) {
+  const text = numeric(raw).replace(/’/g, "'");
+  if (negated(text)) return null;
+  if (/\b(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)\b/.test(text)) return { kind: 'finish' } as const;
+  if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
+  const day = /\bday\s+(\d+)\b/.exec(text);
+  const label = new RegExp(`\\b(${weekdays}|${splits})\\s+(?:day|session|workout)\\b`).exec(text)?.[1];
+  if (!day && !label && !/\b(?:today's (?:session|workout)|(?:the |my )?(?:next|saved|planned) (?:session|workout|day)|(?:my|the|today's) (?:plan|routine))\b/.test(text)) return null;
+  return { kind: 'start', index: day ? Number(day[1]) - 1 : undefined, label } as const;
+}
