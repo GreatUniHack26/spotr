@@ -109,6 +109,7 @@ const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ni
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
 const metadataAfter = /^(?:percent(?:age)?|per cent|seconds?|secs?|minutes?|mins?|hours?|hrs?|sets)\b/;
 const exerciseQualifier = /^(?:incline[ds]?|decline[ds]?|flat|seated|standing|lying|kneeling|assisted|weighted|bodyweight|barbells?|dumbbells?|kettlebells?|cables?|machine|smith|wide|narrow|neutral|close|reverse|grip|unilateral|single|alternating|arms?|legs?)$/;
+const gripVariant = /\b(?:medium|close|wide|narrow|neutral|reverse|pronated|supinated|mixed|hammer|clean|overhand|underhand) grip\b/;
 
 function findLogExercises(words: readonly string[], catalogue: readonly Exercise[]) {
   const matches: { exercise: Exercise; from: number; to: number; exact: boolean }[] = [];
@@ -135,7 +136,30 @@ function findLogExercises(words: readonly string[], catalogue: readonly Exercise
       if (!options.has(key)) options.set(key, exercise);
     }
   }
-  return { covered, options: [...options.values()] };
+  const grips = words.flatMap((word, i) => {
+    const phrase = `${words[i - 1]} ${word}`;
+    return word === 'grip' && gripVariant.test(phrase) ? [{ phrase, i }] : [];
+  });
+  const statedGrips = new Set(grips.map(({ phrase }) => phrase));
+  const conflictingGrips = statedGrips.size > 1;
+  if (options.size === 1 && statedGrips.size === 1 && grips.some(({ i }) => !covered.has(i) || !covered.has(i - 1))) {
+    const [baseName] = options.keys();
+    const [grip] = statedGrips;
+    const base = unorderedName(baseName.replace(gripVariant, ''));
+    const variants = catalogue.filter(exercise => {
+      const label = normalizeName(exercise.name);
+      return label.match(gripVariant)?.[0] === grip && unorderedName(label.replace(gripVariant, '')) === base;
+    });
+    if (variants.length) {
+      options.clear();
+      for (const variant of variants) {
+        const label = normalizeName(variant.name);
+        if (!options.has(label)) options.set(label, variant);
+      }
+      for (const { i } of grips) { covered.add(i - 1); covered.add(i); }
+    }
+  }
+  return { covered, options: [...options.values()], conflictingGrips };
 }
 
 function inferCorrection(value: number, previous: Metrics | undefined): 'reps' | 'weight' | null {
@@ -301,9 +325,8 @@ export function parseCommandResult(
   if (correction) return { intent: { kind: 'correct', metrics }, confidence, ...unitConfidence, ...coverage };
   if (named && named.options.length > 1) return { options: named.options };
   const exercise = named?.options[0];
-  const exerciseNeedsConfirmation = named && words.some((word, i) => exerciseQualifier.test(word) &&
-    !named.covered.has(i) && (named.covered.has(i + 1) || named.covered.has(i - 1) ||
-      (words[i - 1] === 'with' && named.covered.has(i - 2))));
+  const exerciseNeedsConfirmation = named && (named.conflictingGrips || words.some((word, i) =>
+    !named.covered.has(i) && (word === 'grip' || (exercise && exerciseQualifier.test(word)))));
   return metrics.reps === undefined ? null : {
     intent: { kind: 'log', metrics: { ...metrics, reps: metrics.reps }, ...(exercise && { exercise }) }, confidence,
     ...unitConfidence,
