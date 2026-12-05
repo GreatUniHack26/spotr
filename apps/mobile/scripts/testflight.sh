@@ -127,11 +127,7 @@ if [[ "$signing_style" == manual ]]; then
     "${APPLE_TEAM_ID:-DNP3J4YTXL}" "$signing_dir/identities")"
   read -r APPLE_TEAM_ID SPOTR_IOS_PROFILE_UUID <<< "$profile_settings"
   export SPOTR_IOS_PROFILE_UUID SPOTR_IOS_MANUAL_TEAM_ID="$APPLE_TEAM_ID"
-  if [[ -n "${ASC_PROVIDER_PUBLIC_ID:-}" ]]; then
-    delivery_auth+=(--provider-public-id "$ASC_PROVIDER_PUBLIC_ID")
-  else
-    delivery_auth+=(--team-id "$APPLE_TEAM_ID")
-  fi
+  delivery_auth+=(--provider-public-id "${ASC_PROVIDER_PUBLIC_ID:-69a6de83-949f-47e3-e053-5b8c7c11a4d1}")
 
   profile_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
   mkdir -p "$profile_dir"

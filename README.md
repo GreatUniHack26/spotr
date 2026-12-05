@@ -97,10 +97,10 @@ Before running `bash apps/mobile/scripts/testflight.sh --upload`, set:
 
 - `BUNDLE_ID=com.sportter.com`.
 - `APPLE_ID_EMAIL` and `APPLE_APP_SPECIFIC_PASSWORD` for an Apple Account with build
-  upload access to Spotter.AI. The script selects the FAWRY team by default. To select a
-  provider explicitly, run
-  `bash apps/mobile/scripts/testflight.sh --list-providers` with those credentials and
-  set `ASC_PROVIDER_PUBLIC_ID` to the FAWRY provider's public ID.
+  upload access to Spotter.AI. `ASC_PROVIDER_PUBLIC_ID` defaults to FAWRY's App Store Connect
+  provider public ID (`69a6de83-949f-47e3-e053-5b8c7c11a4d1`), not its Apple Developer team ID.
+  To find another provider's public ID, run
+  `bash apps/mobile/scripts/testflight.sh --list-providers` with those credentials.
 - `APPLE_DIST_P12_BASE64` and `APPLE_DIST_P12_PASSWORD` for the password-protected
   Apple Distribution certificate and private key, plus `APPLE_PROVISIONING_PROFILE_BASE64`
   for the matching **App Store Connect distribution** profile (not Development, Ad Hoc,
