@@ -170,9 +170,10 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
 }
 
 export function planAction(raw: string) {
-  const text = numeric(raw).replace(/’/g, "'").trim();
+  const text = numeric(raw).replace(/’/g, "'").trim()
+    .replace(/^(?:(?:okay|ok|alright|right|so|yeah|(?:(?:i'm|i am)\s+)?ready to|let's)\b[\s,;:.!?-]+)+/, '');
   if (negated(text) || loggingRequest.test(text)) return null;
-  const action = text.replace(/^(?:(?:(?:can|could|would)\s+you|let's|i want to|i'd like to)\s+)?(?:please\s+)?/, '');
+  const action = text.replace(/^(?:(?:(?:can|could|would)\s+you|i want to|i'd like to)\s+)?(?:please\s+)?/, '');
   if (/^(?:what|which|how|when|why|do\s+(?:i|you|we|they)|does)\b/.test(action)) return null;
   if (/^(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(action)) {
     return { kind: 'finish' } as const;
