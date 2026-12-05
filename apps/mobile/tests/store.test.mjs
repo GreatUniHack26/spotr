@@ -137,6 +137,47 @@ test('new exercise visits inherit the latest workout rest, including Off, before
   }
 });
 
+test('a reopened earlier block supersedes a later-positioned visit in event order', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const [first, second] = routinePreset('Full body', 'Rep range').days[0].exercises;
+    await savePlan(store, { name: 'Rest order', days: [{ name: 'Day 1', exercises: [
+      { ...first, sets: 1, restSeconds: 120 }, { ...second, sets: 1 },
+    ] }] }, randomUUID, 'manual');
+    const events = await store.listEvents();
+    await startPlanDay(store, events, savedPlans(events)[0].days[0], { uuid: randomUUID, now: now(), timezone: 'UTC' });
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = intent => commitCommand(store, commands, intent, 'manual', 'confirmed');
+    const log = { kind: 'log', metrics: { reps: 8 } };
+    const initial = await run(log);
+    const earlier = commands.project(initial).activeBlock;
+    await run({ kind: 'start', exercise: second.exercise });
+    const laterState = commands.project(await run({ ...log, exercise: first.exercise }));
+    const later = laterState.activeBlock;
+    assert.ok(later.position > earlier.position);
+    await setActiveExerciseRest(store, later.id, 75);
+
+    await store.append(laterState.streamId, { event_type: 'undo', target_event_id: initial.at(-1).id, payload: {} });
+    assert.equal(commands.project(await run({ kind: 'start', exercise: first.exercise })).activeBlock.id, earlier.id);
+    await setActiveExerciseRest(store, earlier.id, 45);
+    const redo = (await run(log)).at(-1).payload.operations[0].set;
+    await run({ kind: 'start', exercise: second.exercise });
+    const returned = commands.project(await run({ kind: 'start', exercise: first.exercise })).activeBlock;
+    assert.notEqual(returned.id, earlier.id);
+    assert.equal(returned.restSeconds, 45);
+
+    await store.append(laterState.streamId, { event_type: 'command', target_event_id: null, payload: {
+      source: 'voice', operations: [{ op: 'set.put', corrects_event_id: null, set: {
+        ...redo, id: randomUUID(), block_id: later.id,
+      } }],
+    } });
+    assert.equal(commands.project(await run({ kind: 'start', exercise: first.exercise })).activeBlock.restSeconds, 75);
+  } finally {
+    db.close();
+  }
+});
+
 test('creates a plan from chat, reopens SQLite, and starts separate workouts from its planned targets', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'spotr-plan-'));
   const path = join(directory, 'workout.db');
