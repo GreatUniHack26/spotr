@@ -5,6 +5,7 @@ import { useWorkout } from '../App';
 import { Button, colors, s } from './components';
 import { displayMetricsFor, exerciseSetRows, weightText, type WeightUnit } from '../workoutPresentation';
 import { surfaces } from './surfaces';
+import { createSetDraft, presentSetDraft, setDraftMetrics } from './setDraft';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
 export function CurrentExercise({ compact = false }: { compact?: boolean }) {
@@ -60,24 +61,19 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
 
 function QuickSet() {
   const app = useWorkout();
-  const [weight, setWeight] = useState<string | null>(null);
-  const [reps, setReps] = useState('');
   const unit = app.preferences?.weightUnit ?? 'kg';
-  const working = app.workingWeight;
-  const suggestedWeight = working ? weightText(working.unit === unit ? working.value :
-    unit === 'kg' ? working.value * 0.45359237 : working.value / 0.45359237) : '';
-  const weightInput = weight ?? suggestedWeight;
-  const normalizedWeight = weightInput.trim().replace(',', '.');
-  const valid = /^\d+(\.\d+)?$/.test(normalizedWeight) && Number.isFinite(Number(normalizedWeight)) && /^\d+$/.test(reps) && Number(reps) > 0;
+  const [draft, setDraft] = useState(() => createSetDraft(undefined, unit, app.workingWeight ?? undefined));
+  const shown = presentSetDraft(draft, unit);
+  const metrics = setDraftMetrics(shown);
+  const valid = metrics !== null;
   async function save() {
-    if (valid && await app.submitIntent({ kind: 'log', metrics: { weight: weight === null && working ? working :
-      { value: Number(normalizedWeight), unit }, reps: Number(reps) } })) { setWeight(null); setReps(''); }
+    if (metrics && await app.submitIntent({ kind: 'log', metrics })) setDraft(createSetDraft(undefined, unit, app.workingWeight ?? undefined));
   }
   return <View style={{ gap: 8 }}>
     <View style={[styles.columns, styles.draftRow]}>
       <Text style={[s.body, styles.setNumber]}>+</Text><Text style={[s.caption, styles.previous]}>New</Text>
-      <TextInput value={weightInput} onChangeText={setWeight} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
-      <TextInput value={reps} onChangeText={setReps} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <TextInput value={shown.weight} onChangeText={weight => setDraft({ ...shown, weight, sourceWeight: null })} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <TextInput value={shown.reps} onChangeText={reps => setDraft({ ...shown, reps })} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <Pressable accessibilityRole="button" accessibilityLabel="Save set" disabled={app.disabled || !valid} onPress={save} style={[styles.tickSpace, styles.saveSet, (!valid || app.disabled) && { opacity: 0.35 }]}><Text style={s.accent}>✓</Text></Pressable>
     </View>
     <View style={s.spread}><Pressable accessibilityRole="button" accessibilityLabel={`Weight unit ${unit}. Switch unit`} disabled={app.disabled} onPress={() => { void app.updatePreferences({ weightUnit: unit === 'kg' ? 'lb' : 'kg' }); }} style={styles.unit}><Text style={s.caption}>{unit} ⇅</Text></Pressable><Pressable accessibilityRole="button" disabled={app.disabled || !valid} onPress={save} style={styles.addSet}><Text style={valid && !app.disabled ? s.accent : s.caption}>+ Add set</Text></Pressable></View>
