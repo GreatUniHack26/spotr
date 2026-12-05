@@ -37,3 +37,20 @@ export function knownExercises(catalogue: readonly Exercise[], events: readonly 
   }
   return custom.length ? [...catalogue, ...custom] : catalogue;
 }
+
+const nameKey = (name: string) => name.toLowerCase()
+  .replace(/\s+[-–—]\s+medium grip$/, '')
+  .replace(/[^a-z]+/g, '')
+  .replace(/(?:es|s)$/, '');
+
+/** "Pullups", "Pull-Ups" and "pull up" are the same exercise name. */
+export function sameName(a: string, b: string) {
+  const x = nameKey(a);
+  const y = nameKey(b);
+  return !!x && (x === y || x === `weighted${y}` || y === `weighted${x}`);
+}
+
+/** The known exercise with the same name, ignoring spacing, hyphens and plurals. */
+export function closestExercise(name: string, known: readonly Exercise[]) {
+  return known.find(exercise => sameName(exercise.name, name));
+}

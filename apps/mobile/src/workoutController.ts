@@ -22,7 +22,7 @@ import { duckAudio, mixAudio } from './voice/audioMode';
 import { decideTranscript } from './voice/confidence';
 import { createConversation, isUnexpectedPromptEcho, stripPromptEcho } from './voice/conversation';
 import { deleteAudio, getProxyStatus, synthesize, synthesizePhrase, transcribeAudio, understandCommand, warmPhrases, type CloudSettings } from './voice/elevenlabs';
-import { questionText, workoutContext } from './voice/understand';
+import { questionText, recentWorkouts, workoutContext } from './voice/understand';
 import {
   createFeedbackEchoGuard, createVoiceFeedback, localWebVoice, playSavedFeedback, voiceFeedback, watchClipStatus,
   type FeedbackSpeechOptions, type VoiceFeedback,
@@ -39,7 +39,7 @@ import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, commandTranscript, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
 import { canFinishWhileListening, confirmationReply, nextExerciseCue, withoutSetChatter, workoutDone, shouldAutoListen, voiceCaptureFallback } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
-import { customExercise, knownExercises, newExerciseName } from './voice/customExercise';
+import { closestExercise, customExercise, knownExercises, newExerciseName, sameName } from './voice/customExercise';
 import { voiceLog } from './voice/debugLog';
 import { workoutAnswer } from './voice/questions';
 import { draftCommand, draftMs, exerciseNamed, fillDraft, nextSlot, slotQuestions, weightWithoutReps, type SetDraft, type Slot } from './voice/missingSet';
@@ -1043,6 +1043,12 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   /** The answer to "How many reps?" and the like: logs the set once nothing is missing. */
+  /** An exercise already in this workout under a name like this one ("Pullups" = "Pull-Ups"). */
+  function exerciseInWorkout(name: string, state: Projection | null) {
+    const block = state?.blocks.find(candidate => sameName(candidate.exercise_name, name));
+    return block ? exercises.find(candidate => candidate.id === block.exercise_id) : undefined;
+  }
+
   /** True when the on-phone reader will start an exercise from this text (no Claude needed). */
   function startsKnownExercise(text: string) {
     return !!exerciseNamed(text.replace(/^\s*(?:(?:ok(?:ay)?|now|so|i just said|next)[,\s]+)*(?:(?:we'?re|i'?m|let'?s|let us)\s+)?(?:doing|do|go(?:ing)?(?: to)?|on|to|start|starting)?\s*/i, '')
@@ -1060,10 +1066,12 @@ export function useWorkoutController(openVoice?: () => void) {
     pendingFragment.current = null;
     const said = `${held}${text}`.slice(-400);
     const awaiting = setDraft.current ? slotQuestions[setDraft.current.asking] : awaitingDay.current ? greeting : null;
-    const before = workout.commands.project(await workout.store.listEvents());
+    const history = await workout.store.listEvents();
+    const before = workout.commands.project(history);
     let actions;
     try {
-      actions = (await understandCommand(settings, said, workoutContext(before, weightUnit, awaiting))).actions;
+      const context = workoutContext(before, weightUnit, awaiting, recentWorkouts(history, before?.streamId));
+      actions = (await understandCommand(settings, said, context)).actions;
     } catch (error) {
       voiceLog('understand.error', { message: message(error) });
       return false;
@@ -1143,6 +1151,11 @@ export function useWorkoutController(openVoice?: () => void) {
         saved = true;
         continue;
       }
+      if (action.type === 'answer') {
+        // A coaching answer from Claude: a swap for a busy machine, a weight to try, last time's sets.
+        if (action.reply) { setStatus(action.reply); void speak(action.reply.slice(0, 280)); spoke = true; }
+        continue;
+      }
       if (action.type === 'question') {
         const latest = workout.commands.project(await workout.store.listEvents());
         const answer = action.question === 'next_exercise'
@@ -1154,7 +1167,8 @@ export function useWorkoutController(openVoice?: () => void) {
       // Same name, same exercise: a new one Claude both starts and logs is created once.
       const key = action.exercise?.trim().toLowerCase();
       const exercise = key
-        ? resolved.get(key) ?? exerciseNamed(action.exercise!, exercises) ?? customExercise(newExerciseName(action.exercise!) ?? action.exercise!, randomUUID)
+        ? resolved.get(key) ?? exerciseInWorkout(action.exercise!, before) ?? exerciseNamed(action.exercise!, exercises)
+          ?? closestExercise(action.exercise!, exercises) ?? customExercise(newExerciseName(action.exercise!) ?? action.exercise!, randomUUID)
         : undefined;
       if (key && exercise) resolved.set(key, exercise);
       if (action.type === 'start') {

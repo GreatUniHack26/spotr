@@ -19,3 +19,11 @@ test('exercises created by voice are found again from the workout history', () =
   assert.deepEqual(known.at(-1), { id: moon.id, name: 'Moon Jumps', category: 'strength', aliases: [] });
   assert.equal(knownExercises(defaultExerciseCatalogue, []), defaultExerciseCatalogue);
 });
+
+test('the same exercise said three ways is one exercise', async () => {
+  const { sameName, closestExercise } = await import('../src/voice/customExercise.ts');
+  assert.ok(sameName('Pull-Ups', 'Pullups'));
+  assert.ok(sameName('Weighted Pull-up', 'pull ups'));
+  assert.ok(!sameName('Pull-Ups', 'Push-Ups'));
+  assert.equal(closestExercise('T Bar Rows', [{ id: 't', name: 'T-Bar Row', category: 'strength', aliases: [] }])?.id, 't');
+});
