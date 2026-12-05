@@ -1,5 +1,5 @@
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
-import { Platform, TurboModuleRegistry } from 'react-native';
+import { AppState, Platform, TurboModuleRegistry } from 'react-native';
 import { loadNative } from './local';
 
 export function mixAudio(allowsRecording = false) {
@@ -12,6 +12,10 @@ export async function duckAudio(kind: 'clip' | 'speech', isListening: () => bool
     if (native) {
       const current = native.getAudioSessionCategoryAndOptionsIOS();
       const recordingCategory = current.category === 'playAndRecord';
+      // Changing the session's options while recording interrupts the mic. In the foreground it
+      // restarts at once; on a locked phone iOS won't let it restart, so listening would die.
+      // Locked, Spotr speaks over the music without ducking it.
+      if (recordingCategory && AppState.currentState !== 'active') return () => {};
       native.setCategoryIOS({
         category: recordingCategory ? current.category : 'playback',
         mode: recordingCategory ? current.mode : 'default',

@@ -13,12 +13,14 @@ const completeSilenceMs = 400;
 // for comes from iOS taking the mic (Siri finishing, a call) and listening should resume.
 const permanentErrors = new Set(['bad-grammar', 'language-not-supported', 'not-allowed', 'service-not-allowed']);
 /** Restarts after errors keep a workout listening through Siri, calls and route changes. */
-const maxRetries = 40;
+// Steady retries, then every 3 s for about ten minutes: a locked phone gets the mic back as
+// soon as iOS allows (often only once the app is opened).
+const maxRetries = 220;
 const maxBackoffMs = 3000;
 const steadyRetries = 20;
 
 export function createLocalContinuousRecognizer({
-  wakePhrase = defaultWakePhrase, keyterms, silenceMs = 900, startupMs = 5000, segmentedFinals = false, signal, isFeedbackPlaying, conversation, onCommand, log = () => {},
+  wakePhrase = defaultWakePhrase, keyterms, silenceMs = 900, startupMs = 5000, segmentedFinals = false, signal, isFeedbackPlaying, conversation, onCommand, onMicState = () => {}, log = () => {},
 }: LocalContinuousOptions): SpeechRecognizer {
   const phrase = normalizeWakePhrase(wakePhrase);
   let inUse = false;
@@ -188,6 +190,7 @@ export function createLocalContinuousRecognizer({
             allowRecordingHaptics();
             log('recognizer.start', { ready });
             retries = 0;
+            onMicState(true);
             if (ready) return;
             clearTimeout(startupTimer);
             ready = true;
@@ -264,6 +267,7 @@ export function createLocalContinuousRecognizer({
             running = false;
             clearTimeout(timer);
             if (closed) { acknowledgeStop?.(); return; }
+            if (failed) onMicState(false);
             if (terminal || (ready && failed && retries >= maxRetries)) { terminate(); return; }
             // Until the mic has started once (e.g. Siri still holds it), retry steadily.
             // Retry every half second at first: on a locked phone the mic can't restart while

@@ -104,6 +104,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const [listeningSessionStarted, setListeningSessionStarted] = useState(false);
   const [cloudWakeListening, setCloudWakeListening] = useState(false);
   const [conversationActive, setConversationActive] = useState(false);
+  /** False while the mic is down and retrying (shown on the lock screen). */
+  const [micUp, setMicUp] = useState(true);
   /** "Spotter" on its own: a beep so the user knows Spotr is listening. */
   const wakeCue = useRef(() => {});
   const [conversation] = useState(() => createConversation(active => {
@@ -825,7 +827,7 @@ export function useWorkoutController(openVoice?: () => void) {
         let ended = false;
         const session = await createLocalContinuousRecognizer({
           wakePhrase, keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
-          silenceMs: voiceSilenceMs, signal, log: voiceLog,
+          silenceMs: voiceSilenceMs, signal, log: voiceLog, onMicState: up => setMicUp(up),
           // Started by Siri: Siri may still hold the mic for a moment, so keep trying a while.
           startupMs: automatic ? 10_000 : 5_000,
           conversation: {
@@ -1347,7 +1349,7 @@ export function useWorkoutController(openVoice?: () => void) {
   });
   wakeCue.current = () => playFeedback(voiceFeedback.beep);
   useWorkoutNative({
-    state, phase, listeningSessionStarted, conversationActive, weightUnit: preferences?.weightUnit ?? 'kg',
+    state, phase, listeningSessionStarted, conversationActive, micUp, weightUnit: preferences?.weightUnit ?? 'kg',
     shortcutReady: Boolean(workout && workoutAccess && wakeReady),
     shortcutBlockedByActivation: activationRequired && preferences?.activated === false,
     stopListening: endVoice,

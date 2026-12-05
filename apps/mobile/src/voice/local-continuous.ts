@@ -20,6 +20,8 @@ export type LocalContinuousOptions = {
     stripEcho?(text: string): string;
   };
   onCommand(transcript: Transcript): void;
+  /** The mic is listening (true) or down and retrying (false). */
+  onMicState?(up: boolean): void;
   /** Diagnostics for test builds. */
   log?(event: string, detail?: unknown): void;
 };
