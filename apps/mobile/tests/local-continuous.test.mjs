@@ -28,11 +28,13 @@ const say = (transcript, isFinal = true, startTimeMillis = 0, confidence = 0.95)
   transcript, segments: transcript.split(' ').map(segment => ({ segment, startTimeMillis, confidence })),
 }] });
 const calls = { started: [], stopped: 0, aborted: 0 };
+let sessionOptions = [];
 globalThis.__localSpeechTest = {
   supportsOnDeviceRecognition: () => true, isRecognitionAvailable: () => true,
   requestPermissionsAsync: async () => ({ granted: true }),
   getMicrophonePermissionsAsync: async () => ({ granted: true }),
   getStateAsync: async () => 'inactive',
+  getAudioSessionCategoryAndOptionsIOS: () => ({ categoryOptions: sessionOptions }),
   addListener(event, callback) {
     listeners.set(event, callback);
     return { remove: () => listeners.delete(event) };
@@ -77,6 +79,7 @@ async function start(t, options = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   calls.started = [];
   calls.stopped = calls.aborted = 0;
+  sessionOptions = [];
   const commands = [], shown = [];
   let ended = 0;
   const capture = await createLocalContinuousRecognizer({
@@ -91,6 +94,7 @@ test('only final, wake-gated commands are emitted, using the same tolerant match
   assert.equal(calls.started[0].requiresOnDeviceRecognition, true);
   assert.equal(calls.started[0].continuous, true);
   assert.deepEqual(calls.started[0].recordingOptions, { persist: false });
+  assert.ok(calls.started[0].iosCategory.categoryOptions.includes('mixWithOthers'));
   say('bench eight');
   say('hey spotter bench', false);
   assert.deepEqual(commands, []);
@@ -155,6 +159,31 @@ test('explicit stop discards unfinished speech and cancels a pending restart', a
   assert.equal(listeners.size, 0);
   assert.deepEqual(commands, []);
   assert.equal(ended(), 0);
+});
+
+test('automatic rearm preserves active speech ducking but returns to mixing after speech', async t => {
+  await start(t);
+  sessionOptions = ['mixWithOthers', 'duckOthers'];
+  emit('end');
+  t.mock.timers.tick(250);
+  assert.ok(calls.started[1].iosCategory.categoryOptions.includes('duckOthers'));
+
+  sessionOptions = ['mixWithOthers'];
+  emit('end');
+  t.mock.timers.tick(250);
+  assert.ok(calls.started[2].iosCategory.categoryOptions.includes('mixWithOthers'));
+  assert.ok(!calls.started[2].iosCategory.categoryOptions.includes('duckOthers'));
+});
+
+test('feedback with the wake phrase is ignored even when its final transcript arrives after playback', async t => {
+  let playing = true;
+  const { commands } = await start(t, { isFeedbackPlaying: () => playing });
+  say('hey spotr confirm', false);
+  playing = false;
+  say('hey spotr confirm');
+  assert.deepEqual(commands, []);
+  say('hey spotr bench eight', true, 200);
+  assert.deepEqual(commands, ['bench eight']);
 });
 
 test('an interruption disarms the pending wake phrase and stop aborts capture once', async t => {

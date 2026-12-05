@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import type { Projection } from '@spotr/domain';
+import { observeForegroundWorkoutShortcut } from './foregroundWorkoutShortcut';
 import { workoutActivity } from './workoutActivity';
 import type { WeightUnit } from '../workoutPresentation';
 
@@ -13,16 +14,18 @@ export type WorkoutNativeOptions = {
   phase: 'idle' | 'starting' | 'recording' | 'busy';
   listeningSessionStarted: boolean;
   shortcutReady: boolean;
+  shortcutBlockedByActivation: boolean;
   onStartWorkoutIntent(): void | Promise<void>;
   onBackgroundWorkoutIntent?(
     prepare: (activity: ActivityData) => Promise<boolean>,
     complete: (recording: boolean) => Promise<boolean>,
   ): Promise<void>;
   stopListening(): void | Promise<void>;
+  stopFeedback(): void;
 };
 
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<{
-  addListener(name: 'onStartWorkoutIntent' | 'onBackgroundWorkoutIntent', notify: () => void): { remove(): void };
+  addListener(name: 'onStartWorkoutIntent' | 'onBackgroundWorkoutIntent' | 'onAudioPlaybackInterrupted', notify: () => void): { remove(): void };
   consumeStartWorkoutIntent(): Promise<boolean>;
   hasHeadlessWorkoutRoot?(): Promise<boolean>;
   consumeBackgroundWorkoutIntent?(): Promise<string | null>;
@@ -44,6 +47,11 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
   const activeListening = options.listeningSessionStarted && options.phase !== 'idle';
   const listening = options.phase === 'recording' ? 'Listening' : options.phase === 'starting' ? 'Connecting' : 'Processing';
   const data = JSON.stringify(activeListening ? workoutActivity(options.state, listening, options.weightUnit) : null);
+
+  useEffect(() => {
+    const listener = native?.addListener('onAudioPlaybackInterrupted', () => current.current.stopFeedback());
+    return () => listener?.remove();
+  }, []);
 
   useEffect(() => {
     if (!native) return;
@@ -71,17 +79,13 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
     void native?.syncLiveActivity(JSON.parse(data)).catch(() => {});
   }, [data, foreground]);
 
+  const shortcutMode = options.shortcutBlockedByActivation ? 'discard' : options.shortcutReady && foreground ? 'start' : 'wait';
   useEffect(() => {
-    if (!native || !options.shortcutReady || !foreground) return;
-    function consume() {
-      void native?.consumeStartWorkoutIntent().then(requested => {
-        if (requested) return current.current.onStartWorkoutIntent();
-      }).catch(() => {});
-    }
-    const listener = native.addListener('onStartWorkoutIntent', consume);
-    consume();
-    return () => listener.remove();
-  }, [options.shortcutReady, foreground]);
+    if (!native) return;
+    return observeForegroundWorkoutShortcut(native, shortcutMode, () => {
+      if (current.current.shortcutReady) return current.current.onStartWorkoutIntent();
+    });
+  }, [shortcutMode]);
 
   useEffect(() => {
     if (!native?.consumeBackgroundWorkoutIntent || !options.shortcutReady) return;
