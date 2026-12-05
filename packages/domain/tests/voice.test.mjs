@@ -302,6 +302,12 @@ test('rejects unsupported undo targets rather than dispatching a different comma
   }
 });
 
+test('exercise-prefaced questions do not log sets without a question mark', () => {
+  const text = 'For leg press, can I do 10 reps instead';
+  assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null);
+  assert.deepEqual(parse('I did 10 reps, which felt easy').intent.metrics, { reps: 10 });
+});
+
 test('re-asks for corrections that target a numbered set instead of correcting the latest', () => {
   for (const text of ['correct set number one to 60 kg for 8 reps', 'change set #2 to seven reps',
     'correct the first set to 60 kg', 'update the 3rd set to eight reps', 'correct to 60 kg for 8 reps on set 2']) {

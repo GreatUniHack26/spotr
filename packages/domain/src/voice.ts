@@ -246,6 +246,7 @@ export function parseCommandResult(
   if (correction && ordinalSet.test(request)) return unclear;
   if (!correction) {
     const question = /\?\s*$/.test(transcript.text) ||
+      /,\s*(?:can|could|should|may|would)\s+(?:i|we)\b/i.test(transcript.text) ||
       transcript.text.split(/[.!?;]\s+/).some(clause =>
         /^(?:what|which|how|where|when|why|(?:can|could|should|may|would) (?:i|we))\b/.test(normalizeRequest(tokens(clause).join(' '))));
     const alternative = /\b(?:what else|alternatives? to|substitutes? for|replacement for)\b/.test(request);

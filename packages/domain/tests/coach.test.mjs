@@ -131,6 +131,8 @@ test('rep targets in questions and alternative requests do not log completed set
   const text = 'The leg press is busy. What else can I do for 10 reps?';
   assert.equal(parseCommand({ text }, catalogue), null);
   assert.match(coachRequest(text, active, undefined, history, 'kg').reply, /Instead of Leg Press/);
+  assert.match(coachRequest('For leg press, can I do 10 reps instead', active, undefined, history, 'kg').reply,
+    /Instead of Leg Press/);
   for (const question of ['Can I do 10 reps on leg press', '10 reps on leg press?', 'Alternative to leg press for 10 reps']) {
     assert.equal(parseCommand({ text: question }, catalogue), null, question);
   }
