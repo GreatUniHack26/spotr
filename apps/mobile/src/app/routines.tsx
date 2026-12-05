@@ -1,12 +1,12 @@
 import { matchImportedExercise, parseWorkoutCsv, type ImportedRoutine, type ImportedSet, type SavedRoutine } from '@spotr/domain';
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Switch, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { openStore } from '../data';
 import { fetchHevyRoutines } from '../data/hevyRoutines';
 import { pickWorkoutCsv } from '../data/pickWorkoutCsv';
-import { Back, Button, colors, Screen, s } from '../ui/components';
+import { Button, colors, Screen, s, Tabs, Wordmark } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Could not load routines.';
@@ -33,6 +33,8 @@ function describeSet(set: ImportedSet) {
 }
 
 function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
+  const app = useWorkout();
+  const [importOpen, setImportOpen] = useState(false);
   const [source, setSource] = useState<'hevy' | 'csv' | null>(null);
   const [apiKey, setApiKey] = useState('');
   const [unit, setUnit] = useState(preferredUnit);
@@ -41,6 +43,8 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
   const [saved, setSaved] = useState<SavedRoutine[] | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -48,12 +52,13 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
 
   useEffect(() => {
     let active = true;
+    setLoadError(false);
     void openStore().then(store => store.listImportedRoutines()).then(
       routines => { if (active) setSaved(routines); },
-      () => { if (active) setError('Could not open saved routines.'); },
+      () => { if (active) setLoadError(true); },
     );
     return () => { active = false; request.current?.abort(); };
-  }, []);
+  }, [reload]);
 
   async function run(action: () => Promise<void>) {
     if (operating.current) return;
@@ -107,15 +112,67 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
       const store = await openStore();
       const imported = await store.importRoutines(preview.filter((_, i) => selected.has(i)));
       setSaved(previous => [...imported, ...(previous ?? [])]);
+      setImportOpen(false);
       changeSource(null);
       setStatus(`Imported ${imported.length} ${imported.length === 1 ? 'routine' : 'routines'}.`);
     });
   }
 
-  return <Screen>
-    <Back label="Workout" />
+  function closeImport() {
+    if (operating.current) return;
+    changeSource(null);
+    setImportOpen(false);
+  }
+
+  const activeWorkout = app.state?.workout.status === 'active' && !app.state.archived;
+  return <Screen footer={<Tabs active="workout" />}>
+    <View style={s.header}>
+      <Wordmark />
+      <Pressable accessibilityRole="button" accessibilityLabel="Import routines" accessibilityState={{ disabled: !saved }}
+        disabled={!saved} style={[styles.headerButton, !saved && s.disabled]}
+        onPress={() => { changeSource(null); setImportOpen(true); }}>
+        <Text style={[s.body, s.accent]}>↓ Import</Text>
+      </Pressable>
+    </View>
     <Text style={s.title} accessibilityRole="header">Routines</Text>
-    {!saved?.length && (source === null ? <View style={s.gap}>
+    <View style={s.gap}>
+      <Button label={activeWorkout ? 'Resume workout' : 'Start empty workout'} onPress={() => router.push('/workout')} />
+      <Button secondary label={app.phase === 'recording' ? 'Voice active' : 'Open voice'} onPress={() => router.push('/voice')} />
+    </View>
+    {loadError ? <View style={s.card}>
+      <Text style={s.heading}>Could not load routines</Text>
+      <Text style={s.muted}>Your saved routines could not be opened. Try again.</Text>
+      <Button secondary label="Retry loading routines" onPress={() => setReload(previous => previous + 1)} />
+    </View> : saved === null ? <Text style={s.muted} accessibilityLiveRegion="polite">Loading routines…</Text>
+      : saved.length === 0 ? <View style={s.card}>
+        <Text style={s.heading}>No routines yet</Text>
+        <Text style={s.muted}>Import routines from Hevy or a Hevy / Strong CSV export.</Text>
+      </View> : <View style={s.gap}>
+        {saved.map(routine => <View key={routine.id} style={s.card}>
+          <View style={s.spread}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={s.heading} accessibilityRole="header">{routine.name}</Text>
+              <Text style={s.caption}>{routine.blocks.length} {routine.blocks.length === 1 ? 'exercise' : 'exercises'} · {routine.sets.length} {routine.sets.length === 1 ? 'set' : 'sets'}</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${expanded === routine.id ? 'Hide' : 'Show'} set targets for ${routine.name}`}
+              accessibilityState={{ expanded: expanded === routine.id }} style={styles.expand}
+              onPress={() => setExpanded(previous => previous === routine.id ? null : routine.id)}>
+              <Text style={s.body}>{expanded === routine.id ? '−' : '+'}</Text>
+            </Pressable>
+          </View>
+          <SavedRoutineDetails routine={routine} expanded={expanded === routine.id} />
+        </View>)}
+      </View>}
+    {!!status && !importOpen && <Text style={s.muted} accessibilityLiveRegion="polite">{status}</Text>}
+    <Modal visible={importOpen} animationType="slide" onRequestClose={closeImport}>
+      <Screen>
+        <View style={s.header}>
+          <Text style={[s.heading, { flex: 1 }]} accessibilityRole="header">Import routines</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close import" disabled={busy} style={[styles.headerButton, busy && s.disabled]} onPress={closeImport}>
+            <Text style={s.body}>Close</Text>
+          </Pressable>
+        </View>
+    {source === null ? <View style={s.gap}>
       <Button label="Import from Hevy" onPress={() => changeSource('hevy')} disabled={busy || !saved} />
       <Button secondary label="Import a workout CSV" onPress={() => changeSource('csv')} disabled={busy || !saved} />
     </View> : <>
@@ -129,7 +186,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
         <Text style={s.heading}>Import a workout CSV</Text>
         <Text style={s.muted}>Choose a Hevy or Strong export. The latest workout with each name becomes a routine; workout history is not imported.</Text>
         <View style={s.spread}>
-          <Text style={s.body}>Strong export units: {unit === 'kg' ? 'kg / km' : 'lb / mi'}</Text>
+          <Text style={[s.body, { flex: 1 }]}>Strong export units: {unit === 'kg' ? 'kg / km' : 'lb / mi'}</Text>
           <Switch value={unit === 'lb'} onValueChange={imperial => setUnit(imperial ? 'lb' : 'kg')} disabled={busy}
             accessibilityLabel="Use pounds and miles for Strong CSV" trackColor={switchColors} thumbColor={colors.text} />
         </View>
@@ -165,26 +222,21 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
           disabled={busy || selected.size === 0} />
       </>}
       <Button secondary label="Cancel import" disabled={busy} onPress={() => changeSource(null)} />
-    </>)}
+    </>}
     {!!(error || status || busy) && <Text style={s.muted} accessibilityLiveRegion="polite">{error || status || 'Working…'}</Text>}
-    <View style={s.divider} />
-    <Text style={s.heading} accessibilityRole="header">Imported routines</Text>
-    {saved?.length === 0 && <Text style={s.muted}>No imported routines yet.</Text>}
-    {saved?.map(routine => <View key={routine.id} style={s.gap}>
-      <Button secondary label={routine.name} onPress={() => setExpanded(previous => previous === routine.id ? null : routine.id)} />
-      {expanded === routine.id && <SavedRoutineDetails routine={routine} />}
-    </View>)}
+      </Screen>
+    </Modal>
   </Screen>;
 }
 
-function SavedRoutineDetails({ routine }: { routine: SavedRoutine }) {
+function SavedRoutineDetails({ routine, expanded }: { routine: SavedRoutine; expanded: boolean }) {
   const units: Record<string, string> = { rep: 'reps' };
-  return <View style={s.card}>
+  return <View style={s.gap}>
     {!!routine.notes && <Text style={s.muted}>{routine.notes}</Text>}
     {routine.blocks.map(block => <View key={block.id} style={s.gap}>
-      <Text style={s.body}>{block.exercise_name}{block.group_id ? ' · Superset' : ''}</Text>
-      {!!block.notes && <Text style={s.muted}>{block.notes}</Text>}
-      {routine.sets.filter(set => set.block_id === block.id).map(set => <Text key={set.id} style={s.caption}>
+      <View style={s.row}><Text style={[s.caption, styles.setCount]}>{routine.sets.filter(set => set.block_id === block.id).length} ×</Text><Text style={[s.body, { flex: 1 }]}>{block.exercise_name}{block.group_id ? ' · Superset' : ''}</Text></View>
+      {expanded && !!block.notes && <Text style={s.muted}>{block.notes}</Text>}
+      {expanded && routine.sets.filter(set => set.block_id === block.id).map(set => <Text key={set.id} style={s.caption}>
         {[`Set ${set.position + 1}`, set.set_type !== 'working' && set.set_type,
           ...set.targets.map(target => target.code === 'rpe' ? `RPE ${target.value}`
             : `${target.value} ${units[target.unit] ?? target.unit}${target.code === 'rest' || target.code === 'assistance' ? ` ${target.code}` : ''}`),
@@ -193,3 +245,9 @@ function SavedRoutineDetails({ routine }: { routine: SavedRoutine }) {
     </View>)}
   </View>;
 }
+
+const styles = StyleSheet.create({
+  headerButton: { minHeight: 48, minWidth: 72, paddingHorizontal: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: 999 },
+  expand: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: '#19191B' },
+  setCount: { minWidth: 32, fontVariant: ['tabular-nums'] },
+});
