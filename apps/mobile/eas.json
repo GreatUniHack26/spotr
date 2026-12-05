@@ -1,5 +1,11 @@
 {
   "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "node": "26.3.0",
+      "pnpm": "11.11.0"
+    },
     "testflight": {
       "distribution": "store",
       "autoIncrement": true,

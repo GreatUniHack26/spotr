@@ -133,6 +133,33 @@ its license, and install an iOS simulator runtime in Xcode Settings. Ensure
 Local simulator builds do not need Apple signing credentials. Physical-device builds
 require your team's own signing setup; release signing/distribution belongs to #74.
 
+#### Iterate on a physical iPhone before TestFlight
+
+Install the SDK-matched development client on the connected, trusted iPhone once.
+Enable Developer Mode on the device and select the team's Apple Development signing
+in the generated Xcode project. If Live Activity is enabled, provision the
+`com.sportter.com.LiveActivity` extension with the same team as the main app.
+From `apps/mobile`:
+
+```sh
+pnpm exec expo run:ios --device --no-bundler
+pnpm exec expo start --dev-client --tunnel --port 8092
+```
+
+Open the Metro QR/link on the phone in the installed Spotr development client.
+Use Fast Refresh for JavaScript and assets; rerun the install command for native
+module, entitlement, Info.plist or config-plugin changes. Don't build or upload
+another TestFlight binary for these iterations. For a remote device, the EAS
+`development` profile is an alternative after registering its UDID and provisioning
+both targets: `eas build --platform ios --profile development`. EAS requires a
+linked project and team credentials. When both builds use `com.sportter.com`, the
+local development install and the TestFlight install replace one another.
+
+After phone QA, use the unchanged `testflight` profile or the release script.
+Expo dev-client tooling is for debug builds; the store Release bundle launches
+normally and does not load Metro links. A new native Release still requires
+App Store Connect processing.
+
 For compile-only verification without launching a simulator:
 
 ```sh
