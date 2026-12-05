@@ -1,15 +1,17 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useRootNavigationState } from 'expo-router';
 import { useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWorkout } from '../App';
 import { colors } from './colors';
 import { useMotion } from './Motion';
 import { VoiceWave } from './VoiceWave';
+import { hasVoiceRoute } from './voiceNavigation';
 
 /** A navigation control, not an implicit request for microphone access. */
 export function VoiceButton() {
   const app = useWorkout();
+  const navigationState = useRootNavigationState();
   const { reducedMotion } = useMotion();
   const [press] = useState(() => new Animated.Value(1));
   const active = app.phase === 'recording';
@@ -21,7 +23,10 @@ export function VoiceButton() {
   }
   return <View style={styles.position} pointerEvents="box-none">
     <Pressable accessibilityRole="button" accessibilityLabel={active ? 'Voice active. Open voice controls' : 'Open voice'}
-      accessibilityHint="Opens voice and text chat controls" onPress={() => router.navigate('/voice')}
+      accessibilityHint="Opens voice and text chat controls" onPress={() => {
+        if (hasVoiceRoute(navigationState)) router.dismissTo('/voice');
+        else router.push('/voice');
+      }}
       onPressIn={() => animate(0.94)} onPressOut={() => animate(1)} style={styles.target}>
       <Animated.View style={[styles.shadow, { transform: [{ scale: reducedMotion ? 1 : press }] }]}>
         <LinearGradient colors={['#FFFFFF', '#E4E5E7', '#F9F9FA']} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={styles.disc}>
