@@ -61,6 +61,28 @@ test('uses the first exact exercise name and returns options for genuinely ambig
   assert.equal(parseCommand(ambiguous, catalogue), null);
 });
 
+test('resolves equipment-qualified bench names with an optional medium-grip suffix', () => {
+  for (const name of ['Barbell Bench Press', 'Barbell Incline Bench Press']) {
+    const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === `${name} - Medium Grip`);
+    assert.ok(exercise);
+    for (const spokenName of [name, exercise.name]) {
+      const text = `start ${spokenName}`;
+      const words = text.split(' ').map(text => ({ text, confidence: 99 }));
+      for (const transcript of [{ text }, { text, words }]) {
+        assert.deepEqual(parseCommandResult(transcript, defaultExerciseCatalogue)?.intent, { kind: 'start', exercise });
+      }
+    }
+    const log = parseCommandResult({ text: `eight reps at 60 kg on ${name}` }, defaultExerciseCatalogue);
+    assert.equal(log?.intent.exercise, exercise);
+    assert.equal(log?.exerciseNeedsConfirmation, undefined);
+  }
+  const text = 'start barbell bench press';
+  assert.equal(parseCommandResult({ text }, defaultExerciseCatalogue)?.intent.exercise,
+    parseCommandResult({ text: 'start bench press' }, defaultExerciseCatalogue)?.intent.exercise);
+  assert.equal(parseCommandResult({ text }, [...defaultExerciseCatalogue, bench])?.intent.exercise, bench);
+  assert.equal(parseCommandResult({ text: 'start barbell bench press with bands' }, defaultExerciseCatalogue), null);
+});
+
 test('finds command intent and numeric confidence within natural sentences', () => {
   const metrics = { reps: 8, weight: { value: 60, unit: 'kg' } };
   for (const sentence of [

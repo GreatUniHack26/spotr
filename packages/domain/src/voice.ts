@@ -85,6 +85,11 @@ export function parseCommand(
 }
 
 const normalizeName = (name: string) => tokens(name).join(' ');
+function exerciseAliases(exercise: Exercise): readonly string[] {
+  const baseName = exercise.name.replace(/\s+[-–—]\s+Medium Grip$/i, '');
+  return baseName === exercise.name ? exercise.aliases : [...exercise.aliases, baseName];
+}
+
 const normalizeRequest = (text: string) => text
   .replace(/^(?:(?:okay|ok|well|um|uh|so|please|alright|can you|could you|let s|i want to) )+/, '')
   .replace(/ (?:please|thanks|thank you|now)$/, '');
@@ -103,7 +108,7 @@ const exerciseQualifier = /^(?:incline[ds]?|decline[ds]?|flat|seated|standing|ly
 function findLogExercises(words: readonly string[], catalogue: readonly Exercise[]) {
   const matches: { exercise: Exercise; from: number; to: number; exact: boolean }[] = [];
   for (const exercise of catalogue) {
-    for (const [index, name] of [exercise.name, ...exercise.aliases].entries()) {
+    for (const [index, name] of [exercise.name, ...exerciseAliases(exercise)].entries()) {
       const phrase = tokens(name);
       if (!phrase.length) continue;
       for (let from = 0; from <= words.length - phrase.length; from++) {
@@ -180,7 +185,7 @@ export function parseCommandResult(
     if (exact) return { intent: { kind: 'start', exercise: exact }, confidence: {} };
     const matches = new Map<string, Exercise>();
     for (const exercise of catalogue) {
-      if (!exercise.aliases.some(alias => normalizeName(alias) === name)) continue;
+      if (!exerciseAliases(exercise).some(alias => normalizeName(alias) === name)) continue;
       const label = normalizeName(exercise.name);
       if (!matches.has(label)) matches.set(label, exercise);
     }
