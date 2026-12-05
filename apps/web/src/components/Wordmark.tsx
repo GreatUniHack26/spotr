@@ -36,14 +36,15 @@ export default function Wordmark({
   fallback,
 }: {
   slotRef: React.RefObject<HTMLDivElement | null>;
-  leftX: MotionValue<string>;
-  rightX: MotionValue<string>;
-  opacity: MotionValue<number>;
+  /** Omitted when the hero's scroll effects run in CSS. */
+  leftX?: MotionValue<string>;
+  rightX?: MotionValue<string>;
+  opacity?: MotionValue<number>;
   fallback?: React.ReactNode;
 }) {
   return (
     <div className="relative flex w-full" style={{ aspectRatio: `${TOTAL} / ${WORDMARK_HEIGHT}` }}>
-      <motion.div className="flex h-full" style={{ x: leftX, opacity, width: pct(LEFT) }}>
+      <motion.div className="hero-left flex h-full" style={{ x: leftX, opacity, width: pct(LEFT) }}>
         <div className="flex h-full w-full">
           <Glyph letter={LETTERS.s} group={LEFT} color="#fff" delay={0.15} from={-60} />
           <Glyph letter={LETTERS.p} group={LEFT} color="#fff" delay={0.25} from={-40} />
@@ -52,7 +53,7 @@ export default function Wordmark({
       <div ref={slotRef} className="relative h-full shrink-0" style={{ width: pct(BUBBLE_SLOT) }}>
         {fallback}
       </div>
-      <motion.div className="flex h-full" style={{ x: rightX, opacity, width: pct(RIGHT) }}>
+      <motion.div className="hero-right flex h-full" style={{ x: rightX, opacity, width: pct(RIGHT) }}>
         <div className="flex h-full w-full">
           <Glyph letter={LETTERS.t} group={RIGHT} color="#fff" delay={0.25} from={40} />
           <Glyph letter={LETTERS.r} group={RIGHT} color="#b4f22e" delay={0.35} from={60} />

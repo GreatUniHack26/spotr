@@ -2,6 +2,7 @@
 
 import { motion, useScroll, useTransform } from 'motion/react';
 import { useRef, useState } from 'react';
+import { useScrollTimelineSupport } from '@/lib/scroll-timeline';
 import HeroBubble from './HeroBubble';
 import Hero3D from './three/Hero3D';
 import WaitlistForm from './WaitlistForm';
@@ -18,6 +19,8 @@ export default function Hero() {
   const slot = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const { scrollYProgress } = useScroll({ target: section, offset: ['start start', 'end end'] });
+  // Scroll effects run in CSS where supported (globals.css, "Hero scroll"); otherwise motion values.
+  const css = useScrollTimelineSupport();
 
   const leftX = useTransform(scrollYProgress, [0, 0.7], ['0vw', '-38vw']);
   const rightX = useTransform(scrollYProgress, [0, 0.7], ['0vw', '38vw']);
@@ -28,7 +31,7 @@ export default function Hero() {
   const lineY = useTransform(scrollYProgress, [0.5, 0.75], [40, 0]);
 
   return (
-    <section id="top" ref={section} className="relative" style={{ height: '230svh' }}>
+    <section id="top" ref={section} className="hero-scroll relative" style={{ height: '230svh' }}>
       <div ref={stage} className="sticky top-0 h-svh overflow-hidden">
         <h1 className="sr-only">Spotr. Say the set, it’s logged.</h1>
 
@@ -36,14 +39,17 @@ export default function Hero() {
           <div className="w-[min(92vw,1320px,calc((100svh-330px)*2.95))]">
             <Wordmark
               slotRef={slot}
-              leftX={leftX}
-              rightX={rightX}
-              opacity={lettersOpacity}
-              fallback={<HeroBubble slot={slot} stage={stage} progress={scrollYProgress} hidden={ready} />}
+              leftX={css ? undefined : leftX}
+              rightX={css ? undefined : rightX}
+              opacity={css ? undefined : lettersOpacity}
+              fallback={<HeroBubble slot={slot} stage={stage} progress={scrollYProgress} hidden={ready} css={css} />}
             />
           </div>
 
-          <motion.div style={{ opacity: introOpacity, y: introY }} className="mt-[5svh] flex w-full flex-col items-center text-center">
+          <motion.div
+            style={css ? undefined : { opacity: introOpacity, y: introY }}
+            className="hero-intro mt-[5svh] flex w-full flex-col items-center text-center"
+          >
             {/* Entrance runs in CSS so it starts before any JavaScript loads. */}
             <p
               className="hero-rise text-[clamp(1.4rem,3vw,2.4rem)] font-semibold tracking-[-0.03em]"
@@ -66,8 +72,8 @@ export default function Hero() {
         />
 
         <motion.p
-          style={{ opacity: lineOpacity, y: lineY }}
-          className="pointer-events-none absolute inset-x-0 bottom-[11svh] z-20 px-6 text-center text-[clamp(2rem,5.5vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.045em]"
+          style={css ? undefined : { opacity: lineOpacity, y: lineY }}
+          className="hero-line pointer-events-none absolute inset-x-0 bottom-[11svh] z-20 px-6 text-center text-[clamp(2rem,5.5vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.045em]"
         >
           Your earbuds are
           <br />

@@ -29,12 +29,16 @@ export default function HeroBubble({
   stage,
   progress,
   hidden,
+  css = false,
 }: {
   slot: React.RefObject<HTMLElement | null>;
   stage: React.RefObject<HTMLElement | null>;
   progress: MotionValue<number>;
   hidden: boolean;
+  /** Scroll path runs as a CSS scroll-driven animation (see globals.css) instead of motion values. */
+  css?: boolean;
 }) {
+  const el = useRef<HTMLDivElement>(null);
   const path = useRef({ dx: 0, dy: 0, scale: 2 });
 
   useEffect(() => {
@@ -48,6 +52,10 @@ export default function HeroBubble({
         dy: st.top + st.height * 0.44 - (s.top + s.height / 2),
         scale: Math.min(MAX_SCALE, (st.height * 0.62) / bubble, (st.width * 0.7) / bubble),
       };
+      // End point of the CSS version of the path.
+      el.current?.style.setProperty('--bubble-dx', `${path.current.dx}px`);
+      el.current?.style.setProperty('--bubble-dy', `${path.current.dy}px`);
+      el.current?.style.setProperty('--bubble-end', `${path.current.scale / MAX_SCALE}`);
     };
     measure();
     window.addEventListener('resize', measure);
@@ -61,11 +69,16 @@ export default function HeroBubble({
 
   return (
     <motion.div
+      ref={el}
       aria-hidden
       // Centring uses the CSS `translate` property (Tailwind), so it doesn't clash with
       // the scroll-driven `transform` that motion writes.
-      className={`pointer-events-none absolute top-1/2 left-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 transition-opacity duration-700 will-change-transform ${hidden ? 'opacity-0' : 'opacity-100'}`}
-      style={{ width: `${IMAGE_IN_SLOT * MAX_SCALE * 100}%`, x, y, scale }}
+      className={`hero-bubble pointer-events-none absolute top-1/2 left-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 transition-opacity duration-700 will-change-transform ${hidden ? 'opacity-0' : 'opacity-100'}`}
+      style={
+        css
+          ? { width: `${IMAGE_IN_SLOT * MAX_SCALE * 100}%`, '--bubble-start': `${1 / MAX_SCALE}` } as React.CSSProperties
+          : { width: `${IMAGE_IN_SLOT * MAX_SCALE * 100}%`, x, y, scale }
+      }
     >
       <div className="bubble-in relative h-full w-full">
         <Image

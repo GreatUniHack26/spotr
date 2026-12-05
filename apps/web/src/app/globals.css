@@ -223,6 +223,117 @@ h3 {
   animation: ping-ring 1.4s ease-out infinite;
 }
 
+/* ---------- Hero scroll ----------
+   The hero's scroll effects as scroll-driven animations. The browser ties them to the
+   scroll position itself, so on iPhone they move in step with native scrolling instead of
+   a frame behind (JavaScript). Ranges match the motion fallback in Hero.tsx: the section
+   is 230svh and progress 0→1 runs from its top at the viewport top to its bottom at the
+   viewport bottom, which is the `contain` range of its view timeline. */
+@supports (animation-timeline: view()) {
+  .hero-scroll {
+    view-timeline: --hero block;
+  }
+  .hero-left,
+  .hero-right,
+  .hero-intro,
+  .hero-line,
+  .hero-bubble,
+  .float-scroll {
+    animation-fill-mode: both;
+    animation-duration: auto;
+  }
+  /* Letters part over 0–70% and fade over 25–65%. */
+  .hero-left,
+  .hero-right {
+    animation-timing-function: linear;
+    animation-timeline: --hero, --hero;
+    animation-range:
+      contain 0% contain 70%,
+      contain 25% contain 65%;
+  }
+  .hero-left {
+    animation-name: part-left, letters-out;
+  }
+  .hero-right {
+    animation-name: part-right, letters-out;
+  }
+  /* Headline and form fade up and out over 0–18%. */
+  .hero-intro {
+    animation-name: intro-out;
+    animation-timing-function: linear;
+    animation-timeline: --hero;
+    animation-range: contain 0% contain 18%;
+  }
+  /* "Your earbuds are the spotter." comes in over 50–75%. */
+  .hero-line {
+    animation-name: line-in;
+    animation-timing-function: linear;
+    animation-timeline: --hero;
+    animation-range: contain 50% contain 75%;
+  }
+  /* Bubble leaves the slot for the centre and grows over 0–75% (smoothstep ≈ ease-in-out). */
+  .hero-bubble {
+    animation-name: bubble-path;
+    animation-timing-function: ease-in-out;
+    animation-timeline: --hero;
+    animation-range: contain 0% contain 75%;
+  }
+  /* Final-section bubble: tilts and drifts while it crosses the screen. */
+  .float-scroll {
+    animation-name: float-scroll;
+    animation-timing-function: linear;
+    animation-timeline: view();
+    animation-range: cover 0% cover 100%;
+  }
+}
+@keyframes part-left {
+  to {
+    transform: translateX(-38vw);
+  }
+}
+@keyframes part-right {
+  to {
+    transform: translateX(38vw);
+  }
+}
+@keyframes letters-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes intro-out {
+  to {
+    opacity: 0;
+    transform: translateY(-30px);
+  }
+}
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes bubble-path {
+  from {
+    transform: scale(var(--bubble-start, 0.3125));
+  }
+  to {
+    transform: translate(var(--bubble-dx, 0px), var(--bubble-dy, 0px)) scale(var(--bubble-end, 0.625));
+  }
+}
+@keyframes float-scroll {
+  from {
+    transform: translateY(40px) rotate(-10deg);
+  }
+  to {
+    transform: translateY(-40px) rotate(10deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -233,5 +344,14 @@ h3 {
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
+  }
+  /* Scroll-linked effects follow the reader's own scrolling, so they stay. */
+  .hero-left,
+  .hero-right,
+  .hero-intro,
+  .hero-line,
+  .hero-bubble,
+  .float-scroll {
+    animation-duration: auto !important;
   }
 }
