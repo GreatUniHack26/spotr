@@ -110,6 +110,39 @@ test('ElevenLabs requires confirmation when an explicit weight unit is uncertain
   }
 });
 
+test('ElevenLabs requires confirmation when an exercise variant qualifier is uncertain', () => {
+  for (const [text, qualifier, exercise] of [
+    ['eight reps at 60 kg on barbell bench press with a close grip', 'close', 'Close-Grip Barbell Bench Press'],
+    ['wide-grip barbell bench press, 60 kg for eight', 'wide-grip', 'Wide-Grip Barbell Bench Press'],
+    ['eight reps at 60 kg on barbell incline bench press', 'incline', 'Barbell Incline Bench Press - Medium Grip'],
+  ]) {
+    for (const [logprob, expected] of [[-2, 'confirm'], [-1.2, 'confirm'], [undefined, 'confirm'], [-0.56, 'check_me']]) {
+      const transcript = elevenLabsTranscript(text, text.split(' ').map(word => ({
+        text: word, type: 'word', logprob: word === qualifier ? logprob : -0.56,
+      })));
+      const parsed = parseCommand(transcript, defaultExerciseCatalogue);
+      assert.equal(parsed.intent.exercise.name, exercise);
+      assert.equal(decideTranscript(parsed, transcript), expected, `${text}: ${logprob}`);
+    }
+  }
+});
+
+test('on-device grip confidence follows the explicit unit policy', () => {
+  const text = 'eight reps at 60 kg on barbell bench press with a close grip';
+  for (const [confidence, qualifierConfidence, expected] of [
+    [99, 99, 'beep'],
+    [99, 92, 'check_me'],
+    [99, 20, 'confirm'],
+    [99, null, 'confirm'],
+    [null, null, 'beep'],
+  ]) {
+    const transcript = { text, recognition: 'on_device', words: text.split(' ').map(word => ({
+      text: word, confidence: word === 'close' ? qualifierConfidence : confidence,
+    })) };
+    assert.equal(decideTranscript(parseCommand(transcript, defaultExerciseCatalogue), transcript), expected);
+  }
+});
+
 test('on-device confidence fallback does not apply to ElevenLabs', () => {
   const text = '60 kg for eight';
   const words = text.split(' ').map(text => ({ text, confidence: null }));

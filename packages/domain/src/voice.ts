@@ -22,6 +22,7 @@ export type Parsed = {
   intent: Intent;
   confidence: { reps?: number | null; weight?: number | null; command?: number };
   weightUnitConfidence?: number | null;
+  exerciseQualifierConfidence?: number | null;
   partialConfidence?: true;
   inferredCorrection?: true;
   exerciseNeedsConfirmation?: true;
@@ -159,7 +160,9 @@ function findLogExercises(words: readonly string[], catalogue: readonly Exercise
       for (const { i } of grips) { covered.add(i - 1); covered.add(i); }
     }
   }
-  return { covered, options: [...options.values()], conflictingGrips };
+  const gripModifiers = new Set(grips.map(({ i }) => i - 1));
+  const qualifiers = [...covered].filter(i => gripModifiers.has(i) || exerciseQualifier.test(words[i]));
+  return { covered, options: [...options.values()], conflictingGrips, qualifiers };
 }
 
 function inferCorrection(value: number, previous: Metrics | undefined): 'reps' | 'weight' | null {
@@ -325,11 +328,18 @@ export function parseCommandResult(
   if (correction) return { intent: { kind: 'correct', metrics }, confidence, ...unitConfidence, ...coverage };
   if (named && named.options.length > 1) return { options: named.options };
   const exercise = named?.options[0];
+  const qualifierConfidence = exercise && named?.qualifiers.length
+    ? { exerciseQualifierConfidence: named.qualifiers.reduce<number | null>((lowest, i) => {
+      const value = score(i, i + 1);
+      return lowest === null || value === null ? null : Math.min(lowest, value);
+    }, Infinity) }
+    : {};
   const exerciseNeedsConfirmation = named && (named.conflictingGrips || words.some((word, i) =>
     !named.covered.has(i) && (word === 'grip' || (exercise && exerciseQualifier.test(word)))));
   return metrics.reps === undefined ? null : {
     intent: { kind: 'log', metrics: { ...metrics, reps: metrics.reps }, ...(exercise && { exercise }) }, confidence,
     ...unitConfidence,
+    ...qualifierConfidence,
     ...coverage,
     ...(exerciseNeedsConfirmation && { exerciseNeedsConfirmation: true }),
   };
@@ -352,10 +362,10 @@ export function decide(parsed: Parsed, previous?: Metrics, config = defaultConfi
   const score = Math.min(...known);
   if (score < config.confirmAt) return 'reask';
   if (known.length !== scores.length || parsed.partialConfidence || needsReview(parsed, previous, config)) return 'confirm';
-  const unitScore = parsed.weightUnitConfidence;
-  if (unitScore === null || (unitScore !== undefined && unitScore < config.checkAt)) return 'confirm';
+  const modifierScores = [parsed.weightUnitConfidence, parsed.exerciseQualifierConfidence];
+  if (modifierScores.some(value => value === null || (value !== undefined && value < config.checkAt))) return 'confirm';
   if (score < config.checkAt) return 'confirm';
-  return Math.min(score, unitScore ?? score) <= config.beepAbove ? 'check_me' : 'beep';
+  return Math.min(score, ...modifierScores.map(value => value ?? score)) <= config.beepAbove ? 'check_me' : 'beep';
 }
 
 export function decideTranscript(parsed: Parsed, transcript: Transcript, previous?: Metrics, config = defaultConfidence): Decision {
