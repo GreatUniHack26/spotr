@@ -5,7 +5,7 @@ import { test } from 'node:test';
 // Substitute only device/network boundaries; exercise the production startup state machine.
 let acquireMic;
 let acquireTicket;
-const mocks = { mic: () => acquireMic(), ticket: () => acquireTicket() };
+const mocks = { mic: (...args) => acquireMic(...args), ticket: () => acquireTicket() };
 globalThis.__spotrRealtimeTest = mocks;
 registerHooks({
   resolve(specifier, context, next) {
@@ -16,7 +16,7 @@ registerHooks({
     return next(specifier, context);
   },
   load(url, context, next) {
-    if (url === 'spotr-test:mic') return { format: 'module', shortCircuit: true, source: 'export const microphone = { start: () => globalThis.__spotrRealtimeTest.mic() };' };
+    if (url === 'spotr-test:mic') return { format: 'module', shortCircuit: true, source: 'export const microphone = { start: (...args) => globalThis.__spotrRealtimeTest.mic(...args) };' };
     if (url === 'spotr-test:elevenlabs') return { format: 'module', shortCircuit: true, source: 'export const realtimeTicket = () => globalThis.__spotrRealtimeTest.ticket();' };
     return next(url, context);
   },
@@ -58,4 +58,31 @@ test('an already cancelled start never requests microphone permission', async ()
   const controller = new AbortController();
   controller.abort();
   await assert.rejects(startRealtime({}, callbacks(controller.signal)), /Voice session closed/);
+});
+
+test('realtime sends silence during feedback and resumes audio without waiting for a final transcript', async t => {
+  let push;
+  let feedbackPlaying = true;
+  const packets = [];
+  acquireMic = async callback => { push = callback; return () => {}; };
+  acquireTicket = async () => ({ token: 'test', zeroRetention: true });
+  const originalWebSocket = globalThis.WebSocket;
+  t.after(() => { globalThis.WebSocket = originalWebSocket; });
+  globalThis.WebSocket = class {
+    static OPEN = 1;
+    readyState = 1;
+    constructor() {
+      queueMicrotask(() => this.onmessage({ data: JSON.stringify({ message_type: 'session_started' }) }));
+    }
+    send(payload) { packets.push(JSON.parse(payload)); }
+    close() {}
+  };
+  const session = await startRealtime({}, { ...callbacks(), isFeedbackPlaying: () => feedbackPlaying });
+  t.after(() => session.stop());
+  const sound = new Float32Array([0.5]);
+  push(sound);
+  feedbackPlaying = false;
+  push(sound);
+  assert.equal(packets[0].audio_base_64, 'AAA=');
+  assert.notEqual(packets[1].audio_base_64, 'AAA=');
 });

@@ -336,28 +336,26 @@ export function useWorkoutController(openVoice?: () => void) {
 
   async function listenRealtime(cloudSettings: CloudSettings, generation: number, continuous: boolean) {
     let armedUntil = 0;
-    let feedbackUtterance = false;
     let received = false;
     const connectedAt = Date.now();
     const session = await startRealtime(cloudSettings, {
       continuous,
+      isFeedbackPlaying: continuous ? isFeedbackPlaying : undefined,
       keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
       signal: voiceAbort.current?.signal,
       onLevel(level) { realtimeLevel.current = level; },
       onPartial(text) {
         if (generation !== voiceGeneration.current) return;
-        if (continuous && (isFeedbackPlaying() || feedbackUtterance)) {
+        if (continuous && isFeedbackPlaying()) {
           armedUntil = 0;
-          feedbackUtterance = true;
           return;
         }
         if (!continuous || armedUntil > Date.now() || afterWakePhrase({ text }, wakePhrase)) setTranscript(text);
       },
       onFinal(result) {
         if (generation !== voiceGeneration.current) return;
-        if (continuous && (isFeedbackPlaying() || feedbackUtterance)) {
+        if (continuous && isFeedbackPlaying()) {
           armedUntil = 0;
-          feedbackUtterance = false;
           return;
         }
         if (continuous && busy.current) return;

@@ -15,6 +15,7 @@ type Callbacks = {
   silenceMs?: number;
   keyterms: readonly string[];
   signal?: AbortSignal;
+  isFeedbackPlaying?(): boolean;
   onLevel?(level: number): void;
   onPartial(text: string): void;
   onFinal(transcript: Transcript): void;
@@ -134,7 +135,13 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
   callbacks.signal?.addEventListener('abort', cancel, { once: true });
   try {
     if (callbacks.signal?.aborted) throw new Error('Voice session closed.');
-    stopMic = await microphone.start(push, end);
+    let silence = new Float32Array(0);
+    stopMic = await microphone.start(samples => {
+      if (callbacks.isFeedbackPlaying?.()) {
+        if (silence.length !== samples.length) silence = new Float32Array(samples.length);
+        push(silence);
+      } else push(samples);
+    }, end);
     if (finished) throw startupError ?? new Error('The microphone stopped.');
     const ticket = await realtimeTicket(settings);
     if (finished) throw startupError ?? new Error('The microphone stopped.');
