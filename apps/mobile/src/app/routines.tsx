@@ -143,7 +143,9 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
       <Button secondary label="Retry loading routines" onPress={() => { setLoadError(false); setReload(previous => previous + 1); }} />
     </View> : saved === null ? <Text style={s.muted} accessibilityLiveRegion="polite">Loading routines…</Text>
       : saved.length === 0 ? <View style={s.card}>
-        <View style={styles.emptyIcon} accessibilityElementsHidden><Text style={{ color: colors.lime, fontSize: 25 }}>＋</Text></View>
+        <View style={styles.emptyIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={styles.plusStroke} /><View style={[styles.plusStroke, { transform: [{ rotate: '90deg' }] }]} />
+        </View>
         <Text style={s.heading}>No routines yet</Text>
         <Text style={s.muted}>Import routines from Hevy or a Hevy / Strong CSV export.</Text>
       </View> : <View style={s.gap}>
@@ -247,6 +249,7 @@ function SavedRoutineDetails({ routine, expanded }: { routine: SavedRoutine; exp
 
 const styles = StyleSheet.create({
   emptyIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#202815' },
+  plusStroke: { position: 'absolute', width: 18, height: 2, borderRadius: 1, backgroundColor: colors.lime },
   headerButton: { minHeight: 48, minWidth: 72, paddingHorizontal: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: 999 },
   expand: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: '#19191B' },
   setCount: { minWidth: 32, fontVariant: ['tabular-nums'] },
