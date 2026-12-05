@@ -58,7 +58,7 @@ export default function VoiceSession() {
         </View>}
         <View style={styles.actions}>
           <Glass radius={999} style={styles.inputPill}>
-            <TextInput accessibilityLabel="Voice session typed command" placeholder="Type a command" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
+            <TextInput accessibilityLabel="Message spotr" placeholder="Message spotr" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
               onFocus={() => { setTyping(true); setDetails(false); if (recording) void app.endVoice(); }} onBlur={() => setTyping(false)} editable={!starting && !processing && !app.pending}
               onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" style={styles.input} />
             {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send typed command" disabled={app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><Text style={styles.sendText}>↑</Text></Pressable>}

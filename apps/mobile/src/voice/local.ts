@@ -3,7 +3,7 @@ import { requireOptionalNativeModule } from 'expo';
 import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { normalizeConfidence, type Capture, type SpeechRecognizer } from './recognizer';
 
-async function loadNative(): Promise<typeof ExpoSpeechRecognitionModule | null> {
+export async function loadNative(): Promise<typeof ExpoSpeechRecognitionModule | null> {
   if (!requireOptionalNativeModule('ExpoSpeechRecognition')) return null;
   return (await import('expo-speech-recognition')).ExpoSpeechRecognitionModule;
 }

@@ -1,5 +1,5 @@
-import { Link, Redirect, router } from 'expo-router';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Redirect, router } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Tabs, Wordmark } from '../ui/components';
 import { CurrentExercise, ExercisePicker, SetTable } from '../ui/WorkoutLog';
@@ -20,7 +20,7 @@ export default function WorkoutScreen() {
     {!state ? <View style={styles.empty}>
       <Text style={s.muted}>No exercises yet.</Text>
     </View> : <View style={s.gap}>
-      {state.blocks.length === 0 && <Text style={s.muted}>Workout started. Say an exercise to begin logging.</Text>}
+      {state.blocks.length === 0 && <Text style={s.muted}>No exercises yet.</Text>}
       <CurrentExercise />
       {state.blocks.filter(block => block.id !== state.activeBlock?.id).map(block => <View key={block.id} style={[s.gap, { paddingVertical: 12, borderTopWidth: 1, borderColor: colors.line }]}>
         <Text style={s.caption}>Earlier in this workout</Text><Text style={s.heading}>{block.exercise_name}</Text>
@@ -33,15 +33,7 @@ export default function WorkoutScreen() {
       <Button label="Confirm command" onPress={() => { void app.accept(); }} disabled={phase === 'busy'} />
       <Button label="Discard" secondary onPress={app.cancel} disabled={phase === 'busy'} />
     </View>}
-    <View style={s.gap}>
-      <Text style={s.caption}>Command</Text>
-      <TextInput style={s.input} placeholder={state?.activeBlock ? '60 kg for 8' : 'Start bench press'} placeholderTextColor={colors.quiet}
-        accessibilityLabel="Workout command" value={app.input} onChangeText={app.setInput} editable={!app.disabled}
-        onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" autoCorrect={false} />
-      <Button label="Send" secondary disabled={app.disabled || !app.input.trim()} onPress={() => { void app.submit(); }} />
-      <Text style={s.caption} accessibilityLiveRegion="polite">{app.status}</Text>
-    </View>
-    <Link href="/settings" style={StyleSheet.flatten([s.muted, { minHeight: 44, paddingVertical: 12, textAlign: 'center' }])}>Voice & privacy settings  ↗</Link>
+    <Text style={s.caption} accessibilityLiveRegion="polite">{app.status}</Text>
   </Screen>;
 }
 
