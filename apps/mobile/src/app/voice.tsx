@@ -38,7 +38,9 @@ function VoiceControls({ app, preferences }: {
   async function leave() {
     setLeaving(true);
     await app.endVoice();
-    router.dismissTo('/');
+    // Return to the caller without discarding an unfinished manual set draft.
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
   }
   const status = recording ? 'Listening' : starting ? 'Connecting' : processing ? 'Processing' : 'Microphone off';
   return <SafeAreaView style={s.page}>
