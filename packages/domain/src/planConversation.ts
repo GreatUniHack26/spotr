@@ -102,7 +102,8 @@ export function planConversation(
     if (!name && !describedPlan && !proposesDay && isWorkoutQuestion(raw)) return null;
     const action = planAction(raw);
     const isDayCount = !previous?.count && /^\d+[.!]?$/.test(text);
-    if (action && !(action.kind === 'start' && matches.length && isPlanTarget)) return null;
+    if (action && !(action.kind === 'start' && matches.length && isPlanTarget) &&
+      !(action.kind === 'startAdvice' && proposesDay)) return null;
     if (!renaming && !describedPlan && !isDayCount && !isPlanTarget && !matches.length && parseCommandResult({ text: raw }, catalogue)) return null;
   }
   const draft: PlanDraft = previous && !creating ? { ...previous, days: previous.days.map(day => ({

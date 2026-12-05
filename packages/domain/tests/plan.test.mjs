@@ -216,6 +216,14 @@ test('a day answer with exercise targets takes priority over starting the workou
   assert.equal(planAction("Let's do day two").index, 1);
 });
 
+test('a should-we proposal with exercise targets updates the open draft', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  const reply = turn('Should we do Day 1 bench press 3x8?', draft);
+  assert.equal(reply?.kind, 'ask');
+  assert.deepEqual(reply.draft.days[0].exercises[0].target, { sets: 3, reps: 8 });
+  assert.equal(reply.draft.days[0].exercises[0].exercise.name, 'Barbell Bench Press - Medium Grip');
+});
+
 test('day counts inside a plan name do not change the schedule', () => {
   const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
   const renamed = turn('Rename the plan to 1 Day Strength', initial.draft);
