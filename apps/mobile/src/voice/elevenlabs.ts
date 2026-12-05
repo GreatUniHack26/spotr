@@ -2,6 +2,7 @@ import type { Transcript } from '@spotr/domain';
 import { fetch as expoFetch } from 'expo/fetch';
 import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
+import type { ProxyStatus } from './presentation';
 import { normalizeConfidence } from './recognizer';
 
 export type CloudSettings = { endpoint: string; token: string };
@@ -14,15 +15,32 @@ export function deleteAudio(uri: string) {
   }
 }
 
-function request(settings: CloudSettings, route: string, body: BodyInit, contentType: string) {
-  const url = new URL(settings.endpoint);
+function voiceUrl(endpoint: string, route: string) {
+  const url = new URL(endpoint);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) {
     throw new Error('The voice service needs an HTTPS URL.');
   }
   url.pathname = `/voice/${route}`;
   url.search = '';
-  const send = Platform.OS === 'web' ? fetch : expoFetch;
-  return send(url.toString(), {
+  return url.toString();
+}
+
+const send = Platform.OS === 'web' ? fetch : expoFetch;
+
+export async function getProxyStatus(endpoint: string): Promise<ProxyStatus> {
+  try {
+    const response = await send(voiceUrl(endpoint, 'status'), { signal: AbortSignal.timeout(5_000) });
+    const { status } = await response.json();
+    if (response.ok && status === 'ready') return 'ready';
+    if (response.status === 503 && status === 'not-configured') return 'not-configured';
+  } catch {
+    return 'unavailable';
+  }
+  return 'unavailable';
+}
+
+function request(settings: CloudSettings, route: string, body: BodyInit, contentType: string) {
+  return send(voiceUrl(settings.endpoint, route), {
     method: 'POST', body, signal: AbortSignal.timeout(15_000),
     headers: { Authorization: `Bearer ${settings.token}`, 'Content-Type': contentType },
   });
@@ -33,6 +51,8 @@ export async function transcribeAudio(settings: CloudSettings, uri: string): Pro
   const contentType = audio.type || (uri.endsWith('.wav') ? 'audio/wav' : 'audio/mp4');
   const response = await request(settings, 'transcribe', audio, contentType);
   if (response.status === 503) throw new Error('ElevenLabs voice service is not configured yet.');
+  if (response.status === 401) throw new Error('ElevenLabs did not accept the tester access token.');
+  if (response.status === 429) throw new Error('ElevenLabs has reached the tester request limit. Try again later or type a command.');
   if (!response.ok) throw new Error('ElevenLabs transcription failed. Check the voice service settings and try again.');
   const payload: { text: string; words?: { text: string; type: string; logprob?: number }[] } = await response.json();
   return {

@@ -10,9 +10,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { exercises, openStore } from './data';
 import { commitCommand } from './data/commands';
-import { deleteAudio, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
+import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
 import { localRecognizer } from './voice/local';
-import { confidenceLabel, type InputSource } from './voice/presentation';
+import { cloudVoiceIssue, confidenceLabel, type InputSource, type ProxyStatus } from './voice/presentation';
 import { FallbackRecognizer } from './voice/recognizer';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
@@ -39,6 +39,7 @@ export default function App() {
   const [pending, setPending] = useState<Parsed | null>(null);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'busy'>('idle');
   const [cloud, setCloud] = useState(false);
+  const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const [token, setToken] = useState('');
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const beep = useAudioPlayer(require('../assets/command-beep.wav'));
@@ -53,7 +54,16 @@ export default function App() {
   const prior = previous ? metricsFor(previous.record) : undefined;
   const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL ||
     (Platform.OS === 'web' ? globalThis.location.origin : '');
-  const settings: CloudSettings | null = cloud && endpoint && token.trim() ? { endpoint, token: token.trim() } : null;
+  const testerToken = token.trim();
+  const cloudIssue = cloudVoiceIssue(endpoint, testerToken, proxyStatus);
+  const settings: CloudSettings | null = cloud && !cloudIssue ? { endpoint, token: testerToken } : null;
+
+  useEffect(() => {
+    if (!cloud || !endpoint) return;
+    let active = true;
+    void getProxyStatus(endpoint).then(result => { if (active) setProxyStatus(result); });
+    return () => { active = false; };
+  }, [cloud, endpoint]);
 
   useEffect(() => {
     let active = true;
@@ -239,7 +249,9 @@ export default function App() {
         Platform.OS === 'web',
       );
       capture.current = await recognizer.start({ saveAudio: !!settings, onTranscript: setTranscript });
-      if (!capture.current) throw new Error('On-device recognition is unavailable. Type a command or enable the optional voice service.');
+      if (!capture.current) throw new Error(cloud && cloudIssue
+        ? `On-device recognition is unavailable. ElevenLabs: ${cloudIssue} You can still type a command.`
+        : 'On-device recognition is unavailable. Type a command or enable the optional voice service.');
       setPhase('recording');
       setStatus('Listening… tap Stop to process the command.');
       captureTimeout.current = setTimeout(() => { void stopVoice(); }, 12_000);
@@ -329,10 +341,13 @@ export default function App() {
       <View style={styles.card}>
         <Text style={styles.heading} accessibilityRole="header">Optional ElevenLabs voice</Text>
         <Text style={styles.muted}>When enabled, low-confidence or unsupported recognition sends the recording to ElevenLabs. Spoken feedback sends the prompt text. Your workout stays in local SQLite.</Text>
-        <Switch value={cloud} onValueChange={setCloud} disabled={phase !== 'idle'} accessibilityLabel="Enable ElevenLabs voice" />
-        {cloud && (endpoint ? <TextInput style={styles.input} placeholder="Tester access token" accessibilityLabel="Tester access token"
-          secureTextEntry autoCapitalize="none" autoCorrect={false} value={token} onChangeText={setToken} editable={phase === 'idle'} />
-          : <Text style={styles.muted}>No voice service URL is configured in this build.</Text>)}
+        <Switch value={cloud} onValueChange={value => { setProxyStatus(null); setCloud(value); }}
+          disabled={phase !== 'idle'} accessibilityLabel="Enable ElevenLabs voice" />
+        {cloud && <Text style={styles.muted} accessibilityLiveRegion="polite">
+          ElevenLabs: {cloudIssue ?? 'Server ready; token will be checked when used.'}
+        </Text>}
+        {cloud && !!endpoint && <TextInput style={styles.input} placeholder="Tester access token" accessibilityLabel="Tester access token"
+          secureTextEntry autoCapitalize="none" autoCorrect={false} value={token} onChangeText={setToken} editable={phase === 'idle'} />}
       </View>
     </ScrollView>
   );
