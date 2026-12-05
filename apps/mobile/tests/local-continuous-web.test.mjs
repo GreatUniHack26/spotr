@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createLocalContinuousRecognizer } from '../src/voice/local-continuous.web.ts';
+
+test('web hands-free asks for local recognition and only dispatches finalized wake-gated commands', async t => {
+  let instance;
+  class Recognition {
+    static async available(options) {
+      assert.deepEqual(options, { langs: ['en-US'], processLocally: true });
+      return 'available';
+    }
+    processLocally = false;
+    constructor() { instance = this; }
+    start() { queueMicrotask(() => this.onstart()); }
+    abort() { this.onend(); }
+    emit(text, isFinal = true) {
+      this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: text }], { isFinal })] });
+    }
+  }
+  Object.defineProperty(globalThis, 'SpeechRecognition', { value: Recognition, configurable: true });
+  t.after(() => { delete globalThis.SpeechRecognition; });
+  const commands = [];
+  const adapter = createLocalContinuousRecognizer({ onCommand: result => commands.push(result.text) });
+  const capture = await adapter.start({ saveAudio: false, onTranscript() {} });
+  assert.ok(capture);
+  assert.equal(instance.processLocally, true);
+  assert.equal(instance.continuous, true);
+  instance.emit('log 6 reps');
+  instance.emit('hey spotter log 6 reps', false);
+  assert.deepEqual(commands, []);
+  instance.emit('hey spotter log 6 reps');
+  instance.emit('hey spotr');
+  instance.emit('log 7 reps');
+  instance.emit('log 8 reps');
+  assert.deepEqual(commands, ['log 6 reps', 'log 7 reps']);
+  await capture.stop();
+  assert.equal(instance.onresult, null);
+});
+
+test('web hands-free does not start browser-managed cloud speech when a local model is unavailable', async t => {
+  class Recognition {
+    static async available() { return 'downloadable'; }
+    constructor() { assert.fail('a recognizer must not start without the local model'); }
+  }
+  Object.defineProperty(globalThis, 'SpeechRecognition', { value: Recognition, configurable: true });
+  t.after(() => { delete globalThis.SpeechRecognition; });
+  const adapter = createLocalContinuousRecognizer({ onCommand() {} });
+  assert.equal(await adapter.start({ saveAudio: false, onTranscript() {} }), null);
+});

@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { decide } from '@spotr/domain';
+import { voiceFeedback } from '../src/voice/feedback.ts';
+
+test('auto-saved voice commands use a tone for both confidence tiers', () => {
+  for (const [score, expected] of [[90, 'check_me'], [95, 'check_me'], [96, 'beep']]) {
+    const decision = decide({ intent: { kind: 'log', metrics: { reps: 6 } }, confidence: { reps: score } });
+    assert.equal(decision, expected);
+    assert.deepEqual(voiceFeedback[decision], { kind: 'tone' });
+  }
+  assert.deepEqual(voiceFeedback.confirmed, { kind: 'tone' });
+});
+
+test('commands requiring confirmation or a retry still get a short spoken prompt', () => {
+  const intent = { kind: 'correct', metrics: { reps: 6 } };
+  assert.equal(decide({ intent, confidence: { reps: 79 } }), 'reask');
+  assert.equal(decide({ intent, confidence: { reps: 89 } }), 'confirm');
+  assert.equal(decide({ intent: { kind: 'undo' }, confidence: {} }), 'confirm');
+  assert.equal(decide({ intent: { kind: 'same' }, confidence: {} }), 'confirm');
+  assert.deepEqual(voiceFeedback.reask, { kind: 'speech', text: 'Say that again?' });
+  assert.deepEqual(voiceFeedback.confirm('Correct to 6 reps'), { kind: 'speech', text: 'Confirm: Correct to 6 reps?' });
+});

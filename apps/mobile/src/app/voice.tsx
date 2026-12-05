@@ -70,7 +70,7 @@ export default function VoiceSession() {
           <Pressable accessibilityRole="button" accessibilityLabel="End voice session" disabled={leaving} onPress={() => { void leave(); }} style={[styles.circle, styles.end]}><Text style={styles.icon}>✕</Text></Pressable>
         </View>
         <View style={s.spread}>
-          <Text style={s.caption}>{app.cloud ? 'Cloud audio' : 'On-device voice'}</Text>
+          <Text style={s.caption}>{app.cloud ? 'Cloud fallback enabled' : 'On-device voice'}</Text>
           <Pressable accessibilityRole="button" onPress={app.toggleFeedback} style={styles.sound}><Text style={s.caption}>Sound {app.preferences.feedbackEnabled ? 'on' : 'off'}</Text></Pressable>
         </View>
       </View>

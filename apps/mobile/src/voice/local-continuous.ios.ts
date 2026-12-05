@@ -2,6 +2,7 @@ import type { Transcript } from '@spotr/domain';
 import { requireOptionalNativeModule } from 'expo';
 import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import type { LocalContinuousOptions } from './local-continuous.ts';
+import { allowRecordingHaptics } from './recordingHaptics';
 import { normalizeConfidence, type Capture, type SpeechRecognizer } from './recognizer';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './wake';
 
@@ -99,7 +100,9 @@ export function createLocalContinuousRecognizer({
 
         const listeners = [
           native.addListener('start', () => {
-            if (closed || ready) return;
+            if (closed) return;
+            allowRecordingHaptics();
+            if (ready) return;
             clearTimeout(startupTimer);
             ready = true;
             resolveStartup({ stop });

@@ -1,6 +1,7 @@
 import type { Transcript } from '@spotr/domain';
 import { requireOptionalNativeModule } from 'expo';
 import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
+import { allowRecordingHaptics } from './recordingHaptics';
 import { normalizeConfidence, type Capture, type SpeechRecognizer } from './recognizer';
 
 export async function loadNative(): Promise<typeof ExpoSpeechRecognitionModule | null> {
@@ -30,6 +31,7 @@ export const localRecognizer: SpeechRecognizer = {
       onEnd?.();
     };
     const listeners = [
+      native.addListener('start', allowRecordingHaptics),
       native.addListener('result', event => {
         const result = event.results[0];
         if (!result?.transcript) return;
