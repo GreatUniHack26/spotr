@@ -257,6 +257,11 @@ test('allows plain fillers before a correction marker without allowing a log pre
   }
 });
 
+test('a completed-set statement logs independently of a following question', () => {
+  assert.deepEqual(parse('I did 10 reps, can I rest now', [99, 99, 96, 99, 99, 99, 99, 99]),
+    { intent: { kind: 'log', metrics: { reps: 10 } }, confidence: { reps: 96 } });
+});
+
 test('never writes when an utterance contains a negation or cancellation', () => {
   for (const text of ["After my warm-up, don't log 60 kg for 8 reps", 'Do not log 60 kg for 8 reps',
     'Never mind, 8x60kg', '60 kg for 8 reps, cancel', '8 reps at 60 kg, not actually',

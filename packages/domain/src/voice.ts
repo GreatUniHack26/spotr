@@ -104,6 +104,7 @@ const warmupAside = new RegExp(`\\bafter (?:(?:my|the|a|i) )?${warmupWords}$`, '
 const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/;
 const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correct|change|make|update|that was)\b)/;
 const questionLead = /^(?:what|how|where|when|why|(?:can|could|should|may|would) (?:i|we))\b/;
+const completedSetLead = /^(?:i|we) (?:(?:have|ve) )?(?:did|finished|completed|performed|logged)\b/;
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
@@ -182,6 +183,10 @@ export function parseCommandResult(
   const isQuestionClause = (clause: string) => questionLead.test(normalizeRequest(tokens(clause).join(' ')));
   if (logClause && logClauses.some(isQuestionClause)) {
     return parseWithoutClauses(isQuestionClause) ?? { multipleSets: true };
+  }
+  const followUp = logClauses.at(-1);
+  if (followUp && logClauses.length > 1 && completedSetLead.test(request) && isQuestionClause(followUp)) {
+    return parseWithoutClauses(clause => clause === followUp);
   }
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
   const aligned = scored.map(word => word.text).join(' ') === text;
