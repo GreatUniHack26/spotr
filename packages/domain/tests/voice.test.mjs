@@ -26,6 +26,21 @@ test('recognizes the core commands and ignores confidence on non-numeric words',
   assert.equal(parse('I did some reps'), null);
 });
 
+test('relative clauses and equipment notes do not turn set commands into questions', () => {
+  for (const text of [
+    'I did 10 reps, which felt easy',
+    'Log 10 reps on bench press, the machine is busy',
+    'The machine is busy. Please log 10 reps on bench press.',
+  ]) {
+    const command = parse(text);
+    assert.equal(command?.intent.kind, 'log', text);
+    assert.equal(command.intent.metrics.reps, 10, text);
+  }
+  for (const text of ['Which exercise can I do for 10 reps', 'The machine is busy. What can I do for 10 reps', 'Is 10 reps enough?']) {
+    assert.equal(parse(text), null, text);
+  }
+});
+
 test('gates threshold boundaries, unknown confidence, and implausible changes', () => {
   const scored = score => parse('100 kg for 8', [score, 1, 1, 99]);
   for (const [score, decision] of [[69, 'reask'], [70, 'reask'], [79, 'reask'], [80, 'confirm'],
