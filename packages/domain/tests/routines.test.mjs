@@ -48,7 +48,7 @@ test('routine edits and workout start preserve chosen rest and leave default res
   const [saved] = savedPlans(JSON.parse(JSON.stringify(events)));
   const draft = editablePlan(saved, catalogue);
   assert.deepEqual(draft.days[0].exercises.map(item => item.restSeconds), [90, undefined]);
-  draft.days[0].exercises[0].restSeconds = undefined;
+  draft.days[0].exercises[0].restSeconds = 0;
   draft.days[0].exercises[1].restSeconds = 600;
   await savePlan(store, draft, uuid, 'manual', saved);
   const [edited] = savedPlans(JSON.parse(JSON.stringify(events)));

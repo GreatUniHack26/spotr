@@ -408,7 +408,6 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-
   async function persistRoutine(plan: WorkoutPlan, source: Source, id?: string, version?: string) {
     if (!workout) throw new Error('Routine storage is not ready.');
     const saved = await workout.store.listEvents();

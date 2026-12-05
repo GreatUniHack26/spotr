@@ -44,7 +44,7 @@ export async function savePlan(store: WorkoutStore, plan: WorkoutPlan, uuid: () 
     day.exercises.forEach(({ exercise, sets, reps, maxReps, failure, restSeconds }, position) => {
       const blockId = uuid();
       operations.push({ op: 'block.put', block: { id: blockId, exercise_id: exercise.id, exercise_name: exercise.name,
-        category: exercise.category, position, group_id: null, notes: '', restSeconds } });
+        category: exercise.category, position, group_id: null, notes: '', restSeconds: restSeconds || undefined } });
       const targets = reps === undefined ? [] : measurements({ reps });
       if (reps !== undefined && maxReps !== undefined && maxReps > reps) {
         targets.push({ ...targets[0], value: maxReps });

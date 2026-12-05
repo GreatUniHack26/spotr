@@ -50,7 +50,7 @@ test('Routines back and Voice toolbar controls have at least 48×48 layout targe
       };
       if (name === 'expo-router') return { useFocusEffect: () => {} };
       if (name === 'react-native-safe-area-context') return { SafeAreaView: web.View };
-      if (name === '../App') return { useWorkout: () => ({ preferences: {}, input: 'test', status: 'Ready.' }) };
+      if (name === '../App') return { useWorkout: () => ({ preferences: {}, events: [], input: 'test', status: 'Ready.' }) };
       if (name === '../ui/components') return exports;
       if (name === '../ui/preferences') return { canOpenWorkout: () => true };
       return name.startsWith('../') ? {} : require(name);
@@ -60,6 +60,10 @@ test('Routines back and Voice toolbar controls have at least 48×48 layout targe
     if (Array.isArray(node)) {
       for (const child of node) yield* controls(child);
     } else if (node?.props) {
+      if (typeof node.type === 'function' && node.type.name === 'VoiceControls') {
+        yield* controls(node.type(node.props));
+        return;
+      }
       if (node.type === web.Pressable) yield node.props;
       yield* controls(node.props.children);
     }
