@@ -11,7 +11,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, type Preferences } from './ui/preferences';
 import { loadPreferences, loadWorkingWeight, savePreferences, saveWorkingWeight } from './ui/storage';
-import { recordWorkingWeight, undoWorkingWeight, type SavedWorkingWeight } from './ui/workingWeight';
+import { describeWorkingWeightConfirmation, recordWorkingWeight, undoWorkingWeight,
+  type SavedWorkingWeight, type WorkingWeightConfirmation } from './ui/workingWeight';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
@@ -30,6 +31,7 @@ import { confirmationReply, shouldRenewSession } from './voice/session';
 import { metricsInUnit } from './workoutPresentation';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
+type Pending = { source: InputSource } & ({ command: Parsed } | { workingWeight: WorkingWeightConfirmation });
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.';
 
 function describe(intent: Intent) {
@@ -56,7 +58,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const [input, setInput] = useState('');
   const [transcript, setTranscript] = useState('');
   const [parsed, setParsed] = useState<{ command: Parsed; source: InputSource } | null>(null);
-  const [pending, setPending] = useState<{ command: Parsed; source: InputSource } | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'busy'>('idle');
   const [listeningSessionStarted, setListeningSessionStarted] = useState(false);
   const [cloud, setCloud] = useState(false);
@@ -300,6 +302,28 @@ export function useWorkoutController(openVoice?: () => void) {
     return 'Workout finished.';
   }
 
+  async function applyWorkingWeight(weight: WorkingWeight & { blockId: string }, source: InputSource, history = buildCoachHistory(events)) {
+    if (weight.blockId !== state?.activeBlock?.id || !state.lastCommandId) {
+      setStatus('The exercise changed. Working weight not updated.');
+      if (source === 'voice') void speak('The exercise changed. Working weight not updated.');
+      return;
+    }
+    const next = recordWorkingWeight(weight, workingWeight, state.lastCommandId);
+    await saveWorkingWeight(next);
+    setSavedWorkingWeight(next);
+    const reply = targetText(state, history, weight);
+    setStatus(reply);
+    if (source === 'voice') void speak(reply);
+  }
+
+  async function confirmPending(entry: Pending) {
+    if ('workingWeight' in entry) {
+      await applyWorkingWeight(entry.workingWeight.weight, entry.source);
+    } else if (!await commit(entry.command, entry.source, 'confirmed') && entry.source === 'voice') {
+      void speak('Saved.');
+    }
+  }
+
   async function handle(result: Transcript, source: InputSource) {
     setTranscript(result.text);
     const confirmationHint = handsFree
@@ -314,28 +338,31 @@ export function useWorkoutController(openVoice?: () => void) {
       }
       setPending(null);
       waitingForConfirm.current = false;
-      if (reply === 'confirm') { if (!await commit(pending.command, 'voice', 'confirmed')) void speak('Saved.'); }
+      if (reply === 'confirm') { await confirmPending(pending); }
       else { setStatus('Command discarded.'); void speak('Discarded.'); }
       return;
     }
     const newWeight = parseWorkingWeight(result.text, weightUnit, !!previous);
     if (newWeight) {
+      setParsed(null);
       const block = state?.activeBlock;
-      let reply = 'Start an exercise before setting its working weight.';
       if (block && block.category === 'strength' && state.lastCommandId) {
         const history = buildCoachHistory(events);
+        const weight = { ...newWeight, blockId: block.id };
         if (workingWeightTooHigh(exerciseFor(block), newWeight, history)) {
-          reply = 'That load is unusually high. Your working weight is unchanged. Check the number and units.';
+          const workingWeight = { weight, exercise: block.exercise_name };
+          const prompt = describeWorkingWeightConfirmation(workingWeight);
+          setPending({ workingWeight, source });
+          waitingForConfirm.current = source === 'voice';
+          setStatus(prompt);
+          if (source === 'voice') void speak(`${prompt} ${confirmationHint}`);
         } else {
-          const next = recordWorkingWeight({ ...newWeight, blockId: block.id }, workingWeight, state.lastCommandId);
-          await saveWorkingWeight(next);
-          setSavedWorkingWeight(next);
-          reply = targetText(state, history, newWeight);
+          await applyWorkingWeight(weight, source, history);
         }
-      } else if (block) {
-        reply = 'Working weights are only available for strength exercises.';
+        return;
       }
-      setParsed(null);
+      const reply = block ? 'Working weights are only available for strength exercises.'
+        : 'Start an exercise before setting its working weight.';
       setStatus(reply);
       if (source === 'voice') void speak(reply);
       return;
@@ -732,8 +759,7 @@ export function useWorkoutController(openVoice?: () => void) {
     stopFeedback();
     setPending(null);
     try {
-      const hasTarget = await commit(pending.command, pending.source, 'confirmed');
-      if (!hasTarget && pending.source === 'voice') void speak('Saved.');
+      await confirmPending(pending);
     } catch (error) {
       setStatus(message(error));
       return false;
@@ -771,7 +797,8 @@ export function useWorkoutController(openVoice?: () => void) {
   });
 
   return {
-    state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
+    state, events, status, input, setInput, transcript, phase,
+    pending: !pending ? null : 'workingWeight' in pending ? describeWorkingWeightConfirmation(pending.workingWeight) : describe(pending.command.intent),
     plans, activeTarget, workingWeight: workingWeight?.weight,
     startPlan: (id: string) => runPlanButton(() => startSavedPlan(id)),
     finishWorkout: () => runPlanButton(() => completeWorkout('manual')),

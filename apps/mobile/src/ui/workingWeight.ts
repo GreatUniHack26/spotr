@@ -2,6 +2,7 @@ import type { Intent, WorkingWeight } from '@spotr/domain';
 
 export const workingWeightKey = 'spotr.workingWeight.v1';
 type BlockWeight = WorkingWeight & { blockId: string };
+export type WorkingWeightConfirmation = { weight: BlockWeight; exercise: string };
 type WeightAction = BlockWeight & { commandId?: string };
 export type SavedWorkingWeight = WeightAction & { previous?: WeightAction[] };
 
@@ -36,4 +37,8 @@ export function undoWorkingWeight(
     weight.blockId !== blockId || weight.commandId !== commandId) return undefined;
   const [previous, ...earlier] = weight.previous;
   return previous ? { ...previous, ...(previous.commandId && { previous: earlier }) } : null;
+}
+
+export function describeWorkingWeightConfirmation({ weight: { weight }, exercise }: WorkingWeightConfirmation) {
+  return `${weight.value} ${weight.unit} is unusually high for ${exercise}. Set it as your working weight?`;
 }

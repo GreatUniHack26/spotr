@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseCommand } from '@spotr/domain';
-import { parseSavedWorkingWeight, recordWorkingWeight, undoWorkingWeight } from '../src/ui/workingWeight.ts';
+import { describeWorkingWeightConfirmation, parseSavedWorkingWeight, recordWorkingWeight, undoWorkingWeight } from '../src/ui/workingWeight.ts';
 
 test('restores the working weight for a workout block and rejects invalid saved data', () => {
   const saved = { blockId: 'leg-press', weight: { value: 60, unit: 'kg' }, rir: 2 };
@@ -22,4 +22,10 @@ test('undo restores working weights before set undo and respects newer workout a
   assert.equal(undoWorkingWeight(undo, reloaded, 'another-block', 'set-1'), undefined);
   assert.deepEqual(undoWorkingWeight(undo, reloaded, 'leg-press', 'set-1'), first);
   assert.equal(undoWorkingWeight(undo, first, 'leg-press', 'set-1'), null);
+});
+
+test('a high-load confirmation identifies the weight, unit, and exercise', () => {
+  const weight = { blockId: 'leg-press', weight: { value: 9999, unit: 'kg' }, rir: 2 };
+  assert.equal(describeWorkingWeightConfirmation({ weight, exercise: 'Leg Press' }),
+    '9999 kg is unusually high for Leg Press. Set it as your working weight?');
 });

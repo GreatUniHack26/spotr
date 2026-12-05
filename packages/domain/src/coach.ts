@@ -218,7 +218,7 @@ export function coachRequest(
   }
   const activeExercise = defaultExerciseCatalogue.find(exercise => exercise.id === active?.exercise_id);
   const focus = busy.map(clause => names(clause, true)).find(Boolean) ?? (alternativeCue.test(query) ? names(query) : undefined) ??
-    priorFocus ?? activeExercise;
+    priorFocus ?? activeExercise ?? busy.map(clause => names(clause)).find(Boolean);
   if (!focus) return { reply: 'Which exercise do you need an alternative for?' };
   const free = new Set(open.flatMap(equipment));
   const freeExercises = new Set(open.flatMap(clause => {
