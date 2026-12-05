@@ -35,3 +35,8 @@ class GeneratedArtTests(unittest.TestCase):
         for part in ("side three-quarter", "low-pulley station", "both hands", "toward the waist", "mid-rep"):
             self.assertIn(part, text)
         self.assertNotIn("ten reps", text)
+
+    def test_iron_cross_prompt_matches_dumbbell_catalogue_entry(self):
+        text = prompt_subject({"id": "Iron_Cross", "name": "Iron Cross", "equipment": "dumbbell", "instructions": []})
+        self.assertIn("one dumbbell in each hand", text)
+        self.assertNotIn("rings", text)

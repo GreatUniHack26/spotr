@@ -38,7 +38,7 @@ SUPPLEMENT_MUSCLES = {
     "chest_press_machine": ["chest"],
 }
 POSE_OVERRIDES = {
-    "Iron_Cross": "Hold the body upright and suspended between two gymnastics rings, arms straight out to the sides at shoulder height and one ring gripped in each hand",
+    "Iron_Cross": "Stand upright with feet planted and both arms extended out to the sides at shoulder height, holding one dumbbell in each hand",
     "One-Arm_Kettlebell_Swings": "Hinge with a neutral back as the hips drive forward and a single kettlebell swings out in front in one straight arm; keep the other hand empty",
     "Push_Press": "Use a shallow knee dip and drive up through the legs with both hands gripping a barbell overhead, freezing just after the bar clears the head with elbows not yet locked",
     "Side_Bridge": "Hold a straight side plank on one forearm with the elbow directly under the shoulder, both legs extended and the feet stacked",

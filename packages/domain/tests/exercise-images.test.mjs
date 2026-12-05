@@ -29,3 +29,12 @@ test('verified art wins over the pinned generated fallback; unlisted IDs have no
     Object.assign(artRelease, original);
   }
 });
+
+test('the reviewed release uses generated art for Iron Cross and machine Donkey Calf Raises', () => {
+  for (const [name, slug] of [['Iron Cross', 'iron-cross'], ['Donkey Calf Raises', 'donkey-calf-raises']]) {
+    const { id } = defaultExerciseCatalogue.find(row => row.name === name);
+    const image = exerciseImage(id);
+    assert.equal(image.source, 'Spotr (AI-generated)');
+    assert.ok(image.poses[0].url.endsWith(`/${artRelease.revision}/database/catalogue/generated-art/${slug}.webp`));
+  }
+});

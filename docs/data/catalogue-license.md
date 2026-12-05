@@ -50,13 +50,13 @@ is not proof of rights to each photo:
 says the photos were scraped from the internet, that the project does not own
 the copyright, and advises against commercial use.
 
-**85 of 891** exercises have remotely hosted line drawings:
+**84 of 891** exercises have remotely hosted open-licence line drawings:
 
 | Priority | Artwork and attribution | Exercises |
 | --- | --- | ---: |
 | 1 | [Workout Guide](https://github.com/bryllim/workout-guide/blob/aac599224bb9780305239607ef98540b7e0ce389/ATTRIBUTION.md) by Bryl Lim, including poses adapted from Everkinetic | 48 |
 | 2 | [Open Exercise Art](https://github.com/AlexMollard/Open-Exercise-Art/blob/0f11ea4680746970e58b83448cdcdb64e4fc2793/ATTRIBUTION.md) by Alex Mollard; reviewed AI-generated line drawings referencing Everkinetic and Workout Guide | 23 |
-| 3 | [Everkinetic](https://github.com/everkinetic/data/tree/446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6) by Greg Priday | 14 |
+| 3 | [Everkinetic](https://github.com/everkinetic/data/tree/446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6) by Greg Priday | 13 |
 
 All three license the **artwork** under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 Tap an illustration to see its poses, creators, original sources, recorded
