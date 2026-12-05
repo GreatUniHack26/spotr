@@ -6,6 +6,7 @@ import { normalizeWakePhrase } from '../voice/wake';
 import { Button, colors, s } from './components';
 import { MotionPressable as Pressable } from './motion';
 import { RadioChoice } from './RadioChoice';
+import { isWakePhraseDraftValid } from './wakePhraseDraft';
 
 /** Shared by onboarding and Settings; choosing a persona never adds a second wake phrase. */
 export function AssistantPicker({ disabled, stopDevicePreview, onPendingChange, cloudPreview }: { disabled: boolean; stopDevicePreview: () => void; onPendingChange: (pending: boolean) => void; cloudPreview?: CloudVoicePreview }) {
@@ -27,7 +28,7 @@ export function AssistantPicker({ disabled, stopDevicePreview, onPendingChange, 
   const selectedPersona = custom ? undefined : matched;
   const customSelected = !selectedPersona;
   const normalized = normalizeWakePhrase(draft);
-  const valid = /[\p{L}\p{N}]/u.test(draft) && draft.length <= 60;
+  const valid = isWakePhraseDraftValid(draft);
   const dirty = customSelected && draftInput !== null && (!valid || normalized !== app.wakePhrase);
   useEffect(() => { onPendingChange(saving || dirty); }, [dirty, onPendingChange, saving]);
   const locked = disabled || saving;
@@ -93,7 +94,7 @@ export function AssistantPicker({ disabled, stopDevicePreview, onPendingChange, 
         <TextInput accessibilityLabel="Custom wake phrase" value={draft} onChangeText={value => { setDraft(value); setError(''); }} editable={!locked}
           maxLength={60} autoCorrect={false} autoCapitalize="none" returnKeyType="done" onSubmitEditing={() => { void saveCustom(); }} style={s.input} />
         <Button secondary label={saving ? 'Saving…' : 'Save phrase'} disabled={locked || !valid || !dirty} onPress={() => { void saveCustom(); }} />
-        {!valid && <Text style={s.caption} accessibilityLiveRegion="polite">Enter a wake phrase.</Text>}
+        {!valid && <Text style={s.caption} accessibilityLiveRegion="polite">Use English letters or numbers, up to 60 characters.</Text>}
       </View>}
       <Text style={s.caption}>Active wake phrase: “{app.wakePhrase}”</Text>
     </View>

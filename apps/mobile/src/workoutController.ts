@@ -12,6 +12,7 @@ import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, shouldRequireActivation, type Preferences } from './ui/preferences';
 import { feedback as hapticFeedback, setHapticsEnabled } from './ui/haptics';
 import { continuousVoiceEntry } from './ui/voiceEntry';
+import { isWakePhraseDraftValid } from './ui/wakePhraseDraft';
 import type { VoiceCheckResult } from './voice/check';
 import type { PermissionKind, VoicePermission } from './voice/permissions';
 import { loadOnboardingStep, loadPreferences, loadRestDeadline, loadWorkingWeights, saveOnboardingStep, savePreferences, saveWorkingWeights } from './ui/storage';
@@ -953,6 +954,7 @@ export function useWorkoutController(openVoice?: () => void) {
       });
     },
     async saveWake(value = wakeInput) {
+      if (!isWakePhraseDraftValid(value)) { setStatus('Use English letters or numbers for the wake phrase.'); return false; }
       const phrase = normalizeWakePhrase(value);
       try { await saveWakePhrase(phrase); setWakePhrase(phrase); setWakeInput(phrase); setStatus('Wake phrase saved.'); return true; }
       catch (error) { setStatus(message(error)); return false; }
