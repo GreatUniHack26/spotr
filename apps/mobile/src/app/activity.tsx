@@ -34,8 +34,8 @@ export default function Activity() {
     {app.phase === 'recording' && <Button label={app.cloudWakeListening ? 'Stop cloud listening' : 'Stop listening'} onPress={() => { void app.stopVoice(); }} />}
     {!rows.length ? <View style={[s.card, { marginTop: 24 }]}><Text style={s.heading}>No activity yet</Text>
       <Text style={s.muted}>Start an exercise on the Workout tab. Your sets and corrections will show up here.</Text></View> :
-      rows.map(({ event, progress }) => <View key={event.id} style={s.gap}>
-        <Text style={s.body}>{eventLabel(event)}</Text>
+      rows.map(({ event, progress, restUpdated }) => <View key={event.id} style={s.gap}>
+        <Text style={s.body}>{restUpdated ? 'Rest timer updated' : eventLabel(event)}</Text>
         <Text style={s.caption}>{new Date(event.occurred_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{event.event_type === 'command' ? ` · ${event.payload.source === 'voice' ? 'Voice' : event.payload.source === 'template' ? 'Plan' : 'Typed'}` : ''}</Text>
         {progress && <View style={s.gap}>
           <Text style={s.caption}>{progress.name} · Completed / planned</Text>

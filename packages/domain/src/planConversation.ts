@@ -1,7 +1,7 @@
 import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
 import { hasFutureWorkoutIntent, isQuestionClause, isWorkoutQuestion, nextWorkoutProposalLead, parseCommandResult, type Exercise } from './voice.ts';
 
-type Target = Pick<PlanExercise, 'sets' | 'reps'>;
+type Target = Pick<PlanExercise, 'sets' | 'reps' | 'maxReps' | 'failure'>;
 type DraftDay = { name: string; exercises: { exercise: Exercise; target?: Target }[]; unknown: string[] };
 export type PlanDraft = { name: string; count?: number; days: DraftDay[] };
 type Reply = { kind: 'ask'; draft: PlanDraft; prompt: string } | { kind: 'save'; plan: WorkoutPlan } | { kind: 'cancel' };
@@ -27,14 +27,18 @@ const nameCapture = /["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)
 const planName = new RegExp(`\\b(?:called|named)\\s+${nameCapture.source}`, 'i');
 const namedPlan = new RegExp(`\\b(plan|routine|workout schedule)(?:\\s*,\\s*|\\s+)${planName.source}`, 'i');
 const renamePlan = new RegExp(`^(?:(?:can|could|would|will) you\\s+|please\\s+)*(?:name|call|rename)\\s+(?:(?:the|my|our|this|current)\\s+)*(?:(?:workout|training)\\s+)?(?:plan|routine|workout)\\s+(?:(?:as|to)\\s+)?${nameCapture.source}`, 'i');
-const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
+const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(?:(?:to\s+)?(failure)|(\d+)(?:\s*(?:-|–|to)\s*(\d+))?(?:\s*reps?)?)(?![\d.])\b/i;
 const asksForChoice = (text: string) => /\bor (?:just )?rest\b/.test(text) ||
   (/\bor\b/.test(text) && isWorkoutQuestion(text));
 const getTarget = (text: string) => {
   const match = targetPattern.exec(text);
   if (!match) return undefined;
-  const sets = Number(match[1]), reps = Number(match[2]);
-  return sets >= 1 && sets <= 20 && reps >= 1 && reps <= 100 ? { sets, reps } : undefined;
+  const sets = Number(match[1]), reps = Number(match[3]), maxReps = match[4] ? Number(match[4]) : undefined;
+  if (sets < 1 || sets > 20) return;
+  if (match[2]) return { sets, failure: true };
+  if (reps >= 1 && reps <= 100 && (maxReps === undefined || (maxReps >= reps && maxReps <= 100))) {
+    return { sets, reps, ...(maxReps === undefined ? {} : { maxReps }) };
+  }
 };
 
 function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[]) {

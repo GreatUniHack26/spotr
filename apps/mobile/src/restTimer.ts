@@ -1,7 +1,5 @@
 import type { Projection, WorkoutEvent } from '@spotr/domain';
 
-export const restDurations = [60, 90, 120] as const;
-export type RestDuration = typeof restDurations[number];
 export const restAdjustmentSeconds = 15;
 export const maxRestSeconds = 10 * 60;
 export const restCompletionMs = 3000;
@@ -9,19 +7,26 @@ export const restCompletionMs = 3000;
 export type RestTimer = { setId: string; endsAt: number; complete: boolean };
 
 export function restTimerAfterCommit(
-  timer: RestTimer | null, event: WorkoutEvent, workout: Projection | null, duration: RestDuration, now: number,
+  timer: RestTimer | null, event: WorkoutEvent, workout: Projection | null, now: number,
 ): RestTimer | null {
   const operation = event.event_type === 'command' && event.payload.operations.find(op =>
     op.op === 'set.put' && op.set.status === 'completed' && op.corrects_event_id === null);
   if (operation && operation.op === 'set.put' && event.stream_id === workout?.streamId) {
-    const block = workout.blocks.find(block => block.id === operation.set.block_id);
-    if (block) return { setId: operation.set.id, endsAt: now + Math.min(block.restSeconds ?? duration, maxRestSeconds) * 1000, complete: false };
+    const duration = restForBlock(workout, operation.set.block_id);
+    return duration === null ? null : { setId: operation.set.id, endsAt: now + duration * 1000, complete: false };
   }
-  return timer && hasCompletedSet(workout, timer.setId) ? timer : null;
+  return timer && hasRestSet(workout, timer.setId) ? timer : null;
 }
 
-function hasCompletedSet(workout: Projection | null, setId: string) {
-  return workout?.sets.some(set => set.record.id === setId && set.record.status === 'completed') ?? false;
+function restForBlock(workout: Projection, blockId: string) {
+  const seconds = workout.blocks.find(block => block.id === blockId)?.restSeconds;
+  return seconds !== undefined && seconds > 0 ? Math.min(seconds, maxRestSeconds) : null;
+}
+
+function hasRestSet(workout: Projection | null, setId: string) {
+  if (!workout) return false;
+  const set = workout.sets.find(({ record }) => record.id === setId && record.status === 'completed');
+  return !!set && restForBlock(workout, set.record.block_id) !== null;
 }
 
 export function restoreRestTimer(value: string | null, workout: Projection | null, now: number): RestTimer | null {
@@ -29,7 +34,7 @@ export function restoreRestTimer(value: string | null, workout: Projection | nul
   try {
     const saved: unknown = JSON.parse(value);
     if (saved && typeof saved === 'object' &&
-      'setId' in saved && typeof saved.setId === 'string' && hasCompletedSet(workout, saved.setId) &&
+      'setId' in saved && typeof saved.setId === 'string' && hasRestSet(workout, saved.setId) &&
       'endsAt' in saved && typeof saved.endsAt === 'number' && Number.isFinite(saved.endsAt) && saved.endsAt > now) {
       return { setId: saved.setId, endsAt: saved.endsAt, complete: false };
     }

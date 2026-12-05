@@ -2,6 +2,9 @@ import type { Transcript } from './voice.ts';
 
 export const defaultWakePhrase = 'hey spotr';
 const parts = (text: string) => [...text.matchAll(/[a-z0-9]+/gi)];
+// The wake phrase must open the utterance, after at most two fillers ("okay, hey spotr…").
+const filler = /^(?:alright|okay|ok|so|um|uh|right|yo)$/;
+const maxLeadingFillers = 2;
 const normalize = (text: string) => parts(text).map(word => word[0].toLowerCase()).join(' ');
 const defaultAliases = ['hey spot her', 'hey spotted', 'a spotter', 'hey sporter'].map(alias => alias.split(' '));
 const leadingFillers = new Set(['oh', 'uh', 'um', 'okay', 'ok']);
@@ -24,7 +27,8 @@ export function afterWakePhrase(transcript: Transcript, phrase: string): Transcr
   const wakeWord = phraseWords.pop()!;
   const tokens = parts(transcript.text);
   const heard = tokens.map(token => token[0].toLowerCase());
-  for (let start = 0; start < tokens.length; start++) {
+  for (let start = 0; start < tokens.length && start <= maxLeadingFillers; start++) {
+    if (start > 0 && !filler.test(heard[start - 1])) break;
     const alias = normalized === defaultWakePhrase
       ? defaultAliases.find(words => words.every((word, index) => heard[start + index] === word) &&
         (words[0] !== 'a' || heard.slice(0, start).every(word => leadingFillers.has(word))))

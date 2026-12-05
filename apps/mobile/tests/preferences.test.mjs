@@ -5,16 +5,17 @@ import { canFinishOnboarding, canOpenWorkout, parsePreferences, resolveOnboardin
 
 test('first run and corrupted preferences never bypass onboarding and default voice features on', () => {
   for (const value of [null, 'invalid', 'null', '[]', '42', '{"onboarded":"true"}']) {
-    assert.deepEqual(parsePreferences(value), { onboarded: false, feedbackEnabled: true, weightUnit: 'kg', activated: false, restSeconds: 90, cloudVoiceId: null, cloud: true, handsFree: true });
+    assert.deepEqual(parsePreferences(value), { onboarded: false, feedbackEnabled: true, weightUnit: 'kg', activated: false, cloudVoiceId: null, cloud: true });
   }
 });
 
 test('completed onboarding and muted feedback survive serialization', () => {
-  const preferences = { onboarded: true, feedbackEnabled: false, weightUnit: 'lb', activated: true, restSeconds: 60, cloudVoiceId: defaultCloudVoiceId, cloud: false, handsFree: false };
+  const preferences = { onboarded: true, feedbackEnabled: false, weightUnit: 'lb', activated: true, cloudVoiceId: defaultCloudVoiceId, cloud: false };
   assert.deepEqual(parsePreferences(JSON.stringify(preferences)), preferences);
-  assert.deepEqual(parsePreferences('{"onboarded":true}'), { onboarded: true, feedbackEnabled: true, weightUnit: 'kg', activated: false, restSeconds: 90, cloudVoiceId: null, cloud: true, handsFree: true });
+  assert.deepEqual(parsePreferences('{"onboarded":true}'), { onboarded: true, feedbackEnabled: true, weightUnit: 'kg', activated: false, cloudVoiceId: null, cloud: true });
   assert.equal(parsePreferences('{"cloudVoiceId":"unknown"}').cloudVoiceId, null);
-  assert.equal(parsePreferences('{"restSeconds":-1}').restSeconds, 90);
+  // Old saved settings (rest seconds, the hands-free toggle) are dropped.
+  assert.deepEqual(parsePreferences(JSON.stringify({ ...preferences, restSeconds: 60, handsFree: false })), preferences);
 });
 
 test('iOS blocks direct navigation and finishing until server activation is saved', () => {

@@ -69,6 +69,9 @@ struct SpotrLiveActivity: Widget {
       if let lastSet = state.lastSet {
         Text(lastSet).font(.subheadline.monospacedDigit()).lineLimit(1)
       }
+      if let nextExercise = state.nextExercise {
+        Text("Next: \(nextExercise)").font(.subheadline).foregroundStyle(lime).lineLimit(2)
+      }
       Text("\(state.setCount) \(state.setCount == 1 ? "set" : "sets") · \(state.listening)")
         .font(.caption).foregroundStyle(.secondary)
     }
