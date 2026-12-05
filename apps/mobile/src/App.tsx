@@ -11,6 +11,7 @@ import { defaultPreferences, type Preferences } from './ui/preferences';
 import { loadPreferences, savePreferences } from './ui/storage';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
+import { useWorkoutNative } from './native/useWorkoutNative';
 import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
 import { realtimeKeyterms } from './voice/keyterms';
 import { hasLocalRecognition, localRecognizer } from './voice/local';
@@ -49,6 +50,7 @@ function useWorkoutController() {
   const [parsed, setParsed] = useState<{ command: Parsed; source: InputSource } | null>(null);
   const [pending, setPending] = useState<{ command: Parsed; source: InputSource } | null>(null);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'busy'>('idle');
+  const [listeningSessionStarted, setListeningSessionStarted] = useState(false);
   const [cloud, setCloud] = useState(false);
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const [token, setToken] = useState('');
@@ -262,6 +264,7 @@ function useWorkoutController() {
   });
 
   async function stopVoice() {
+    setListeningSessionStarted(false);
     if (realtime.current) {
       realtime.current.stop();
       return;
@@ -286,6 +289,7 @@ function useWorkoutController() {
   }
 
   async function endVoice() {
+    setListeningSessionStarted(false);
     const generation = ++voiceGeneration.current;
     setPending(current => current?.source === 'voice' ? null : current);
     clearTimeout(captureTimeout.current);
@@ -309,23 +313,23 @@ function useWorkoutController() {
     }
   }
 
-  async function listenRealtime(cloudSettings: CloudSettings, generation: number) {
+  async function listenRealtime(cloudSettings: CloudSettings, generation: number, continuous: boolean) {
     let armedUntil = 0;
     let received = false;
     const session = await startRealtime(cloudSettings, {
-      continuous: handsFree,
+      continuous,
       keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
       signal: voiceAbort.current?.signal,
       onLevel(level) { realtimeLevel.current = level; },
       onPartial(text) {
         if (generation !== voiceGeneration.current) return;
-        if (!handsFree || armedUntil > Date.now() || afterWakePhrase({ text }, wakePhrase)) setTranscript(text);
+        if (!continuous || armedUntil > Date.now() || afterWakePhrase({ text }, wakePhrase)) setTranscript(text);
       },
       onFinal(result) {
         if (generation !== voiceGeneration.current) return;
-        if (handsFree && (busy.current || waitingForConfirm.current)) return;
+        if (continuous && (busy.current || waitingForConfirm.current)) return;
         let command = result;
-        if (handsFree) {
+        if (continuous) {
           const activated = afterWakePhrase(result, wakePhrase);
           if (activated) {
             if (!activated.text) {
@@ -339,32 +343,34 @@ function useWorkoutController() {
         }
         received = true;
         busy.current = true;
-        if (!handsFree) setPhase('busy');
+        if (!continuous) setPhase('busy');
         void latestVoiceHandler.current?.(command).catch(error => setStatus(message(error))).finally(() => {
           busy.current = false;
-          if (!handsFree) setPhase('idle');
+          if (!continuous) setPhase('idle');
         });
       },
       onEnd(error) {
         if (generation !== voiceGeneration.current) return;
         realtime.current = null;
-        if (!handsFree && received) return;
+        setListeningSessionStarted(false);
+        if (!continuous && received) return;
         busy.current = false;
         setPhase('idle');
-        setStatus(error ? error.message : handsFree ? 'Hands-free listening stopped.' : 'No speech recognized. Try again or type a command.');
+        setStatus(error ? error.message : continuous ? 'Hands-free listening stopped.' : 'No speech recognized. Try again or type a command.');
       },
     });
     if (generation !== voiceGeneration.current) { session.stop(true); return; }
     realtime.current = session;
     setPhase('recording');
-    if (handsFree) busy.current = false;
-    setStatus(handsFree ? `Listening for “${wakePhrase}”…` : 'Listening… pauses end the command.');
+    if (continuous) busy.current = false;
+    setStatus(continuous ? `Listening for “${wakePhrase}”…` : 'Listening… pauses end the command.');
   }
 
-  async function startVoice() {
+  async function startVoice(continuous = handsFree) {
     if (busy.current || !commands || pending) return;
     const generation = ++voiceGeneration.current;
     voiceAbort.current = new AbortController();
+    setListeningSessionStarted(continuous);
     startingCapture.current = true;
     busy.current = true;
     setPhase('starting');
@@ -373,16 +379,16 @@ function useWorkoutController() {
     setParsed(null);
     setStatus('Starting microphone…');
     try {
-      if (handsFree && (!settings || !supportsPcm())) {
+      if (continuous && (!settings || !supportsPcm())) {
         throw new Error('Hands-free listening requires ElevenLabs and realtime microphone support. Expo Go supports push-to-talk.');
       }
-      if (settings && supportsPcm() && (handsFree || !localAvailable.current)) {
+      if (settings && supportsPcm() && (continuous || !localAvailable.current)) {
         try {
-          await listenRealtime(settings, generation);
+          await listenRealtime(settings, generation, continuous);
           return;
         } catch (error) {
           if (generation !== voiceGeneration.current) return;
-          if (handsFree) throw error;
+          if (continuous) throw error;
           setStatus('Realtime voice unavailable. Starting push-to-talk…');
         }
       }
@@ -452,6 +458,7 @@ function useWorkoutController() {
       captureTimeout.current = setTimeout(() => { void stopVoice(); }, 12_000);
     } catch (error) {
       if (generation !== voiceGeneration.current) return;
+      setListeningSessionStarted(false);
       setStatus(message(error));
       setPhase('idle');
       busy.current = false;
@@ -493,6 +500,25 @@ function useWorkoutController() {
       setPhase(realtime.current ? 'recording' : 'idle');
     }
   }
+
+  useWorkoutNative({
+    state, phase, listeningSessionStarted,
+    shortcutReady: Boolean(workout && preferences?.onboarded),
+    stopListening: endVoice,
+    async onStartWorkoutIntent() {
+      if (!workout || busy.current || pending) return;
+      if (!cloud || !settings || !supportsPcm()) {
+        setStatus('To start hands-free from Shortcuts, enable ElevenLabs voice in Settings and configure access first.');
+        return;
+      }
+      if (!state || state.workout.status !== 'active' || state.archived) {
+        try { setEvents(await commitCommand(workout.store, workout.commands, { kind: 'start' }, 'manual', 'unreviewed')); }
+        catch (error) { setStatus(message(error)); return; }
+      }
+      setHandsFree(true);
+      await startVoice(true);
+    },
+  });
 
   return {
     state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
