@@ -15,8 +15,11 @@ test('splits the combined load only for known pairs and keeps single-implement l
   assert.equal(loadGuidance([], 40, 'kg', { equipment: 'dumbbell' }, 'Custom Press').text, '40 kg total · dumbbell');
 });
 
-test('gives stack guidance and stays quiet for bodyweight', () => {
-  assert.equal(loadGuidance(['machine'], 40, 'kg').text, 'Set the stack to 40 kg');
+test('uses neutral machine guidance, stack guidance for cable, and stays quiet for bodyweight', () => {
+  const leveragePress = defaultExerciseCatalogue.find(exercise => exercise.name === 'Leverage Chest Press');
+  assert.deepEqual(loadGuidance(exerciseEquipment[leveragePress.id], 40, 'kg'), {
+    text: 'Machine load: 40 kg', speech: 'Set the machine load to 40 kilos.',
+  });
   assert.equal(loadGuidance(['cable'], 40, 'kg').speech, 'Set the stack to 40 kilos.');
   assert.equal(loadGuidance(['bodyweight'], 0, 'kg'), null);
   assert.equal(loadGuidance([], 50, 'lb').text, '50 lb');

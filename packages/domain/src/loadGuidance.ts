@@ -34,8 +34,11 @@ export function loadGuidance(equipment: readonly string[], target: number, unit:
     const each = count === 2 ? ' in each hand' : '';
     return { text: `${load} ${unit} ${implement}${each}`, speech: `Grab a ${load}-${modifier} ${implement}${each}.` };
   }
-  if (implement === 'machine' || implement === 'cable') {
+  if (implement === 'cable') {
     return { text: `Set the stack to ${weight}`, speech: `Set the stack to ${spoken}.` };
+  }
+  if (implement === 'machine') {
+    return { text: `Machine load: ${weight}`, speech: `Set the machine load to ${spoken}.` };
   }
   if (implement !== 'barbell' && implement !== 'smith_machine') return { text: weight, speech: `${spoken}.` };
   const smith = implement === 'smith_machine';
