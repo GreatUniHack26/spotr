@@ -116,9 +116,16 @@ const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that
 const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correct|change|make|update|that was)\b)/;
 export const nextWorkoutProposalLead = /^(?:for )?(?:(?:the|my|our) )?next (?:workout|session)\b/;
 const questionLead = /^(?:what|how|where|when|why|does|do you think|(?:is|are|was|were) (?:that|this|it|those|these|they)|(?:can|could|should|may|would) (?:i|we))\b/;
-const completedSetLead = /^(?:i|we) (?:(?:have|ve) )?(?:did|finished|completed|performed|logged)\b/;
+const completedSetLead = /^(?:i|we) (?:(?:have|ve) )?(?:did|got|finished|completed|performed|logged)\b/;
 const selfCorrectionLead = /^(?:actually|(?:what )?i meant)\b/;
-const plannedLoad = /\b(?:(?:and|then|but) )?(?:(?:for )?(?:(?:the|my|our) )?next (?:time|workout|session)|(?:i|we) (?:ll|will) use|(?:i|we) (?:m|re|am|are) planning|planning (?:on|to))\b/;
+const futureCue = /\b(?:(?:and|then|but) )?(?:tomorrow|(?:for )?(?:(?:the|my|our) )?next (?:time|workout|session)|(?:i|we) (?:ll|will) use|(?:i|we) (?:m|re|am|are) planning|planning (?:on|to))\b/g;
+const futureScope = (phrase: string) => [...phrase.matchAll(futureCue)].find(match =>
+  !(/^(?:(?:the|my|our) )?next (?:workout|session)$/.test(match[0]) &&
+    /\b(?:start|begin|do|run|ready for) $/.test(phrase.slice(0, match.index))));
+export const hasFutureWorkoutIntent = (text: string) => futureScope(tokens(text).join(' ')) !== undefined;
+const clauseRequest = (phrase: string) => normalizeRequest(phrase.replace(/^(?:and|but) /, ''));
+const reportsCompletedSet = (request: string) =>
+  completedSetLead.test(request) || /\breps?\b.*\btoday\b/.test(request);
 export const isQuestionClause = (clause: string) => {
   const request = normalizeRequest(tokens(clause).join(' ')).replace(/^or /, '');
   const copulaQuestion = /\?\s*$/.test(clause) && /^(?:is|are|am|was|were)\b/.test(request);
@@ -205,7 +212,7 @@ export function parseCommandResult(
   const text = words.join(' ');
   const request = normalizeRequest(text);
   const logClauses = transcript.text.split(/(?<=[.!?;,])\s+|(?=\bbut\s+)/i);
-  const logClause = logClauses.find(clause => /^log\b/.test(normalizeRequest(tokens(clause).join(' '))));
+  const logClause = logClauses.find(clause => /^log\b/.test(clauseRequest(tokens(clause).join(' '))));
   const equipmentNote = (clause: string): [number, number] | undefined => {
     const note = /^(.+?)\s+(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))(?:\s+(?:right now|now|at the moment|currently))?[.!;,]?$/i.exec(clause.trim());
     if (!note) return;
@@ -267,24 +274,28 @@ export function parseCommandResult(
       return parseWithClauses(clause => notes.get(clause));
     }
   }
-  if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
-  if ((logClause || completedSetLead.test(request)) && logClauses.slice(1).some(clause =>
-    selfCorrectionLead.test(normalizeRequest(tokens(clause).join(' '))))) return { multipleSets: true };
   const hasSetReport = logClause || logClauses.some(clause =>
-    completedSetLead.test(normalizeRequest(tokens(clause).join(' '))));
+    reportsCompletedSet(clauseRequest(tokens(clause).join(' '))));
   const nonLogRanges = new Map<string, [number, number]>();
   let continuingPlan = false;
+  let hasFuture = false;
   for (const clause of logClauses) {
     const clauseWords = tokens(clause);
     const phrase = clauseWords.join(' ');
-    const planned = plannedLoad.exec(phrase);
-    const reportsSet = clause === logClause || completedSetLead.test(normalizeRequest(phrase));
+    const clauseBody = clauseRequest(phrase);
+    const planned = futureScope(phrase);
+    hasFuture ||= !!planned;
+    const reportsSet = /^log\b/.test(clauseBody) || reportsCompletedSet(clauseBody);
     if ((continuingPlan && !reportsSet) || (hasSetReport && isQuestionClause(clause))) {
       nonLogRanges.set(clause, [0, 0]);
     } else if (planned) {
       const prefix = phrase.slice(0, planned.index).trim();
-      let end = prefix ? prefix.split(' ').length : 0;
-      if (/\bnext (?:time|workout|session)$/.test(phrase) && Object.hasOwn(unitNames, clauseWords[end - 1])) {
+      let end = 0;
+      const completed = reportsCompletedSet(clauseRequest(prefix));
+      if (completed || (reportsSet && /^(?:(?:and|then|but) |(?:i|we) )/.test(planned[0]))) {
+        end = prefix.split(' ').length;
+      }
+      if (/\b(?:tomorrow|next (?:time|workout|session))$/.test(phrase) && Object.hasOwn(unitNames, clauseWords[end - 1])) {
         const weight = clauseWords.findIndex((_, from) => readNumber(clauseWords, from)?.to === end - 1);
         if (weight >= 0) end = /^(?:at|with)$/.test(clauseWords[weight - 1]) ? weight - 1 : weight;
       }
@@ -292,6 +303,13 @@ export function parseCommandResult(
     }
     continuingPlan = /,$/.test(clause) && (!!planned || (continuingPlan && !reportsSet));
   }
+  if (hasFuture) {
+    const parsed = parseWithClauses(clause => nonLogRanges.get(clause));
+    return parsed && ('multipleSets' in parsed || ('intent' in parsed && parsed.intent.kind === 'log')) ? parsed : null;
+  }
+  if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
+  if ((logClause || completedSetLead.test(request)) && logClauses.slice(1).some(clause =>
+    selfCorrectionLead.test(normalizeRequest(tokens(clause).join(' '))))) return { multipleSets: true };
   if (nonLogRanges.size) {
     return parseWithClauses(clause => nonLogRanges.get(clause)) ?? (logClause ? { multipleSets: true } : null);
   }

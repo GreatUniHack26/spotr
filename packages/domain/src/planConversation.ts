@@ -1,5 +1,5 @@
 import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
-import { isQuestionClause, isWorkoutQuestion, nextWorkoutProposalLead, parseCommandResult, type Exercise } from './voice.ts';
+import { hasFutureWorkoutIntent, isQuestionClause, isWorkoutQuestion, nextWorkoutProposalLead, parseCommandResult, type Exercise } from './voice.ts';
 
 type Target = Pick<PlanExercise, 'sets' | 'reps'>;
 type DraftDay = { name: string; exercises: { exercise: Exercise; target?: Target }[]; unknown: string[] };
@@ -179,6 +179,7 @@ export function planAction(raw: string) {
   }
   const [opening, ...followUps] = text.split(/(?<=[.!?;])\s+|(?<=,)\s+(?!or\b)/);
   if (nextWorkoutProposalLead.test(opening.replace(/^please\s+/, ''))) return { kind: 'startAdvice' } as const;
+  if (hasFutureWorkoutIntent(raw)) return { kind: 'futureAdvice' } as const;
   if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
   const advice = /\b(?:should (?:i|we)|do you think)\b/.test(opening) || asksForChoice(opening) ||
     followUps.some(clause => /^or\b/.test(clause) && asksForChoice(clause));

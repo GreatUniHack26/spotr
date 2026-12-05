@@ -137,6 +137,28 @@ test('a trailing question does not add an exercise to the plan draft', () => {
   }
 });
 
+test('future-dated commands do not act on the current workout', () => {
+  for (const text of ['Undo last set next time', 'Repeat the last set next workout',
+    'Start bench press tomorrow', 'Start Day 1 tomorrow', 'Start my next workout tomorrow']) {
+    const result = workoutConversation(text, null, undefined, undefined, new Map(), 'kg');
+    assert.equal(result?.action, undefined, text);
+    assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null, text);
+    assert.ok(result?.questionReply, text);
+  }
+  assert.equal(workoutConversation('Start my next workout', null, undefined, undefined, new Map(), 'kg')?.action?.kind, 'start');
+});
+
+test('a completed set after a future plan keeps only the reported metrics', () => {
+  for (const text of ["Next time I'll do 65 kg, but I got 8 reps at 60 kg today",
+    "Next time I'll do 65 kg, but I did 8 reps at 60 kg", "Next time I'll do 65 kg, 8 reps at 60 kg today",
+    'Next time I do not want to use 65 kg, but I got 8 reps at 60 kg today']) {
+    assert.equal(workoutConversation(text, null, undefined, undefined, new Map(), 'kg'), null, text);
+    assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent, {
+      kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 },
+    }, text);
+  }
+});
+
 test('a workout question is acknowledged without adding exercises to the draft', () => {
   const draft = { name: 'Strength', count: 2, days: [] };
   const text = 'How many reps should I do for 3 sets on bench press?';
