@@ -27,10 +27,10 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   if (bare && 'intent' in bare) {
     if (!prefixed || !('intent' in prefixed)) return result;
     if (bare.exerciseNeedsConfirmation && !prefixed.exerciseNeedsConfirmation) return result;
-    // Explicit actions beat generic logs in either direction; "actually" can itself be the wake phrase.
-    if (bare.intent.kind !== prefixed.intent.kind) return bare.intent.kind === 'log' ? stripped : result;
     if ('exercise' in bare.intent && bare.intent.exercise &&
       (!('exercise' in prefixed.intent) || prefixed.intent.exercise?.id !== bare.intent.exercise.id)) return result;
+    // Explicit actions beat generic, unnamed logs; never remove an explicitly named exercise first.
+    if (bare.intent.kind !== prefixed.intent.kind) return bare.intent.kind === 'log' ? stripped : result;
   }
   // Parser errors are not valid bare commands; wake-prefix metrics are not set metrics.
   return stripped;

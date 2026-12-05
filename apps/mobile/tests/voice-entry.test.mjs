@@ -128,3 +128,12 @@ test('named exercises keep their identity but do not inherit weights from the wa
   assert.equal(parsed.intent.metrics.weight, undefined);
   assert.deepEqual(prepared.words, spoken.words.slice(4));
 });
+
+test('an explicit named set is not changed into a correction of another active exercise', () => {
+  const spoken = { text: 'log bench press, that was eight reps' };
+  const prior = { reps: 10, weight: { value: 60, unit: 'kg' } };
+  const bare = parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior);
+  assert.equal(bare.intent.kind, 'log');
+  assert.ok(bare.intent.exercise);
+  assert.equal(prepare(spoken, 'log bench press', prior), spoken);
+});
