@@ -4,8 +4,8 @@ import { defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
 import { continuousVoiceEntry, singleCommandTranscript } from '../src/ui/voiceEntry.ts';
 import { afterWakePhrase } from '../src/voice/wake.ts';
 
-const prepare = (result, phrase) => singleCommandTranscript(result, phrase,
-  !!parseCommandResult(result, defaultExerciseCatalogue, 'kg'));
+const prepare = (result, phrase, previous, catalogue = defaultExerciseCatalogue) => singleCommandTranscript(result, phrase,
+  candidate => parseCommandResult(candidate, catalogue, 'kg', previous));
 
 test('Android without continuous capture retains single-command voice even when hands-free is preferred', () => {
   assert.equal(continuousVoiceEntry(true, 'android', false), false);
@@ -44,4 +44,37 @@ test('single-command wake prefixes must be leading and contain a following messa
   assert.equal(prepare({ text: 'Hey, coach! start bench press' }, 'hey coach').text, 'start bench press');
   const yes = { text: 'yes' };
   assert.equal(prepare(yes, 'yes'), yes);
+});
+
+test('a wake-prefixed correction is not mistaken for a valid multi-set bare command', () => {
+  const prior = { reps: 8, weight: { value: 60, unit: 'kg' } };
+  const spoken = { text: 'hey spotr, actually six reps' };
+  assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior), { multipleSets: true });
+  const prepared = prepare(spoken, 'hey spotr', prior);
+  assert.equal(prepared.text, 'actually six reps');
+  assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent,
+    { kind: 'correct', metrics: { reps: 6 } });
+});
+
+test('weight-bearing wake prefixes never become metrics for the spoken set', () => {
+  for (const command of ['8 reps', 'squat 8 reps']) {
+    const spoken = { text: `lift 20kg ${command}` };
+    const bare = parseCommandResult(spoken, defaultExerciseCatalogue, 'kg');
+    assert.deepEqual(bare.intent.metrics.weight, { value: 20, unit: 'kg' });
+    const prepared = prepare(spoken, 'lift 20kg');
+    assert.equal(prepared.text, command);
+    assert.equal(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg').intent.metrics.weight, undefined);
+  }
+});
+
+test('a wake phrase cannot remove a bare correction action or ambiguous exercise reference', () => {
+  const correction = { text: 'actually six reps' };
+  assert.equal(prepare(correction, 'actually', { reps: 8 }), correction);
+  const catalogue = ['Alpha', 'Beta'].map(id => ({ id, name: `${id} Press`, category: 'strength', aliases: ['press'] }));
+  const spoken = { text: 'press 50 kg 5 reps' };
+  assert.equal(parseCommandResult(spoken, catalogue).options.length, 2);
+  assert.equal(prepare(spoken, 'press', undefined, catalogue), spoken);
+  const weightedPrefix = { text: 'lift 20kg press 8 reps' };
+  assert.equal(parseCommandResult(weightedPrefix, catalogue).options.length, 2);
+  assert.equal(prepare(weightedPrefix, 'lift 20kg', undefined, catalogue).text, 'press 8 reps');
 });

@@ -201,7 +201,7 @@ export function useWorkoutController(openVoice?: () => void) {
     intent.exercise.id !== state?.activeBlock?.exercise_id ? undefined : prior;
   function prepareSingleCommand(result: Transcript) {
     return singleCommandTranscript(result, wakePhrase,
-      !!parseCommandResult(result, exercises, weightUnit, parsePrior));
+      candidate => parseCommandResult(candidate, exercises, weightUnit, parsePrior));
   }
   const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL ||
     (Platform.OS === 'web' ? globalThis.location.origin : '');
