@@ -8,13 +8,15 @@ export const microphone: PcmInput = {
   async start(push, fail) {
     const { AudioManager, AudioRecorder } = await import('react-native-audio-api');
     if (await AudioManager.requestRecordingPermissions() !== 'Granted') throw new Error('Microphone permission was denied.');
-    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-    AudioManager.setSystemOptions({ ios: { category: 'playAndRecord', mode: 'voiceChat', options: ['defaultToSpeaker', 'allowBluetoothHFP'] } });
+    AudioManager.setSystemOptions({ ios: { category: 'playAndRecord', mode: 'voiceChat',
+      options: ['defaultToSpeaker', 'allowBluetoothHFP', 'mixWithOthers'] } });
+    AudioManager.observeAudioInterruptions(true);
     const recorder = new AudioRecorder();
     recorder.onError(error => fail(new Error(error.message)));
     const callback = recorder.onAudioReady({ sampleRate, bufferLength: 1600, channelCount: 1 },
       ({ buffer }) => push(buffer.getChannelData(0)));
     function stop() {
+      AudioManager.observeAudioInterruptions(false);
       recorder.clearOnAudioReady();
       recorder.clearOnError();
       void recorder.stop().finally(() => setAudioModeAsync({ allowsRecording: false })).catch(() => {});
