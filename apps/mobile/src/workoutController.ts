@@ -65,16 +65,16 @@ function describe(intent: Intent) {
 /** An active workout untouched this long is finished when a new one is started. */
 const staleWorkoutMs = 3 * 60 * 60 * 1000;
 
-/** At most two sentences and about 30 words: spoken answers stay short. */
+/**
+ * Spoken answers stay short: at most two sentences and 45 words. A first sentence that only
+ * restates the problem ("The cable station is taken.") is dropped so the advice survives.
+ */
 function shortReply(text: string) {
-  const sentences = text.replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]*/g) ?? [text];
-  let out = '';
-  for (const sentence of sentences.slice(0, 2)) {
-    const next = `${out}${out ? ' ' : ''}${sentence.trim()}`;
-    if (out && next.split(' ').length > 30) break;
-    out = next;
+  let sentences = text.replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]*/g)?.map(part => part.trim()) ?? [text];
+  if (sentences.length > 1 && /\b(?:is|are) (?:taken|busy|full|occupied|in use)\b/i.test(sentences[0]) && sentences[0].split(' ').length < 12) {
+    sentences = sentences.slice(1);
   }
-  return out.split(' ').slice(0, 40).join(' ');
+  return sentences.slice(0, 2).join(' ').split(' ').slice(0, 45).join(' ');
 }
 
 /** What Spotr says most; cached on disk per voice so it plays without a network round trip. */

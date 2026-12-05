@@ -106,8 +106,11 @@ export function createLocalContinuousRecognizer({
         let handled = '';
         type Segment = { segment: string; confidence: number };
         function onSegmentResult(text: string, isFinal: boolean, segments: readonly Segment[]) {
+          // Words already acted on early. The recognizer revises a sentence as it goes ("banned"
+          // becomes "banished", a "Hey" appears), so a final that mostly repeats them is skipped.
           const fresh = handled && text.toLowerCase().startsWith(handled.toLowerCase())
-            ? text.slice(handled.length).trim() : text;
+            ? text.slice(handled.length).trim()
+            : handled && isFinal && mostlySame(text, handled) ? '' : text;
           if (isFinal) handled = '';
           if (!conversation!.acceptSpeech(fresh || text, isFinal)) {
             // Spotr is talking (or this is its echo): remember that this sentence overlapped it.
@@ -135,6 +138,13 @@ export function createLocalContinuousRecognizer({
             feedbackUtterance = false;
             deliver(words, segments);
           }, Math.min(completeSilenceMs, silenceMs));
+        }
+
+        function mostlySame(a: string, b: string) {
+          const words = (value: string) => value.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+          const before = new Set(words(b));
+          const after = words(a);
+          return after.length > 0 && after.filter(word => before.has(word)).length / after.length >= 0.7;
         }
 
         function deliver(text: string, segments: readonly Segment[]) {
