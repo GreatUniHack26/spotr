@@ -160,6 +160,22 @@ test('a new routine request after a finished-workout report asks a drafting foll
   assert.equal(planAction(text), null);
 });
 
+test('only routine requests addressed to Spotr create drafts after a workout report', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const statement of ['my trainer will make a one day routine: Monday bench 3x8', 'he made a one day routine: Monday bench 3x8']) {
+    assert.equal(turn(statement), null, statement);
+    assert.equal(turn(statement, initial.draft), null, statement);
+    const report = `I finished my workout, ${statement}`;
+    assert.equal(turn(report), null, report);
+    assert.equal(turn(report, initial.draft), null, report);
+  }
+  for (const request of ['make me a routine', 'I need a routine', 'I want a routine', 'can you make a routine', 'let’s make a routine', 'a workout plan for me']) {
+    assert.equal(turn(`I finished my workout, ${request}`)?.kind, 'ask', request);
+  }
+  const forMe = turn('A workout plan for me');
+  assert.equal(turn('One day with bench press 3x8', forMe.draft)?.kind, 'save');
+});
+
 test('referencing my plan when answering for a day preserves the existing draft', () => {
   const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
   assert.match(initial.prompt, /Which exercises.*Day 2/);
