@@ -166,3 +166,10 @@ test('reduces load only after repeated misses at that load, and avoids oversized
   await f.finish();
   assert.deepEqual(coachTarget(press, buildCoachHistory(f.events), 'kg'), { reps: 12, weight: { value: 20, unit: 'kg' } });
 });
+
+test('plain weight corrections still correct the last set, while explicit working weights target future sets', () => {
+  const transcript = { text: 'change weight to 50 kg' };
+  assert.equal(parseWorkingWeight(transcript.text, 'kg', true), undefined);
+  assert.deepEqual(parseCommand(transcript, catalogue).intent, { kind: 'correct', metrics: { weight: { value: 50, unit: 'kg' } } });
+  assert.deepEqual(parseWorkingWeight('change my working weight to 50 kg', 'kg', true)?.weight, { value: 50, unit: 'kg' });
+});

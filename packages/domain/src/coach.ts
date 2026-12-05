@@ -137,13 +137,14 @@ export function coachTarget(exercise: TargetExercise, history: CoachHistory, uni
 
 export type WorkingWeight = { weight: Weight; rir: number };
 
-export function parseWorkingWeight(text: string, unit: Unit): WorkingWeight | undefined {
-  const match = /^(?:(?:please |i(?:'m| am) |let's )?)(?:mov(?:e|ing) up to|go(?:ing)? up to|switch(?:ing)? to|(?:set|change|update)(?: (?:the |my )?(?:working )?(?:weight|load))? to) (.+?)\s*[.!?]*$/i.exec(text.trim());
+export function parseWorkingWeight(text: string, unit: Unit, hasLastSet = false): WorkingWeight | undefined {
+  const match = /^(?:please |i(?:'m| am) |let's )?(mov(?:e|ing) up|go(?:ing)? up|switch(?:ing)?|(?:set|change|update)(?: (?:the |my )?(?:working )?(?:weight|load))?) to (.+?)\s*[.!?]*$/i.exec(text.trim());
   if (!match) return undefined;
-  const effort = /\s+(?:at|with)\s+(rpe|rir)\s*(\d+(?:\.\d+)?)$/i.exec(match[1]);
+  if (hasLastSet && /^(?:change|update)\b/i.test(match[1]) && !/\b(?:working|load)\b/i.test(match[1])) return undefined;
+  const effort = /\s+(?:at|with)\s+(rpe|rir)\s*(\d+(?:\.\d+)?)$/i.exec(match[2]);
   const rir = effort ? effort[1].toLowerCase() === 'rpe' ? rpeToRir(Number(effort[2])) : Number(effort[2]) : 2;
   if (rir === undefined || rir < 0 || rir > 4) return undefined;
-  const input = (effort ? match[1].slice(0, effort.index) : match[1])
+  const input = (effort ? match[2].slice(0, effort.index) : match[2])
     .replace(/\s+(?:on the stack|on the machine|on the bar)$/i, '');
   if (/\b(?:reps?|repetitions?|last|previous|first|second|third)\b/i.test(input)) return undefined;
   const parsed = parseCommand({ text: `correct to ${input}` }, []);

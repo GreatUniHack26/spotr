@@ -307,7 +307,7 @@ export function useWorkoutController(openVoice?: () => void) {
       else { setStatus('Command discarded.'); void speak('Discarded.'); }
       return;
     }
-    const newWeight = parseWorkingWeight(result.text, weightUnit);
+    const newWeight = parseWorkingWeight(result.text, weightUnit, !!previous);
     if (newWeight) {
       const block = state?.activeBlock;
       let reply = 'Start an exercise before setting its working weight.';
@@ -627,7 +627,7 @@ export function useWorkoutController(openVoice?: () => void) {
         },
         deleteAudio,
         result => {
-          if (!waitingForConfirm.current && (parseWorkingWeight(result.text, weightUnit) ||
+          if (!waitingForConfirm.current && (parseWorkingWeight(result.text, weightUnit, !!previous) ||
             coachRequest(result.text, state?.activeBlock, coachFocus.current, coachHistory, weightUnit) ||
             planConversation(result.text, planDraft.current, exercises) || planAction(result.text))) return false;
           const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', prior);
