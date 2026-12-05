@@ -311,7 +311,7 @@ export function useWorkoutController(openVoice?: () => void) {
     const next = await commitCommand(workout.store, workout.commands, intent, source, review);
     const projection = workout.commands.project(next);
     setEvents(next);
-    rest.afterCommit(next[next.length - 1], projection, preferences?.restSeconds ?? defaultPreferences.restSeconds);
+    rest.afterCommit(next[next.length - 1], projection);
     return { next, projection };
   }
 

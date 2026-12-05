@@ -5,7 +5,7 @@ import { defaultExerciseCatalogue, makeWorkoutCommands, parseCommand } from '@sp
 import { commitCommand } from '../src/data/commands.ts';
 import { adjustRestTimer, remainingRestSeconds, restTimerAfterCommit, restoreRestTimer } from '../src/restTimer.ts';
 
-test('a committed completed set starts rest, a correction preserves it, and repeating restarts it', async () => {
+test('only configured exercises start rest; correction, repeat, undo and restore honor that rest', async () => {
   let now = 10_000;
   const events = [];
   const store = {
@@ -21,10 +21,21 @@ test('a committed completed set starts rest, a correction preserves it, and repe
   async function run(text, source = 'manual') {
     const { intent } = parseCommand({ text }, defaultExerciseCatalogue);
     const next = await commitCommand(store, commands, intent, source, 'confirmed');
-    timer = restTimerAfterCommit(timer, next.at(-1), commands.project(next), 90, now);
+    timer = restTimerAfterCommit(timer, next.at(-1), commands.project(next), now);
     return timer;
   }
+  async function configureRest(restSeconds) {
+    const { activeBlock, streamId } = commands.project(events);
+    return store.append(streamId, { event_type: 'command', target_event_id: null, payload: {
+      source: 'template', operations: [{ op: 'block.put', block: { ...activeBlock, restSeconds } }],
+    } });
+  }
   assert.equal(await run('start bench press'), null);
+  assert.equal(await run('60 kg for 8'), null);
+  const offWorkout = commands.project(events);
+  const oldDeadline = JSON.stringify({ setId: offWorkout.sets[0].record.id, endsAt: 100_000 });
+  assert.equal(restoreRestTimer(oldDeadline, offWorkout, now), null);
+  await configureRest(90);
   const first = await run('60 kg for 8');
   assert.equal(first.endsAt, 100_000);
   const persisted = JSON.stringify({ setId: first.setId, endsAt: first.endsAt });
@@ -38,11 +49,13 @@ test('a committed completed set starts rest, a correction preserves it, and repe
   assert.notEqual(repeat.setId, first.setId);
   assert.equal(repeat.endsAt, 103_000);
   assert.equal(await run('undo last set'), null);
-  const { activeBlock, streamId } = commands.project(events);
-  await store.append(streamId, { event_type: 'command', target_event_id: null, payload: {
-    source: 'template', operations: [{ op: 'block.put', block: { ...activeBlock, restSeconds: 45 } }],
-  } });
+  await configureRest(45);
   assert.equal((await run('60 kg for 8')).endsAt, 58_000);
+  await configureRest(0);
+  assert.equal(await run('60 kg for 8'), null);
+  await configureRest(900);
+  assert.equal((await run('60 kg for 8')).endsAt, 613_000);
+  assert.equal(await run('squat 60 kg for 8', 'voice'), null);
 });
 
 test('countdown uses the deadline despite delayed ticks and adjustment never revives an expired timer', () => {
