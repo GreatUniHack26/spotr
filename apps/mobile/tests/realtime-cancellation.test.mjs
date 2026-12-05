@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { createVoiceFeedback } from '../src/voice/feedback.ts';
 
 // Substitute only device/network boundaries; exercise the production startup state machine.
 let acquireMic;
@@ -85,4 +86,54 @@ test('realtime sends silence during feedback and resumes audio without waiting f
   push(sound);
   assert.equal(packets[0].audio_base_64, 'AAA=');
   assert.notEqual(packets[1].audio_base_64, 'AAA=');
+});
+
+test('realtime stops muting reply audio when a confirmation prompt ends, before feedback cleanup completes', async t => {
+  let push;
+  let finishPrompt;
+  let restored = false;
+  const cleanup = Promise.withResolvers();
+  const packets = [];
+  const feedback = createVoiceFeedback({
+    async duck() { return () => { restored = true; }; },
+    playSpeech(_text, finish) {
+      finishPrompt = finish;
+      return { stop: () => cleanup.promise };
+    },
+    playClip() { throw new Error('Unexpected clip playback'); },
+    removeClip() {},
+  });
+  acquireMic = async callback => { push = callback; return () => {}; };
+  acquireTicket = async () => ({ token: 'test', zeroRetention: true });
+  const originalWebSocket = globalThis.WebSocket;
+  t.after(() => { globalThis.WebSocket = originalWebSocket; });
+  globalThis.WebSocket = class {
+    static OPEN = 1;
+    readyState = 1;
+    constructor() {
+      queueMicrotask(() => this.onmessage({ data: JSON.stringify({ message_type: 'session_started' }) }));
+    }
+    send(payload) { packets.push(JSON.parse(payload)); }
+    close() {}
+  };
+  const session = await startRealtime({}, { ...callbacks(), isFeedbackPlaying: feedback.isPlaying });
+  t.after(async () => {
+    cleanup.resolve();
+    await feedback.stop();
+    await session.stop();
+  });
+  await feedback.speak('Did you mean: Start workout?');
+  const samples = new Float32Array([0.5]);
+  push(samples);
+  assert.equal(packets[0].audio_base_64, 'AAA=');
+
+  finishPrompt();
+  await new Promise(setImmediate);
+  assert.equal(restored, false);
+  push(samples);
+  assert.notEqual(packets[1].audio_base_64, 'AAA=');
+
+  cleanup.resolve();
+  await feedback.stop();
+  assert.equal(restored, true);
 });

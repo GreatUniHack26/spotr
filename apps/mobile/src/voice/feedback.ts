@@ -25,6 +25,7 @@ export function createVoiceFeedback({
   let pending = Promise.resolve();
   let release: (() => Promise<void>) | undefined;
   let audible = false;
+  let playbackFinished = false;
 
   function queue(action: () => Promise<void>) {
     pending = pending.then(action).catch(() => {});
@@ -71,7 +72,12 @@ export function createVoiceFeedback({
           }
         };
         release = cleanup;
-        const done = () => { void queue(async () => { if (release === cleanup) await finish(); }); };
+        playbackFinished = false;
+        const done = () => {
+          if (release !== cleanup || playbackFinished) return;
+          playbackFinished = true;
+          void queue(async () => { if (release === cleanup) await finish(); });
+        };
         const playbackChanged = (playing: boolean) => {
           void queue(async () => { if (release === cleanup) await setAudible(playing); });
         };
@@ -91,5 +97,5 @@ export function createVoiceFeedback({
     });
   }
 
-  return { speak, stop, isPlaying: () => audible };
+  return { speak, stop, isPlaying: () => audible && !playbackFinished };
 }
