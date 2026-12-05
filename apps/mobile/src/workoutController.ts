@@ -372,7 +372,7 @@ export function useWorkoutController(openVoice?: () => void) {
       return;
     }
     const conversation = workoutConversation(result.text, planDraft.current, state?.activeBlock, coachFocus.current, coachHistory, weightUnit);
-    if (conversation && 'recommendation' in conversation) {
+    if (conversation?.recommendation) {
       const { recommendation } = conversation;
       coachFocus.current = recommendation.focus;
       setParsed(null);
