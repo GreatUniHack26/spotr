@@ -197,6 +197,20 @@ test('an explicit workout plan for a named day fills the draft', () => {
   assert.equal(turn('I completed my workout plan: bench press 3x8', initial.draft)?.kind, 'save');
 });
 
+test('a named plan completion takes its name and parses the details after the colon', () => {
+  const initial = turn('Make a one day plan called Original');
+  for (const [object, name, detail, day] of [
+    ['workout plan called', 'Strength', 'bench press 3x8', 'Day 1'],
+    ['training split named', 'Monday Strength', 'Tuesday: bench press 3x8', 'Tuesday'],
+  ]) {
+    const reply = turn(`I finished my ${object} ${name}: ${detail}`, initial.draft);
+    assert.equal(reply?.kind, 'save', object);
+    assert.equal(reply.plan.name, name);
+    assert.equal(reply.plan.days[0].name, day);
+    assert.deepEqual(reply.plan.days[0].exercises.map(({ sets, reps }) => [sets, reps]), [[3, 8]]);
+  }
+});
+
 test('a gerund can introduce the plan object in a draft answer', () => {
   const initial = turn('Make a one day plan called Strength');
   for (const action of ['writing', 'making', 'building', 'putting together']) {
