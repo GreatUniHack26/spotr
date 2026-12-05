@@ -38,6 +38,7 @@ import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
 import { canFinishWhileListening, confirmationReply, shouldAutoListen, voiceCaptureFallback } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
+import { draftCommand, draftMs, fillDraft, nextSlot, slotQuestions, weightWithoutReps, type SetDraft, type Slot } from './voice/missingSet';
 import { commandDiscarded, greeting, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
 
@@ -116,6 +117,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const planDraft = useRef<PlanDraft | null>(null);
   /** Spotr asked "What are we training today?" and the next voice command may name the day. */
   const awaitingDay = useRef(false);
+  /** A set said with a piece missing; Spotr asked for that piece. */
+  const setDraft = useRef<SetDraft | null>(null);
   const coachFocus = useRef<Exercise | undefined>(undefined);
   const capture = useRef<Awaited<ReturnType<FallbackRecognizer['start']>>>(null);
   const [feedback] = useState(() => createVoiceFeedback({
@@ -391,9 +394,9 @@ export function useWorkoutController(openVoice?: () => void) {
       ? targetText(projection, buildCoachHistory(next, resumedWeight ? undefined : projection.streamId), resumedWeight ?? undefined) : '';
     const reply = target || (review === 'check_me' ? 'Saved · check me' : 'Saved on this device.');
     setStatus(reply);
-    if (Platform.OS === 'ios' && !(target && source === 'voice')) AccessibilityInfo.announceForAccessibility(reply);
-    if (target && source === 'voice') void speak(`${command.intent.kind === 'start' ? command.intent.exercise?.name : ''}. ${target}`);
-    return !!target;
+    // Voice stays quiet: a saved command gets a beep, and the targets show on screen and the Live Activity.
+    if (Platform.OS === 'ios' && source !== 'voice') AccessibilityInfo.announceForAccessibility(reply);
+    return false;
   }
 
   async function commitWithFeedback(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
@@ -474,6 +477,7 @@ export function useWorkoutController(openVoice?: () => void) {
     const pending = pendingCommand.current;
     setTranscript(result.text);
     if (await answerGreeting(result.text, source)) return;
+    if (await answerDraft(result.text, source)) return;
     const confirmationHint = conversation.isActive()
       ? 'Say “confirm” to save, or “discard” to cancel.'
       : 'Type yes or no, or tap Confirm or Discard.';
@@ -557,7 +561,7 @@ export function useWorkoutController(openVoice?: () => void) {
         reply = action?.kind === 'start' ? await startSavedPlan(undefined, action.index, action.label) : await completeWorkout(source);
       }
       setStatus(reply);
-      if (source === 'voice') void speak(reply);
+      if (source === 'voice') replyQuietly(reply);
       return;
     }
     const outcome = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
@@ -578,6 +582,7 @@ export function useWorkoutController(openVoice?: () => void) {
     const command = outcome?.intent.kind === 'log' && !outcome.intent.metrics.weight && workingWeight &&
       (!outcome.intent.exercise || outcome.intent.exercise.id === state?.activeBlock?.exercise_id)
       ? { ...outcome, intent: { ...outcome.intent, metrics: { ...outcome.intent.metrics, weight: workingWeight.weight } } } : outcome;
+    if (source === 'voice' && askForMissing(command, result.text)) { setParsed(null); return; }
     setParsed(command ? { command, source } : null);
     if (!command) {
       setStatus(`Command not recognized. ${hint}`);
@@ -842,7 +847,58 @@ export function useWorkoutController(openVoice?: () => void) {
     if (!plan || index === null || index === undefined) return false;
     const reply = await startSavedPlan(plan.id, index);
     setStatus(reply);
-    void speak(reply);
+    replyQuietly(reply);
+    return true;
+  }
+
+  /** Voice stays quiet: something done just beeps; questions and problems are spoken. */
+  function replyQuietly(reply: string) {
+    if (/^(?:Started|Saved|Plan discarded|Workout finished)\b/.test(reply)) playFeedback(voiceFeedback.beep);
+    else void speak(reply);
+  }
+
+  function weightKnown() {
+    return !!(workingWeight || prior?.weight);
+  }
+
+  /** Asks for the reps, weight or exercise a voice command left out. True if it asked. */
+  function askForMissing(command: Parsed | null, text: string) {
+    const unit = preferences?.weightUnit ?? 'kg';
+    const active = state?.activeBlock;
+    const context = { active, knownWeight: weightKnown() };
+    let draft: Omit<SetDraft, 'asking' | 'at'> | null = null;
+    if (!command) draft = weightWithoutReps(text, exercises, unit);
+    else if (command.intent.kind === 'log' && !command.inferredCorrection) {
+      const { exercise, metrics } = command.intent;
+      draft = { ...(exercise && { exercise }), reps: metrics.reps, ...(metrics.weight && { weight: metrics.weight }) };
+    }
+    const slot = draft && nextSlot(draft, context);
+    if (!draft || !slot) return false;
+    ask({ ...draft, asking: slot, at: Date.now() });
+    return true;
+  }
+
+  function ask(draft: SetDraft) {
+    setDraft.current = draft;
+    const question = slotQuestions[draft.asking];
+    setStatus(question);
+    void speak(question);
+  }
+
+  /** The answer to "How many reps?" and the like: logs the set once nothing is missing. */
+  async function answerDraft(text: string, source: InputSource) {
+    const draft = setDraft.current;
+    setDraft.current = null;
+    if (!draft || source !== 'voice' || Date.now() - draft.at > draftMs) return false;
+    const filled = fillDraft(draft, text, exercises, preferences?.weightUnit ?? 'kg');
+    if (!filled) return false;
+    const slot: Slot | null = nextSlot(filled, { active: state?.activeBlock, knownWeight: weightKnown() });
+    if (slot) { ask({ ...filled, asking: slot, at: Date.now() }); return true; }
+    const command = draftCommand(filled);
+    const weight = !filled.weight && filled.weight !== null && workingWeight &&
+      (!filled.exercise || filled.exercise.id === state?.activeBlock?.exercise_id) ? workingWeight.weight : undefined;
+    await commitWithFeedback(weight && command.intent.kind === 'log'
+      ? { ...command, intent: { ...command.intent, metrics: { ...command.intent.metrics, weight } } } : command, 'voice', 'unreviewed');
     return true;
   }
 
