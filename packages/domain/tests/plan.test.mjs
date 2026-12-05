@@ -236,6 +236,18 @@ test('split squat is an exercise in workout commands and draft answers', () => {
   assert.equal(reply.plan.days[1].exercises[0].exercise.name, 'Split Squat with Dumbbells');
 });
 
+test('qualified split names request a plan rather than recording a set', () => {
+  for (const noun of ['workout split', 'training split', 'PPL split', 'upper/lower split']) {
+    const text = `Build me a ${noun} with bench 3x8`;
+    const reply = turn(text);
+    assert.equal(reply?.kind, 'ask', noun);
+    assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null, noun);
+    const finished = turn('One day', reply.draft);
+    assert.equal(finished?.kind, 'save', noun);
+    assert.equal(finished.plan.days[0].exercises[0].sets, 3, noun);
+  }
+});
+
 test('plan, routine, and program work throughout the draft and saved-plan commands', () => {
   for (const noun of ['plan', 'routine', 'program']) {
     const initial = turn(`Make a one day ${noun} called Strength`);
