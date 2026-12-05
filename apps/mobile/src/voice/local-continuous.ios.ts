@@ -1,0 +1,162 @@
+import type { Transcript } from '@spotr/domain';
+import { requireOptionalNativeModule } from 'expo';
+import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
+import type { LocalContinuousOptions } from './local-continuous.ts';
+import { normalizeConfidence, type Capture, type SpeechRecognizer } from './recognizer';
+import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './wake';
+
+const stopTimeoutMs = 2500;
+const permanentErrors = new Set(['aborted', 'bad-grammar', 'language-not-supported', 'not-allowed', 'service-not-allowed']);
+
+export function createLocalContinuousRecognizer({
+  wakePhrase = defaultWakePhrase, silenceMs = 900, signal, onCommand,
+}: LocalContinuousOptions): SpeechRecognizer {
+  const phrase = normalizeWakePhrase(wakePhrase);
+  let inUse = false;
+  return {
+    async start({ onTranscript, onEnd }) {
+      if (inUse || signal?.aborted || !requireOptionalNativeModule('ExpoSpeechRecognition')) return null;
+      inUse = true;
+      try {
+        const { ExpoSpeechRecognitionModule: native } = await import('expo-speech-recognition');
+        if (!native.supportsOnDeviceRecognition() || !native.isRecognitionAvailable() ||
+          !(await native.getMicrophonePermissionsAsync()).granted || signal?.aborted ||
+          await native.getStateAsync() !== 'inactive' || signal?.aborted) {
+          inUse = false;
+          return null;
+        }
+        return startSession(native);
+      } catch (error) {
+        inUse = false;
+        throw error;
+      }
+
+      function startSession(native: typeof ExpoSpeechRecognitionModule) {
+        let closed = false;
+        let running = false;
+        let settling = false;
+        let failed = false;
+        let terminal = false;
+        let startedAt = 0;
+        let armedUntil = 0;
+        let retries = 0;
+        let lastPartial = '';
+        let lastFinal: { text: string; start: number } | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let acknowledgeStop: (() => void) | undefined;
+        let stopping: ReturnType<Capture['stop']> | undefined;
+
+        function begin() {
+          running = true;
+          settling = failed = false;
+          lastPartial = '';
+          lastFinal = undefined;
+          startedAt = Date.now();
+          native.start({
+            lang: 'en-US', continuous: true, interimResults: true, maxAlternatives: 1,
+            requiresOnDeviceRecognition: true, contextualStrings: [phrase],
+            recordingOptions: { persist: false },
+            iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth', 'mixWithOthers'] },
+          });
+        }
+
+        function stop() {
+          return stopping ??= (async () => {
+            closed = true;
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', cancel);
+            try {
+              if (running) {
+                await new Promise<void>(resolve => {
+                  timer = setTimeout(resolve, stopTimeoutMs);
+                  acknowledgeStop = resolve;
+                  native.abort();
+                });
+              }
+              return { transcript: null, uri: null };
+            } finally {
+              clearTimeout(timer);
+              listeners.forEach(listener => listener.remove());
+              inUse = false;
+            }
+          })();
+        }
+
+        function terminate() {
+          if (closed) return;
+          void stop().then(onEnd, onEnd);
+        }
+
+        function cancel() {
+          void stop().catch(() => {});
+        }
+
+        const listeners = [
+          native.addListener('result', ({ isFinal, results }) => {
+            const result = results[0];
+            const text = result?.transcript.trim();
+            if (!running || closed || failed || !text) return;
+            if (!isFinal) {
+              if (settling || text === lastPartial) return;
+              lastPartial = text;
+              clearTimeout(timer);
+              timer = setTimeout(() => {
+                settling = true;
+                timer = setTimeout(terminate, stopTimeoutMs);
+                native.stop();
+              }, silenceMs);
+              return;
+            }
+            const start = result.segments[0]?.startTimeMillis;
+            if (lastFinal && lastFinal.text === text && lastFinal.start === start) return;
+            if (!settling) clearTimeout(timer);
+            lastPartial = '';
+            lastFinal = start === undefined ? undefined : { text, start };
+            retries = 0;
+            const transcript: Transcript = {
+              text, words: result.segments.map(word => ({
+                text: word.segment, confidence: normalizeConfidence(word.confidence),
+              })),
+            };
+            const activated = afterWakePhrase(transcript, phrase);
+            const now = Date.now();
+            if (activated && !activated.text.trim()) {
+              armedUntil = now + 5000;
+              return;
+            }
+            const command = activated ?? (armedUntil > now ? transcript : null);
+            armedUntil = 0;
+            if (command) {
+              onTranscript(command.text);
+              onCommand(command);
+            }
+          }),
+          native.addListener('error', ({ error }) => {
+            if (!running || closed || error === 'no-speech' || error === 'speech-timeout') return;
+            failed = true;
+            armedUntil = 0;
+            terminal = permanentErrors.has(error);
+          }),
+          native.addListener('end', () => {
+            if (!running) return;
+            running = false;
+            clearTimeout(timer);
+            if (closed) { acknowledgeStop?.(); return; }
+            if (!failed && Date.now() - startedAt >= 10000) retries = 0;
+            if (terminal || retries >= 3) { terminate(); return; }
+            const delay = failed ? 1000 * 2 ** retries : 250;
+            retries++;
+            timer = setTimeout(() => {
+              if (closed) return;
+              try { begin(); } catch { terminate(); }
+            }, delay);
+          }),
+        ];
+
+        signal?.addEventListener('abort', cancel, { once: true });
+        try { begin(); } catch (error) { cancel(); throw error; }
+        return { stop };
+      }
+    },
+  };
+}

@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.endsWith('/src/voice/local-continuous.ios.ts')) {
+      if (specifier === 'expo' || specifier === 'expo-speech-recognition') {
+        return { url: `spotr-local-test:${specifier}`, shortCircuit: true };
+      }
+      if (specifier.startsWith('./') && !specifier.endsWith('.ts')) return next(`${specifier}.ts`, context);
+    }
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    const sources = {
+      'spotr-local-test:expo': 'export const requireOptionalNativeModule = () => true;',
+      'spotr-local-test:expo-speech-recognition': 'export const ExpoSpeechRecognitionModule = globalThis.__localSpeechTest;',
+    };
+    return sources[url] ? { format: 'module', source: sources[url], shortCircuit: true } : next(url, context);
+  },
+});
+
+const listeners = new Map();
+const emit = (event, data) => listeners.get(event)?.(data);
+const say = (transcript, isFinal = true, startTimeMillis = 0) => emit('result', { isFinal, results: [{
+  transcript, segments: transcript.split(' ').map(segment => ({ segment, startTimeMillis, confidence: 0.95 })),
+}] });
+const calls = { started: [], stopped: 0, aborted: 0 };
+globalThis.__localSpeechTest = {
+  supportsOnDeviceRecognition: () => true, isRecognitionAvailable: () => true,
+  getMicrophonePermissionsAsync: async () => ({ granted: true }),
+  getStateAsync: async () => 'inactive',
+  addListener(event, callback) {
+    listeners.set(event, callback);
+    return { remove: () => listeners.delete(event) };
+  },
+  start(options) { calls.started.push(options); },
+  stop() { calls.stopped++; },
+  abort() { calls.aborted++; emit('end'); },
+};
+
+const { createLocalContinuousRecognizer } = await import('../src/voice/local-continuous.ios.ts');
+const { createLocalContinuousRecognizer: createUnavailable } = await import('../src/voice/local-continuous.ts');
+
+async function start(t, options = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  calls.started = [];
+  calls.stopped = calls.aborted = 0;
+  const commands = [], shown = [];
+  let ended = 0;
+  const capture = await createLocalContinuousRecognizer({
+    silenceMs: 900, onCommand: command => commands.push(command.text), ...options,
+  }).start({ saveAudio: true, onTranscript: text => shown.push(text), onEnd: () => ended++ });
+  t.after(() => capture.stop());
+  return { capture, commands, shown, ended: () => ended };
+}
+
+test('only final, wake-gated commands are emitted, using the same tolerant matching as cloud', async t => {
+  const { commands, shown } = await start(t);
+  assert.equal(calls.started[0].requiresOnDeviceRecognition, true);
+  assert.equal(calls.started[0].continuous, true);
+  assert.deepEqual(calls.started[0].recordingOptions, { persist: false });
+  say('bench eight');
+  say('hey spotter bench', false);
+  assert.deepEqual(commands, []);
+  assert.deepEqual(shown, []);
+  say('hey spotter bench eight');
+  say('hey spotter bench eight');
+  say('bench ten');
+  assert.deepEqual(commands, ['bench eight']);
+  assert.deepEqual(shown, commands);
+});
+
+test('a configurable wake-only utterance arms only the next command and expires', async t => {
+  const { commands } = await start(t, { wakePhrase: 'hey coach' });
+  say('hey spotr bench eight');
+  say('hey coach');
+  say('squat five', true, 100);
+  say('squat six', true, 200);
+  say('hey coach', true, 300);
+  t.mock.timers.tick(5001);
+  say('squat seven', true, 400);
+  assert.deepEqual(commands, ['squat five']);
+});
+
+test('silence finalizes the current utterance and end restarts without closing the session', async t => {
+  const { commands, ended } = await start(t);
+  say('hey spotr bench', false);
+  t.mock.timers.tick(800);
+  say('hey spotr bench eight', false);
+  t.mock.timers.tick(899);
+  assert.equal(calls.stopped, 0);
+  t.mock.timers.tick(1);
+  assert.equal(calls.stopped, 1);
+  assert.deepEqual(commands, []);
+  say('hey spotr bench eight');
+  emit('end');
+  t.mock.timers.tick(250);
+  assert.equal(calls.started.length, 2);
+  say('hey spotr bench nine');
+  assert.deepEqual(commands, ['bench eight', 'bench nine']);
+  assert.equal(ended(), 0);
+});
+
+test('explicit stop discards unfinished speech and cancels a pending restart', async t => {
+  const { capture, commands, ended } = await start(t);
+  say('hey spotr bench eight', false);
+  emit('end');
+  const stopped = capture.stop();
+  assert.equal(capture.stop(), stopped);
+  assert.deepEqual(await stopped, { transcript: null, uri: null });
+  t.mock.timers.tick(1000);
+  assert.equal(calls.started.length, 1);
+  assert.equal(listeners.size, 0);
+  assert.deepEqual(commands, []);
+  assert.equal(ended(), 0);
+});
+
+test('an interruption disarms the pending wake phrase and stop aborts capture once', async t => {
+  const { capture, commands } = await start(t);
+  say('hey spotr');
+  emit('error', { error: 'interrupted' });
+  emit('end');
+  t.mock.timers.tick(1000);
+  say('bench eight');
+  await capture.stop();
+  await capture.stop();
+  assert.equal(calls.aborted, 1);
+  assert.deepEqual(commands, []);
+});
+
+test('the non-iOS implementation reports unavailable', async () => {
+  const recognizer = createUnavailable({ onCommand() { assert.fail(); } });
+  assert.equal(await recognizer.start({ saveAudio: false, onTranscript() {} }), null);
+});
