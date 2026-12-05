@@ -103,8 +103,7 @@ export function parseCommandResult(
     const scores = scored.slice(start, end).map(word => word.confidence);
     return scores.length && scores.every((value): value is number => value !== null) ? Math.min(...scores) : null;
   };
-  const explicitCorrection = /^(?:actually |no )|^(?:correct|change|make|update)\b/.test(request);
-  const correction = explicitCorrection || /^that was\b/.test(request);
+  const correction = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/.test(request);
   const metrics: Partial<Metrics> = {};
   const confidence: Parsed['confidence'] = {};
   const repsWords = new Set(['rep', 'reps', 'repetitions']);
@@ -143,7 +142,7 @@ export function parseCommandResult(
     metrics.reps = first.value;
     confidence.reps = score(first.from, first.to);
   } else return null;
-  if (explicitCorrection || (correction && !second)) return { intent: { kind: 'correct', metrics }, confidence };
+  if (correction) return { intent: { kind: 'correct', metrics }, confidence };
   return metrics.reps === undefined ? null : {
     intent: { kind: 'log', metrics: { ...metrics, reps: metrics.reps } }, confidence,
   };

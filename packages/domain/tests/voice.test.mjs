@@ -64,12 +64,15 @@ test('uses the first exact exercise name and returns options for genuinely ambig
 test('finds command intent and numeric confidence within natural sentences', () => {
   const metrics = { reps: 8, weight: { value: 60, unit: 'kg' } };
   for (const sentence of [
-    'ok that was 60 for 8 felt heavy', 'put me down for eight at sixty', 'I got sixty kilos for eight reps this time',
+    'put me down for eight at sixty', 'I got sixty kilos for eight reps this time',
     'I did eight reps with about sixty kilograms', 'uh log sixty kilograms eight reps please',
   ]) {
     assert.deepEqual(parse(sentence).intent, { kind: 'log', metrics }, sentence);
   }
   assert.deepEqual(parse('ok that was 60 for 8 felt heavy', [1, 2, 3, 94, 4, 97, 5, 6]).confidence, { weight: 94, reps: 97 });
+  assert.deepEqual(parse('ok that was 60 for 8 felt heavy').intent, { kind: 'correct', metrics });
+  assert.deepEqual(parse('that was 65 kg for 7').intent,
+    { kind: 'correct', metrics: { reps: 7, weight: { value: 65, unit: 'kg' } } });
   assert.deepEqual(parse('actually make that seven reps').intent, { kind: 'correct', metrics: { reps: 7 } });
   assert.deepEqual(parse('could you switch to bench press please').intent, { kind: 'start', exercise: bench });
   assert.deepEqual(parse('do the same again').intent, { kind: 'same' });
