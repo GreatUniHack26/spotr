@@ -21,10 +21,11 @@ export type WorkoutNativeOptions = {
     complete: (recording: boolean) => Promise<boolean>,
   ): Promise<void>;
   stopListening(): void | Promise<void>;
+  stopFeedback(): void;
 };
 
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<{
-  addListener(name: 'onStartWorkoutIntent' | 'onBackgroundWorkoutIntent', notify: () => void): { remove(): void };
+  addListener(name: 'onStartWorkoutIntent' | 'onBackgroundWorkoutIntent' | 'onAudioPlaybackInterrupted', notify: () => void): { remove(): void };
   consumeStartWorkoutIntent(): Promise<boolean>;
   hasHeadlessWorkoutRoot?(): Promise<boolean>;
   consumeBackgroundWorkoutIntent?(): Promise<string | null>;
@@ -46,6 +47,11 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
   const activeListening = options.listeningSessionStarted && options.phase !== 'idle';
   const listening = options.phase === 'recording' ? 'Listening' : options.phase === 'starting' ? 'Connecting' : 'Processing';
   const data = JSON.stringify(activeListening ? workoutActivity(options.state, listening, options.weightUnit) : null);
+
+  useEffect(() => {
+    const listener = native?.addListener('onAudioPlaybackInterrupted', () => current.current.stopFeedback());
+    return () => listener?.remove();
+  }, []);
 
   useEffect(() => {
     if (!native) return;

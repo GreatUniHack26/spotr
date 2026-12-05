@@ -3,6 +3,10 @@ import type { RestDuration } from '../restTimer';
 export type Preferences = { onboarded: boolean; feedbackEnabled: boolean; weightUnit: 'kg' | 'lb'; activated: boolean; restSeconds: RestDuration };
 export const defaultPreferences: Preferences = { onboarded: false, feedbackEnabled: true, weightUnit: 'kg', activated: false, restSeconds: 90 };
 
+export function shouldRequireActivation(platform: string, apiUrl?: string) {
+  return platform === 'ios' && !!apiUrl?.trim();
+}
+
 export function canFinishOnboarding(preferences: Preferences | null, activationRequired: boolean) {
   return !!preferences && (!activationRequired || preferences.activated);
 }

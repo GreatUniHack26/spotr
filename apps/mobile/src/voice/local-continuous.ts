@@ -5,6 +5,7 @@ export type LocalContinuousOptions = {
   wakePhrase?: string;
   silenceMs?: number;
   signal?: AbortSignal;
+  isFeedbackPlaying?(): boolean;
   onCommand(transcript: Transcript): void;
 };
 
