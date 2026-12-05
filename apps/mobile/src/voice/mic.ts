@@ -15,19 +15,22 @@ export const microphone: PcmInput = {
     recorder.onError(error => fail(new Error(error.message)));
     const callback = recorder.onAudioReady({ sampleRate, bufferLength: 1600, channelCount: 1 },
       ({ buffer }) => push(buffer.getChannelData(0)));
+    let stopped: Promise<void> | undefined;
     function stop() {
+      if (stopped) return stopped;
       AudioManager.observeAudioInterruptions(false);
       recorder.clearOnAudioReady();
       recorder.clearOnError();
-      void recorder.stop().finally(() => setAudioModeAsync({ allowsRecording: false })).catch(() => {});
+      stopped = recorder.stop().then(() => {}).finally(() => setAudioModeAsync({ allowsRecording: false }));
+      return stopped;
     }
     if (callback.status === 'error') {
-      stop();
+      await stop();
       throw new Error(callback.message);
     }
     const result = await recorder.start();
     if (result.status === 'error') {
-      stop();
+      await stop();
       throw new Error(result.message);
     }
     return stop;

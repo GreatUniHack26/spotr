@@ -282,7 +282,7 @@ function useWorkoutController() {
   async function stopVoice() {
     setListeningSessionStarted(false);
     if (realtime.current) {
-      realtime.current.stop();
+      await realtime.current.stop();
       return;
     }
     const session = capture.current;
@@ -314,12 +314,12 @@ function useWorkoutController() {
     voiceAbort.current?.abort();
     const session = capture.current;
     capture.current = null;
-    realtime.current?.stop(true);
+    const realtimeSession = realtime.current;
     realtime.current = null;
     realtimeLevel.current = 0;
     busy.current = true;
     setPhase('busy');
-    try { await session?.stop(true); } catch { /* Closing cancels an unsaved utterance. */ }
+    try { await Promise.all([session?.stop(true), realtimeSession?.stop(true)]); } catch { /* Closing cancels an unsaved utterance. */ }
     finally {
       if (generation === voiceGeneration.current && !startingCapture.current) {
         busy.current = false;
@@ -389,7 +389,7 @@ function useWorkoutController() {
         setStatus(error ? error.message : continuous ? 'Hands-free listening stopped.' : 'No speech recognized. Try again or type a command.');
       },
     });
-    if (generation !== voiceGeneration.current) { session.stop(true); return; }
+    if (generation !== voiceGeneration.current) { await session.stop(true); return; }
     realtime.current = session;
     setPhase('recording');
     if (continuous) busy.current = false;
