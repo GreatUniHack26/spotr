@@ -1,5 +1,5 @@
 import { Redirect, router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Back, Button, colors, Screen, s, Tabs, Wordmark } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
@@ -11,15 +11,13 @@ export default function WorkoutScreen() {
   const app = useWorkout();
   if (!app.preferences) return <Screen><Wordmark /><Text style={s.muted}>Getting your workout ready…</Text></Screen>;
   if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
-  const { state, phase } = app;
+  const { state } = app;
   const unit = app.preferences.weightUnit;
-  const recording = phase === 'recording';
   const sets = state?.sets.length ?? 0;
   return <Screen footer={<Tabs active="workout" />}>
-    <View style={s.header}><Wordmark /><Pressable accessibilityRole="button" onPress={() => router.push('/voice')} style={styles.voice}><Text style={[s.body, s.accent]}>{recording ? '● Voice active' : '◉ Voice'}</Text></Pressable></View>
+    <View style={s.header}><Wordmark /><Text style={[s.badge, s.numbers]}>{sets} saved {sets === 1 ? 'set' : 'sets'}</Text></View>
     <View style={s.spread}>
       <Text style={s.title} accessibilityRole="header">Workout</Text>
-      <Text style={[s.caption, s.numbers]}>{sets} saved {sets === 1 ? 'set' : 'sets'}</Text>
     </View>
     <RestCountdown />
     <Back label="Routines" />
@@ -41,5 +39,4 @@ export default function WorkoutScreen() {
 
 const styles = StyleSheet.create({
   empty: { paddingVertical: 24 },
-  voice: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: '#353538', backgroundColor: '#111113' },
 });

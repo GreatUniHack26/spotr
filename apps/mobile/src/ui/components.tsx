@@ -1,22 +1,36 @@
 import { Link, router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
+import { colors } from './colors';
+import { useMotion } from './Motion';
+import { VoiceButton } from './VoiceButton';
 
-export const colors = { ink: '#000000', text: '#F5F5F7', muted: '#A0A0A4', quiet: '#858589', lime: '#B4F22E', line: '#232325' };
+export { colors } from './colors';
 
 export function Wordmark() {
   return <Image source={require('../../assets/brand-wordmark.png')} style={{ width: 102, height: 32 }} resizeMode="contain" accessibilityLabel="spotr" />;
 }
 
 export function Screen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const hasFooter = !!footer;
+  useEffect(() => {
+    if (!hasFooter) return;
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => { show.remove(); hide.remove(); };
+  }, [hasFooter]);
   return <SafeAreaView style={s.page}>
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        {children}
-      </ScrollView>
-      {footer}
+      <View style={s.screenBody}>
+        <ScrollView contentContainerStyle={[s.content, hasFooter && s.overlayClearance]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          {children}
+        </ScrollView>
+        {hasFooter && !keyboardVisible && <View pointerEvents="box-none" style={s.overlayFrame}><VoiceButton /></View>}
+      </View>
+      {!keyboardVisible && footer}
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
@@ -37,15 +51,46 @@ export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' 
 }
 
 export function Tabs({ active }: { active: 'workout' | 'activity' | 'settings' }) {
-  return <Glass radius={999} style={s.tabBar}>
-    {([{ key: 'workout', href: '/', label: 'Workout' }, { key: 'activity', href: '/activity', label: 'Activity' },
-      { key: 'settings', href: '/settings', label: 'Settings' }] as const).map(tab =>
-      <Link key={tab.key} href={tab.href} replace asChild>
-        <Pressable accessibilityRole="tab" accessibilityState={{ selected: active === tab.key }} style={StyleSheet.flatten([s.tab, active === tab.key && s.activeTab])}>
+  const { reducedMotion, tabPosition } = useMotion();
+  const [width, setWidth] = useState(0);
+  const tabs = [{ key: 'workout', href: '/', label: 'Workout' }, { key: 'activity', href: '/activity', label: 'Activity' },
+    { key: 'settings', href: '/settings', label: 'Settings' }] as const;
+  const index = tabs.findIndex(tab => tab.key === active);
+  useEffect(() => {
+    if (reducedMotion) { tabPosition.stopAnimation(); tabPosition.setValue(index); return; }
+    const animation = Animated.spring(tabPosition, { toValue: index, speed: 20, bounciness: 3, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [index, reducedMotion, tabPosition]);
+  return <Glass radius={32} style={s.tabBar}>
+    <View style={s.tabTrack} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      <Animated.View pointerEvents="none" style={[s.tabIndicator, { width: width / 3, opacity: width ? 1 : 0,
+        transform: [{ translateX: Animated.multiply(tabPosition, width / 3) }] }]} />
+      {tabs.map((tab, i) => <Link key={tab.key} href={tab.href} replace asChild>
+        <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: active === tab.key }}
+          style={({ pressed }) => [s.tab, pressed && { opacity: 0.65 }]}>
+          <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [
+            { translateY: reducedMotion ? 0 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [0, -2, 0], extrapolate: 'clamp' }) },
+            { scale: reducedMotion ? 1 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [1, 1.08, 1], extrapolate: 'clamp' }) },
+          ] }}><TabIcon name={tab.key} selected={active === tab.key} /></Animated.View>
           <Text style={[s.tabText, active === tab.key && s.activeTabText]}>{tab.label}</Text>
         </Pressable>
       </Link>)}
+    </View>
   </Glass>;
+}
+
+function TabIcon({ name, selected }: { name: 'workout' | 'activity' | 'settings'; selected: boolean }) {
+  const color = selected ? colors.ink : colors.muted;
+  if (name === 'activity') return <View style={s.tabIcon}>{[9, 17, 12, 21].map((height, i) =>
+    <View key={i} style={{ width: 3, height, borderRadius: 2, backgroundColor: color, alignSelf: 'flex-end' }} />)}</View>;
+  if (name === 'settings') return <View style={[s.tabIcon, { flexDirection: 'column', gap: 5 }]}>{[6, 13, 5].map((left, i) =>
+    <View key={i} style={{ width: 22, height: 2, backgroundColor: color, borderRadius: 1 }}>
+      <View style={{ position: 'absolute', left, top: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
+    </View>)}</View>;
+  return <View style={s.tabIcon}><View style={{ position: 'absolute', width: 24, height: 3, backgroundColor: color }} />
+    {[10, 19, 19, 10].map((height, i) => <View key={i} style={{ width: 4, height, borderRadius: 1.5, backgroundColor: color }} />)}
+  </View>;
 }
 
 export function Waveform({ active = false }: { active?: boolean }) {
@@ -57,6 +102,9 @@ export function Waveform({ active = false }: { active?: boolean }) {
 
 export const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.ink },
+  screenBody: { flex: 1 },
+  overlayFrame: { position: 'absolute', top: 0, bottom: 0, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  overlayClearance: { paddingBottom: 128 },
   content: { flexGrow: 1, width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 16, paddingBottom: 28, gap: 24 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   display: { color: colors.text, fontSize: 46, lineHeight: 48, letterSpacing: -2.1, fontWeight: '600' },
@@ -69,7 +117,7 @@ export const s = StyleSheet.create({
   gap: { gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   spread: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  card: { padding: 24, gap: 20, borderRadius: 28, borderWidth: 1, borderColor: '#303033', backgroundColor: '#0D0D0F' },
+  card: { padding: 24, gap: 20, borderRadius: 28, borderWidth: 1, borderColor: '#252528', backgroundColor: '#101012' },
   divider: { height: 1, backgroundColor: colors.line },
   button: { minHeight: 56, paddingHorizontal: 22, paddingVertical: 16, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.lime },
   buttonText: { fontSize: 16, fontWeight: '600', color: '#000000', textAlign: 'center' },
@@ -81,10 +129,12 @@ export const s = StyleSheet.create({
   input: { color: colors.text, fontSize: 16, lineHeight: 22, minHeight: 54, padding: 16, borderWidth: 1, borderColor: '#454549', borderRadius: 24, backgroundColor: '#101012' },
   numbers: { fontVariant: ['tabular-nums'] },
   badge: { color: colors.muted, fontSize: 12, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: '#353538', borderRadius: 999, overflow: 'hidden' },
-  tabBar: { alignSelf: 'center', width: '94%', maxWidth: 512, flexDirection: 'row', padding: 6, marginBottom: Platform.OS === 'web' ? 16 : 8 },
-  tab: { flex: 1, minHeight: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 12 },
-  activeTab: { backgroundColor: '#F5F5F7' },
-  tabText: { fontSize: 14, fontWeight: '500', color: colors.muted },
+  tabBar: { alignSelf: 'center', width: '90%', maxWidth: 480, padding: 5, marginBottom: Platform.OS === 'web' ? 16 : 8, backgroundColor: '#141416' },
+  tabTrack: { flexDirection: 'row' },
+  tabIndicator: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 27, backgroundColor: '#F5F5F7' },
+  tab: { flex: 1, minHeight: 60, borderRadius: 27, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4, paddingVertical: 9 },
+  tabIcon: { width: 24, height: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  tabText: { fontSize: 11, lineHeight: 15, fontWeight: '600', color: colors.muted },
   activeTabText: { color: '#000000' },
   wave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 44, gap: 4 },
 });

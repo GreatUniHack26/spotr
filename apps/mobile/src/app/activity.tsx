@@ -24,9 +24,9 @@ export default function Activity() {
   const actions = recentWorkoutActions(app.events);
   return <Screen footer={<Tabs active="activity" />}>
     <Back label="Workout" />
-    <View style={s.gap}><Text style={s.title} accessibilityRole="header">Every set counts.</Text><Text style={s.muted}>Your recent activity, saved on this device.</Text></View>
+    <View style={s.gap}><Text style={s.title} accessibilityRole="header">Activity</Text><Text style={s.muted}>Your recent activity, saved on this device.</Text></View>
     {app.phase === 'recording' && <Button label="Stop listening" onPress={() => { void app.stopVoice(); }} />}
-    {!actions.length ? <View style={[s.card, { marginTop: 24 }]}><Text style={s.heading}>Nothing logged. Yet.</Text>
+    {!actions.length ? <View style={s.card}><Text style={s.heading}>No activity yet</Text>
       <Text style={s.muted}>Start an exercise on the Workout tab. Your sets and corrections will show up here.</Text></View> :
       actions.map(event => <View key={event.id} style={s.gap}>
         <Text style={s.body}>{eventLabel(event)}</Text>

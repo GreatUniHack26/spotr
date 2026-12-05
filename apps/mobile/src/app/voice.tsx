@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Wordmark } from '../ui/components';
 import { VoiceOrb } from '../ui/VoiceOrb';
+import { VoiceWave } from '../ui/VoiceWave';
 import { Glass } from '../ui/Glass';
 import { canOpenWorkout } from '../ui/preferences';
 import { RestCountdown } from '../ui/RestCountdown';
@@ -79,7 +80,7 @@ function VoiceControls({ app, preferences }: {
           </Glass>
           <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Mute microphone' : 'Start listening'} accessibilityState={{ selected: recording, disabled: leaving || app.voiceDisabled }} disabled={leaving || app.voiceDisabled}
             onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={[styles.circle, styles.mic, recording && styles.activeMic]}>
-            <Text style={[styles.icon, recording && { color: colors.ink }]}>{recording ? 'Ⅱ' : '●'}</Text>
+            {recording ? <Text style={[styles.icon, { color: colors.ink }]}>Ⅱ</Text> : <VoiceWave size={22} busy={starting || processing} />}
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="End voice session" disabled={leaving} onPress={() => { void leave(); }} style={[styles.circle, styles.end]}><Text style={styles.icon}>✕</Text></Pressable>
         </View>
@@ -108,7 +109,7 @@ const styles = StyleSheet.create({
   inputPill: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center' },
   input: { flex: 1, minWidth: 0, color: colors.text, fontSize: 15, minHeight: 54, paddingLeft: 16 },
   circle: { width: 44, height: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151517', borderWidth: 1, borderColor: '#353538' },
-  mic: { width: 54, height: 54 },
+  mic: { width: 54, height: 54, backgroundColor: '#F5F5F7', borderColor: '#B6B8BC' },
   activeMic: { backgroundColor: colors.lime, borderColor: colors.lime },
   end: { width: 54, height: 54, backgroundColor: '#252528' },
   icon: { fontSize: 22, color: colors.text },
