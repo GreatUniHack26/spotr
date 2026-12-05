@@ -123,7 +123,7 @@ test('finishing a plan for a named day fills the draft instead of logging a set'
   assert.deepEqual(day.exercises.map(({ exercise, sets, reps }) => [exercise.name, sets, reps]), [['Barbell Bench Press - Medium Grip', 3, 8]]);
 });
 
-test('questions never start the saved plan', () => {
+test('information questions never start the saved plan', () => {
   for (const text of [
     'What exercises do I have in my training split?',
     'Which day should I start in my plan',
@@ -132,9 +132,19 @@ test('questions never start the saved plan', () => {
     'Why start my plan',
     'Do I start my plan',
     'Does this start my plan',
-    'Start my plan?',
   ]) assert.equal(planAction(text), null, text);
   assert.equal(planAction('Start my training split')?.kind, 'start');
+});
+
+test('polite workout requests still run when punctuated as questions', () => {
+  for (const text of [
+    "Could you start today's workout?",
+    'Can you please begin day two?',
+    'Would you start my training split?',
+    'Please start my plan?',
+    'Start my plan?',
+  ]) assert.equal(planAction(text)?.kind, 'start', text);
+  assert.equal(planAction('Could you please finish my workout?')?.kind, 'finish');
 });
 
 test('reporting a routine performed on a named day never completes an open plan', () => {
@@ -185,6 +195,20 @@ test('an explicit workout plan for a named day fills the draft', () => {
   assert.equal(reply.plan.days[0].name, 'Monday');
   assert.equal(reply.plan.days[0].exercises[0].sets, 3);
   assert.equal(turn('I completed my workout plan: bench press 3x8', initial.draft)?.kind, 'save');
+});
+
+test('a named plan completion takes its name and parses the details after the colon', () => {
+  const initial = turn('Make a one day plan called Original');
+  for (const [object, name, detail, day] of [
+    ['workout plan called', 'Strength', 'bench press 3x8', 'Day 1'],
+    ['training split named', 'Monday Strength', 'Tuesday: bench press 3x8', 'Tuesday'],
+  ]) {
+    const reply = turn(`I finished my ${object} ${name}: ${detail}`, initial.draft);
+    assert.equal(reply?.kind, 'save', object);
+    assert.equal(reply.plan.name, name);
+    assert.equal(reply.plan.days[0].name, day);
+    assert.deepEqual(reply.plan.days[0].exercises.map(({ sets, reps }) => [sets, reps]), [[3, 8]]);
+  }
 });
 
 test('a gerund can introduce the plan object in a draft answer', () => {

@@ -23,6 +23,7 @@ const cancelPlan = new RegExp(`^(?:please\\s+)?(?:cancel|discard|forget|never mi
 const savedPlanReference = new RegExp(`\\b(?:today's (?:session|workout)|(?:the |my )?(?:next|saved|planned) (?:session|workout|day)|(?:my|the|today's) ${planNoun.source})\\b`, 'i');
 const afterWorkoutReport = /^(?:i|we)\s+(?:finished|completed)\s+(?:(?:my|our|the|this)\s+)?(?:workout|session)\s*[,;.!]\s*(?:and\s+)?(.+)$/i;
 const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
+const nameBeforeDetails = new RegExp(`${planName.source}\\s*:`, 'i');
 const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(?:(?:to\s+)?(failure)|(\d+)(?:\s*(?:-|–|to)\s*(\d+))?(?:\s*reps?)?)(?![\d.])\b/i;
 const getTarget = (text: string) => {
   const match = targetPattern.exec(text);
@@ -73,16 +74,21 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
   if (nextRequest && requestedPlanEnd(nextRequest) !== undefined) {
     return planConversation(nextRequest, previous, catalogue);
   }
-  const text = numeric(raw).trim();
-  const requestEnd = requestedPlanEnd(text);
-  if (requestEnd === undefined && loggingRequest.test(text)) return null;
-  const isPlanTarget = targetPattern.test(text);
-  const describedPlan = planObject.exec(text);
+  const normalized = numeric(raw).trim();
+  const requestEnd = requestedPlanEnd(normalized);
+  if (requestEnd === undefined && loggingRequest.test(normalized)) return null;
+  const describedPlan = planObject.exec(normalized);
+  const detail = describedPlan ? normalized.slice(describedPlan[0].length) : '';
+  const named = nameBeforeDetails.exec(detail);
+  const title = named && !detail.slice(0, named.index).trim() ? named : null;
   if (describedPlan && /^(?:finished|completed)$/.test(describedPlan[1]) && !describedPlan[2]) {
-    const detail = text.slice(describedPlan[0].length);
-    const explicitPlanContents = describedPlan[3] === 'plan' && /^\s*:/.test(detail);
+    const explicitPlanContents = title || (describedPlan[3] === 'plan' && /^\s*:/.test(detail));
     if (!explicitPlanContents && !plannedDay.test(detail)) return null;
   }
+  const text = describedPlan && title
+    ? `${describedPlan[0]}: ${detail.slice(title.index + title[0].length).trimStart()}`
+    : normalized;
+  const isPlanTarget = targetPattern.test(text);
   if (!describedPlan && pastPerformance.test(text)) return null;
   const requested = requestEnd !== undefined;
   if (!describedPlan && !requested && (mentionsCreation.test(text) || describesPlanForMe.test(text))) return null;
@@ -105,7 +111,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
   })) } : { name: 'Workout plan', days: [] };
   const splitName = /\bpush[\s/,-]+pull[\s/,-]+legs\b/i.test(text) ? 'Push / Pull / Legs' :
     /\bupper[\s/,-]+lower\b/i.test(text) ? 'Upper / Lower' : /\bfull[- ]body\b/i.test(text) ? 'Full body' : undefined;
-  const name = planName.exec(raw)?.[1].trim();
+  const name = (title ? nameBeforeDetails : planName).exec(raw)?.[1].trim();
   if (name) draft.name = name;
   else if (creating && splitName) draft.name = splitName;
   const countPattern = /\b(\d+)\s*[- ]?\s*days?\b(?:\s+(?:a|per|each)\s+week)?/i;
@@ -165,13 +171,14 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
 export function planAction(raw: string) {
   const text = numeric(raw).replace(/’/g, "'").trim();
   if (negated(text) || loggingRequest.test(text)) return null;
-  if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(text)) {
+  const action = text.replace(/^(?:(?:(?:can|could|would)\s+you|let's|i want to|i'd like to)\s+)?(?:please\s+)?/, '');
+  if (/^(?:what|which|how|when|why|do\s+(?:i|you|we|they)|does)\b/.test(action)) return null;
+  if (/^(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(action)) {
     return { kind: 'finish' } as const;
   }
-  if (/^(?:what|which|how|when|why|do\s+i|does)\b|\?$/.test(text)) return null;
-  if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
-  const day = /\bday\s+(\d+)\b/.exec(text);
-  const label = new RegExp(`\\b(${weekdays}|${splits})\\s+(?:day|session|workout)\\b`).exec(text)?.[1];
-  if (!day && !label && !savedPlanReference.test(text)) return null;
+  if (!/^(?:start|begin|do|run|(?:(?:i'm|i am)\s+)?ready for)\b/.test(action)) return null;
+  const day = /\bday\s+(\d+)\b/.exec(action);
+  const label = new RegExp(`\\b(${weekdays}|${splits})\\s+(?:day|session|workout)\\b`).exec(action)?.[1];
+  if (!day && !label && !savedPlanReference.test(action)) return null;
   return { kind: 'start', index: day ? Number(day[1]) - 1 : undefined, label } as const;
 }
