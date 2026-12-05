@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { feedback, type Haptic } from './haptics';
 
@@ -33,15 +33,17 @@ export const MotionPressable = forwardRef<ComponentRef<typeof Pressable>, Pressa
     onPress={event => { if (haptic) feedback(haptic); onPress?.(event); }} />;
 });
 
-export function MotionEntry({ children, style, trigger }: { children: ReactNode; style?: StyleProp<ViewStyle>; trigger?: string | number }) {
+export type SlideDirection = 'forward' | 'back';
+export function MotionEntry({ children, style, trigger, direction }: { children: ReactNode; style?: StyleProp<ViewStyle>; trigger?: string | number; direction?: SlideDirection }) {
   const reduce = useReducedMotion();
-  const [progress] = useState(() => new Animated.Value(1));
-  useEffect(() => {
+  const [progress] = useState(() => new Animated.Value(reduce ? 1 : 0));
+  useLayoutEffect(() => {
     if (reduce) { progress.setValue(1); return; }
     progress.setValue(0);
-    const animation = Animated.timing(progress, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true, isInteraction: false });
+    const animation = Animated.timing(progress, { toValue: 1, duration: direction ? 360 : 260, easing: Easing.out(Easing.cubic), useNativeDriver: true, isInteraction: false });
     animation.start();
     return () => animation.stop();
-  }, [progress, reduce, trigger]);
-  return <Animated.View style={[style, { opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
+  }, [direction, progress, reduce, trigger]);
+  const offset = progress.interpolate({ inputRange: [0, 1], outputRange: [direction === 'back' ? -32 : direction ? 32 : 8, 0] });
+  return <Animated.View style={[style, { opacity: progress, transform: [direction ? { translateX: offset } : { translateY: offset }] }]}>{children}</Animated.View>;
 }

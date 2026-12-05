@@ -22,7 +22,7 @@ const initial: VoicePermission = { status: 'undetermined', canAskAgain: true };
 const label = (value: VoicePermission) => ({ undetermined: 'Not enabled', granted: 'Allowed', denied: 'Blocked', unavailable: 'Unavailable' })[value.status];
 const silence = () => 0;
 export default function Onboarding() {
-  const { step: parameter } = useLocalSearchParams<{ step?: string }>();
+  const { step: parameter, direction } = useLocalSearchParams<{ step?: string; direction?: string }>();
   const app = useWorkout();
   const unitGroup = useId();
   const { preferences, updatePreferences, onboardingSound: sound, setOnboardingSound: setSound, setOnboardingPermissions: remember, rememberOnboardingStep } = app;
@@ -73,10 +73,10 @@ export default function Onboarding() {
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
     return () => { active = false; subscription.remove(); };
   }, [savePermission, step]);
-  function next() { setNotice(''); router.replace({ pathname: '/onboarding', params: { step: String(position + 1) } }); }
+  function next() { setNotice(''); router.replace({ pathname: '/onboarding', params: { step: String(position + 1), direction: 'forward' } }); }
   function back() {
     setNotice('');
-    if (position > 1) router.replace({ pathname: '/onboarding', params: { step: String(position - 1) } });
+    if (position > 1) router.replace({ pathname: '/onboarding', params: { step: String(position - 1), direction: 'back' } });
     else { setSound(preferences?.feedbackEnabled ?? true); router.replace('/settings'); }
   }
   async function activate() {
@@ -127,7 +127,7 @@ export default function Onboarding() {
     finally { busy.current = false; setSaving(false); }
   }
   const ready = mic.status === 'granted' && speech.status === 'granted';
-  if (step === 6) return <VoiceCheckStep step={position} total={lastStep} ready={ready} checking={checking} next={next} back={back} />;
+  if (step === 6) return <VoiceCheckStep step={position} total={lastStep} direction={direction === 'back' ? 'back' : 'forward'} ready={ready} checking={checking} next={next} back={back} />;
   const canFinish = canFinishOnboarding(preferences, app.activationRequired);
   const activationButton = preferences?.activated ? 'Continue' : saving ? 'Activating…' : redeemed ? 'Retry saving' : 'Activate';
   const permissionButton = requesting ? 'Waiting for permission…' : checking ? 'Checking…' : ['granted', 'unavailable'].includes(permission.status) ? 'Continue' : permission.status === 'denied' && !permission.canAskAgain ? Platform.OS === 'web' ? 'Check again' : 'Open Settings' : kind === 'microphone' ? 'Allow microphone' : 'Allow speech recognition';
@@ -139,7 +139,7 @@ export default function Onboarding() {
     {!!kind && permission.status === 'denied' && Platform.OS !== 'web' && <Button label="Check again" secondary disabled={requesting} onPress={() => { void requestPermission(false); }} />}
     {step === 8 && ready && <Button label="Open voice" secondary disabled={saving || !canFinish} onPress={() => { void finish(true); }} />}
   </View>;
-  return <OnboardingFrame step={position} total={lastStep} footer={footer} onBack={position > 1 || canOpenWorkout(preferences, app.activationRequired) ? back : undefined} backDisabled={requesting || saving || (redeemed && !preferences?.activated)}>
+  return <OnboardingFrame step={position} total={lastStep} direction={direction === 'back' ? 'back' : 'forward'} footer={footer} onBack={position > 1 || canOpenWorkout(preferences, app.activationRequired) ? back : undefined} backDisabled={requesting || saving || (redeemed && !preferences?.activated)}>
     {step === 1 ? <>
       <VoiceOrb active={false} readLevel={silence} compact />
       <Text style={s.display} accessibilityRole="header">Set up spotr</Text>

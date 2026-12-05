@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, Screen, s, Wordmark } from './components';
-import { MotionEntry, MotionPressable as Pressable } from './motion';
+import { MotionEntry, MotionPressable as Pressable, type SlideDirection } from './motion';
 
-export function OnboardingFrame({ step, total = 8, children, footer, onBack, backDisabled = false }: { step: number; total?: number; children: ReactNode; footer: ReactNode; onBack?: () => void; backDisabled?: boolean }) {
-  return <Screen footer={footer}>
+export function OnboardingFrame({ step, total = 8, children, footer, onBack, backDisabled = false, direction = 'forward' }: { step: number; total?: number; children: ReactNode; footer: ReactNode; onBack?: () => void; backDisabled?: boolean; direction?: SlideDirection }) {
+  return <Screen footer={<MotionEntry trigger={step}>{footer}</MotionEntry>}>
     <View style={s.header}><Wordmark />{onBack && <Pressable accessibilityRole="button" accessibilityLabel="Back" disabled={backDisabled} style={s.back} onPress={onBack}><Text style={s.body}>‹ Back</Text></Pressable>}</View>
-    <View style={styles.progress} accessibilityLabel={`Onboarding step ${step} of ${total}`}>{Array.from({ length: total }, (_, i) => <View key={i} style={[styles.segment, i < step && { backgroundColor: colors.lime }]} />)}</View>
-    <MotionEntry trigger={step} style={{ gap: 24 }}>{children}</MotionEntry>
+    <View accessible accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: total, now: step }} style={styles.progress} accessibilityLabel={`Onboarding step ${step} of ${total}`}>{Array.from({ length: total }, (_, i) => <View key={i} style={[styles.segment, i < step && { backgroundColor: colors.lime }]} />)}</View>
+    <MotionEntry trigger={step} direction={direction} style={{ gap: 24 }}>{children}</MotionEntry>
   </Screen>;
 }
 export const onboardingStyles = StyleSheet.create({
