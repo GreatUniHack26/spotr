@@ -479,7 +479,11 @@ export function parseCommandResult(
   } else return null;
   const unitConfidence = first.unit ? { weightUnitConfidence: score(first.to, first.to + 1) } : {};
   if (correction) return { intent: { kind: 'correct', metrics }, confidence, ...unitConfidence, ...coverage };
-  if (explicitSingleSet && words.includes('to', quantities.at(-1)!.to) && !named?.options.length) return { options: [] };
+  if (explicitSingleSet && !named?.options.length) {
+    const suffix = normalizeRequest(words.slice(Math.max(first.to, second?.to ?? 0)).join(' '));
+    const targets = suffix.split(/\bto\b/).slice(1);
+    if (targets.some(target => !/^(?:(?:near|technical|muscular) )?failure$/.test(target.trim()))) return { options: [] };
+  }
   if (addSet) {
     const [left, right] = quantities;
     const end = (right ?? left).to;

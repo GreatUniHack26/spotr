@@ -15,6 +15,15 @@ test('adding a single set to an unresolved exercise never logs on the active exe
   }
 });
 
+test('single-set effort phrases do not supply an exercise target', () => {
+  for (const effort of ['failure', 'near failure', 'technical failure', 'muscular failure']) {
+    const text = `Add one set of eight reps to ${effort}`;
+    assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } }, text);
+  }
+  assert.deepEqual(parseCommandResult({ text: 'Add one set of eight reps to moon jumps to failure' }, [bench]), { options: [] });
+  assert.deepEqual(parseCommandResult({ text: 'Add one set of eight reps to failure press' }, [bench]), { options: [] });
+});
+
 test('recognizes the core commands and ignores confidence on non-numeric words', () => {
   assert.deepEqual(parse('start bench press').intent, { kind: 'start', exercise: bench });
   assert.equal(parse('start workout').intent.kind, 'start');
