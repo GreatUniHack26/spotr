@@ -25,7 +25,7 @@ const mentionsCreation = new RegExp(`\\b(?:${createVerb}|created|made|built|desi
 const requestsPlan = (text: string) => planNoun.test(text) && (addressedRequest.test(text) || planForMe.test(text));
 const nameCapture = /["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/;
 const planName = new RegExp(`\\b(?:called|named)\\s+${nameCapture.source}`, 'i');
-const namedPlan = new RegExp(`\\b(plan|routine|workout schedule)\\s+${planName.source}`, 'i');
+const namedPlan = new RegExp(`\\b(plan|routine|workout schedule)(?:\\s*,\\s*|\\s+)${planName.source}`, 'i');
 const renamePlan = new RegExp(`^(?:(?:can|could|would|will) you\\s+|please\\s+)*(?:name|call|rename)\\s+(?:(?:the|my|our|this|current)\\s+)*(?:(?:workout|training)\\s+)?(?:plan|routine|workout)\\s+(?:(?:as|to)\\s+)?${nameCapture.source}`, 'i');
 const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
 const getTarget = (text: string) => {

@@ -222,3 +222,9 @@ test('day counts inside a plan name do not change the schedule', () => {
 test('recognizes a polite finish request with a punctuation separator', () => {
   assert.deepEqual(planAction('Finish my workout, please'), { kind: 'finish' });
 });
+
+test('recognizes a plan name after a comma', () => {
+  const reply = turn('Create a workout plan, called Push Day');
+  assert.equal(reply?.kind, 'ask');
+  assert.deepEqual(reply.draft, { name: 'Push Day', days: [] });
+});
