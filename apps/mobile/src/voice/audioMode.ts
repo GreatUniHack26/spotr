@@ -1,4 +1,4 @@
-import { setAudioModeAsync } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { Platform, TurboModuleRegistry } from 'react-native';
 import { loadNative } from './local';
 
@@ -37,5 +37,20 @@ export async function duckAudio(kind: 'clip' | 'speech', isListening: () => bool
   await setAudioModeAsync({
     allowsRecording: isListening(), playsInSilentMode: true, interruptionMode: 'duckOthers',
   });
-  return () => mixAudio(isListening());
+  const restore = () => mixAudio(isListening());
+  if (Platform.OS !== 'android' || kind !== 'speech') return restore;
+
+  // Expo Go lacks AudioAPIModule. Hold Expo Audio focus without playing a source while system TTS speaks.
+  let focusPlayer: ReturnType<typeof createAudioPlayer> | undefined;
+  const releaseFocus = async () => {
+    try { focusPlayer?.remove(); } finally { await restore(); }
+  };
+  try {
+    focusPlayer = createAudioPlayer(null, { keepAudioSessionActive: true });
+    focusPlayer.play();
+  } catch (error) {
+    await releaseFocus();
+    throw error;
+  }
+  return releaseFocus;
 }
