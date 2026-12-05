@@ -82,7 +82,7 @@ export function ExercisePicker() {
         <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Search exercises" placeholder="Search exercises" placeholderTextColor={colors.quiet} style={s.input} autoCorrect={false} />
         <FlatList data={results} keyExtractor={exercise => exercise.id} keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}
           renderItem={({ item: exercise }) => <Pressable accessibilityRole="button" disabled={app.disabled} style={styles.option}
-            onPress={() => { setOpen(false); void app.submit(`start ${exercise.name}`); }}><Text style={[s.body, { flex: 1 }]}>{exercise.name}</Text><Text style={s.muted}>＋</Text></Pressable>}
+            onPress={() => { setOpen(false); void app.submitIntent({ kind: 'start', exercise }); }}><Text style={[s.body, { flex: 1 }]}>{exercise.name}</Text><Text style={s.muted}>＋</Text></Pressable>}
           ListEmptyComponent={<Text style={s.muted}>No matching exercise. Try another name.</Text>} />
       </View></View>
     </Modal>

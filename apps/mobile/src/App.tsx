@@ -485,6 +485,20 @@ function useWorkoutController() {
     }
   }
 
+  async function submitIntent(intent: Intent) {
+    if (!workout || busy.current || pending) return;
+    busy.current = true;
+    setPhase('busy');
+    stopFeedback();
+    try {
+      setTranscript(describe(intent));
+      setParsed({ command: { intent, confidence: {} }, source: 'manual' });
+      setEvents(await commitCommand(workout.store, workout.commands, intent, 'manual', 'confirmed'));
+      setStatus('Saved on this device.');
+    } catch (error) { setStatus(message(error)); }
+    finally { busy.current = false; setPhase(realtime.current ? 'recording' : 'idle'); }
+  }
+
   async function accept() {
     if (!pending || busy.current) return;
     busy.current = true;
@@ -546,7 +560,7 @@ function useWorkoutController() {
       try { await saveWakePhrase(phrase); setWakePhrase(phrase); setWakeInput(phrase); setStatus('Wake phrase saved.'); }
       catch (error) { setStatus(message(error)); }
     },
-    submit, accept, startVoice, stopVoice, endVoice,
+    submit, submitIntent, accept, startVoice, stopVoice, endVoice,
     readMicLevel() {
       if (phase !== 'recording') return 0;
       if (realtime.current) return realtimeLevel.current;
