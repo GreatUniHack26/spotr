@@ -7,6 +7,8 @@ test('only explicit spoken answers resolve a save, never another exercise comman
   assert.equal(confirmationReply('Discard it!'), 'discard');
   assert.equal(confirmationReply('start bench press'), null);
   assert.equal(confirmationReply('did you mean confirm'), null);
+  assert.equal(confirmationReply('Yes, 8'), null);
+  assert.equal(confirmationReply('No, 18'), null);
 });
 
 test('renewal requires continuous mode and a normal-duration provider expiry', () => {
