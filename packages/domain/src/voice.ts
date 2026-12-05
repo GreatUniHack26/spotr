@@ -19,6 +19,7 @@ export type Transcript = { text: string; words?: readonly Word[]; recognition?: 
 export type Parsed = {
   intent: Intent;
   confidence: { reps?: number | null; weight?: number | null; command?: number };
+  partialConfidence?: true;
   inferredCorrection?: true;
   exerciseNeedsConfirmation?: true;
 };
@@ -124,22 +125,27 @@ export function parseCommandResult(
   if (/\b(?:don t|do not|didn t|not|never)\b/.test(request)) return null;
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
   const aligned = scored.map(word => word.text).join(' ') === text;
+  const coverage: Pick<Parsed, 'partialConfidence'> = {};
   const score = (start: number, end: number) => {
     if (!aligned) return null;
     const scores = scored.slice(start, end).map(word => word.confidence);
     const known = scores.filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
-    return known.length && (transcript.recognition === 'on_device' || known.length === scores.length)
-      ? Math.min(...known) : null;
+    if (!known.length) return null;
+    if (known.length !== scores.length) {
+      if (transcript.recognition !== 'on_device') return null;
+      coverage.partialConfidence = true;
+    }
+    return Math.min(...known);
   };
-  const actionConfidence = (): Parsed['confidence'] => {
+  const action = (intent: Intent): Parsed => {
     const command = score(0, words.length);
-    return command === null ? {} : { command };
+    return { intent, confidence: command === null ? {} : { command }, ...coverage };
   };
-  if (request === 'undo' || request === 'scratch that') return { intent: { kind: 'undo' }, confidence: actionConfidence() };
-  if (/^undo (?:last )?set$/.test(request)) return { intent: { kind: 'undo', target: 'set' }, confidence: actionConfidence() };
+  if (request === 'undo' || request === 'scratch that') return action({ kind: 'undo' });
+  if (/^undo (?:last )?set$/.test(request)) return action({ kind: 'undo', target: 'set' });
   if (/^(?:undo|scratch|take that back|remove|delete)\b/.test(request)) return null;
   if (/^(?:(?:do|log|repeat) (?:the )?)?same(?: set)? again$|^repeat (?:that|the last set)$/.test(request)) {
-    return { intent: { kind: 'same' }, confidence: actionConfidence() };
+    return action({ kind: 'same' });
   }
   const startMatch = /^(?:start|begin|switch to|move on to|moving on to) (?:exercise )?(.+)$/.exec(request);
   if (startMatch) {
@@ -224,13 +230,13 @@ export function parseCommandResult(
     if (field === 'reps') metrics.reps = first.value;
     else metrics.weight = { value: first.value, unit: previous?.weight?.unit ?? defaultUnit };
     confidence[field] = score(first.from, first.to);
-    return { intent: { kind: 'correct', metrics }, confidence, inferredCorrection: true };
+    return { intent: { kind: 'correct', metrics }, confidence, ...coverage, inferredCorrection: true };
   } else if (Number.isSafeInteger(first.value) && first.value > 0 &&
     !first.unit && (first.reps || (permitsBareCount && bareCount === words.slice(first.from, first.to).join(' ')))) {
     metrics.reps = first.value;
     confidence.reps = score(first.from, first.to);
   } else return null;
-  if (correction) return { intent: { kind: 'correct', metrics }, confidence };
+  if (correction) return { intent: { kind: 'correct', metrics }, confidence, ...coverage };
   if (named && named.options.length > 1) return { options: named.options };
   const exercise = named?.options[0];
   const exerciseNeedsConfirmation = named && words.some((word, i) => exerciseQualifier.test(word) &&
@@ -238,6 +244,7 @@ export function parseCommandResult(
       (words[i - 1] === 'with' && named.covered.has(i - 2))));
   return metrics.reps === undefined ? null : {
     intent: { kind: 'log', metrics: { ...metrics, reps: metrics.reps }, ...(exercise && { exercise }) }, confidence,
+    ...coverage,
     ...(exerciseNeedsConfirmation && { exerciseNeedsConfirmation: true }),
   };
 }
@@ -258,7 +265,7 @@ export function decide(parsed: Parsed, previous?: Metrics, config = defaultConfi
   const known = scores.filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
   const score = Math.min(...known);
   if (score < config.confirmAt) return 'reask';
-  if (known.length !== scores.length || needsReview(parsed, previous, config)) return 'confirm';
+  if (known.length !== scores.length || parsed.partialConfidence || needsReview(parsed, previous, config)) return 'confirm';
   return score < config.checkAt ? 'confirm' : score <= config.beepAbove ? 'check_me' : 'beep';
 }
 
