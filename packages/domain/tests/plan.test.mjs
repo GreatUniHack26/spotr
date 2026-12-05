@@ -82,3 +82,13 @@ test('starts a fresh draft when asked for a different named plan', () => {
   assert.match(reply.prompt, /Which exercises/);
   assert.equal(reply.draft.days.length, 0);
 });
+
+test('a comma-separated target answers the pending draft rather than logging reps', () => {
+  const initial = turn('Create a one day plan with bench press');
+  assert.match(initial.prompt, /How many sets and reps/);
+  const text = '3 sets, 8 reps';
+  assert.equal(parseCommand({ text }, defaultExerciseCatalogue)?.intent.kind, 'log');
+  const reply = turn(text, initial.draft);
+  assert.equal(reply?.kind, 'save');
+  assert.deepEqual(reply.plan.days[0].exercises.map(item => [item.sets, item.reps]), [[3, 8]]);
+});

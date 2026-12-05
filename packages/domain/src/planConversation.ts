@@ -16,7 +16,7 @@ const negated = (text: string) => /\b(?:don't|don’t|do not|not|never)\b/i.test
 const planNoun = /\b(?:plan|routine|(?:weekly|\d+[- ]day) workout schedule)\b/i;
 const create = /\b(?:create|make|build|design|set up|put together|plan out|save|give me|help me with|i (?:need|want|would like)|i['’]d like)\b/i;
 const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
-const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and))?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
+const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
 const getTarget = (text: string) => {
   const match = targetPattern.exec(text);
   if (!match) return undefined;
@@ -31,7 +31,7 @@ function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[
   let corrections = day.unknown.length;
   const each = /\b(?:for each|each|for all of them|for all)\s*\.?$/i.test(cleaned);
   const common = each ? getTarget(cleaned) : undefined;
-  const exercises = cleaned.replace(new RegExp(targetPattern.source, 'gi'), target => target.replace(/\band\b/i, 'of'));
+  const exercises = cleaned.replace(new RegExp(targetPattern.source, 'gi'), target => target.replace(/\s*(?:\band\b|,)\s*/i, ' of '));
   for (const piece of exercises.replace(/\b(?:for each|each|for all of them|for all)\s*\.?$/i, '').split(/[,;\n]|\s+(?:and|plus|then)\s+/i)) {
     const part = piece.trim().replace(/[.!?]+$/, '');
     if (!part) continue;
