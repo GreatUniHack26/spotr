@@ -12,6 +12,7 @@ export function RaisedButton({ label, onPress, disabled = false, secondary = fal
   const { reducedMotion } = useMotion();
   const [travel] = useState(() => new Animated.Value(0));
   const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const [focused, setFocused] = useState(false);
   useEffect(() => () => travel.stopAnimation(), [travel]);
   function animate(toValue: number) {
@@ -19,10 +20,10 @@ export function RaisedButton({ label, onPress, disabled = false, secondary = fal
     Animated.spring(travel, { toValue, stiffness: 520, damping: 30, mass: 0.6, useNativeDriver: true }).start();
   }
   return <AnimatedPressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-    onPressIn={() => animate(1)} onPressOut={() => animate(0)}
+    onPressIn={() => { setPressed(true); animate(1); }} onPressOut={() => { setPressed(false); animate(0); }}
     onHoverIn={() => { if (!disabled) setHovered(true); }} onHoverOut={() => setHovered(false)}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-    style={({ pressed }) => [styles.base, secondary && styles.secondary, pressed && styles.down,
+    style={[styles.base, secondary && styles.secondary, pressed && styles.down,
       focused && styles.focused, disabled && styles.disabled,
       { transform: [{ translateY: reducedMotion ? 0 : travel.interpolate({ inputRange: [0, 1], outputRange: [0, 3] }) },
         { scale: reducedMotion ? 1 : travel.interpolate({ inputRange: [0, 1], outputRange: [1, 0.985] }) }] }]}>

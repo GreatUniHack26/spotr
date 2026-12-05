@@ -32,9 +32,6 @@ export default function SettingsScreen() {
 
     <Section title="Voice">
       <View style={styles.card}>
-        <Toggle title="Hands-free" detail="Say your wake phrase after starting listening." value={app.handsFree}
-          disabled={locked} onValueChange={app.setHandsFree} accessibilityLabel="Enable hands-free listening" />
-        <View style={styles.divider} />
         <View style={styles.field}>
           <Text style={styles.label}>Wake phrase</Text>
           <TextInput style={s.input} value={app.wakeInput} onChangeText={app.setWakeInput} maxLength={60} autoCorrect={false}
