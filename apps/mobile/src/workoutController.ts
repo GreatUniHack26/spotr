@@ -6,7 +6,7 @@ import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, 
 import { randomUUID } from 'expo-crypto';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, type Preferences } from './ui/preferences';
 import { loadPreferences, loadRestDeadline, savePreferences } from './ui/storage';
 import { useRestTimer } from './ui/useRestTimer';
@@ -65,8 +65,13 @@ export function useWorkoutController(openVoice?: () => void) {
   const [wakeInput, setWakeInput] = useState(defaultWakePhrase);
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
   const beep = useAudioPlayer(require('../assets/command-beep.wav'));
-  const restChime = useAudioPlayer(require('../assets/rest-chime.wav'), { keepAudioSessionActive: listeningSessionStarted });
+  const restChime = useAudioPlayer(require('../assets/rest-chime.wav'), {
+    keepAudioSessionActive: listeningSessionStarted || phase === 'starting' || phase === 'recording',
+  });
   const rest = useRestTimer(() => {
+    if (Platform.OS === 'ios' && AppState.currentState === 'active') {
+      AccessibilityInfo.announceForAccessibilityWithOptions('Rest complete', { queue: true });
+    }
     if (!feedbackEnabled.current) return;
     void restChime.seekTo(0).then(() => {
       if (feedbackEnabled.current) restChime.play();
@@ -666,7 +671,7 @@ export function useWorkoutController(openVoice?: () => void) {
     toggleFeedback() {
       stopFeedback();
       beep.pause();
-      restChime.pause();
+      if (restChime.playing) restChime.pause();
       const enabled = !feedbackEnabled.current;
       feedbackEnabled.current = enabled;
       void updatePreferences({ feedbackEnabled: enabled }).then(saved => {
