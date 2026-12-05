@@ -1,4 +1,4 @@
-import type { Transcript } from '@spotr/domain';
+import type { CloudVoiceId, Transcript } from '@spotr/domain';
 import { fetch as expoFetch } from 'expo/fetch';
 import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
@@ -44,9 +44,9 @@ export async function getProxyStatus(endpoint: string): Promise<ProxyStatus> {
   return 'unavailable';
 }
 
-function request(settings: CloudSettings, route: string, body?: BodyInit, contentType = 'application/json') {
+function request(settings: CloudSettings, route: string, body?: BodyInit, contentType = 'application/json', signal = AbortSignal.timeout(15_000)) {
   return send(voiceUrl(settings.endpoint, route), {
-    method: 'POST', body, signal: AbortSignal.timeout(15_000),
+    method: 'POST', body, signal,
     headers: { Authorization: `Bearer ${settings.token}`, 'Content-Type': contentType },
   });
 }
@@ -73,8 +73,8 @@ export async function transcribeAudio(settings: CloudSettings, uri: string): Pro
   return elevenLabsTranscript(payload.text, payload.words);
 }
 
-export async function synthesize(settings: CloudSettings, text: string) {
-  const response = await request(settings, 'speak', JSON.stringify({ text }), 'application/json');
+export async function synthesize(settings: CloudSettings, text: string, voiceId?: CloudVoiceId | null, signal?: AbortSignal) {
+  const response = await request(settings, 'speak', JSON.stringify({ text, voiceId }), 'application/json', signal);
   if (!response.ok) throw new Error('ElevenLabs speech failed.');
   if (Platform.OS === 'web') {
     const mime = 'audio/mpeg';

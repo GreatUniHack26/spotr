@@ -4,6 +4,7 @@ import { decide, decideTranscript, parseCommand } from '@spotr/domain';
 import { createLocalContinuousRecognizer } from '../src/voice/local-continuous.web.ts';
 import { localRecognizer, localSpeechTranscript } from '../src/voice/local.web.ts';
 import { afterWakePhrase } from '../src/voice/wake.ts';
+import { createConversation } from '../src/voice/conversation.ts';
 
 test('web hands-free asks for local recognition and only dispatches finalized wake-gated commands', async t => {
   let instance;
@@ -54,6 +55,43 @@ test('web hands-free does not start browser-managed cloud speech when a local mo
   t.after(() => { delete globalThis.SpeechRecognition; });
   const adapter = createLocalContinuousRecognizer({ onCommand() {} });
   assert.equal(await adapter.start({ saveAudio: false, onTranscript() {} }), null);
+});
+
+test('web hands-free listens during speech without dispatching echo or interim replies', async t => {
+  let recognition;
+  class Recognition {
+    static async available() { return 'available'; }
+    processLocally = false;
+    constructor() { recognition = this; }
+    start() { queueMicrotask(() => this.onstart()); }
+    abort() { this.onend(); }
+  }
+  Object.defineProperty(globalThis, 'SpeechRecognition', { value: Recognition, configurable: true });
+  t.after(() => { delete globalThis.SpeechRecognition; });
+  const conversation = createConversation(() => {});
+  let prompt;
+  const commands = [];
+  const capture = await createLocalContinuousRecognizer({
+    conversation: {
+      acceptSpeech(text) { return !prompt || conversation.partial(text, prompt, () => { prompt = undefined; }); },
+      command: result => conversation.final(result, 'hey spotr'),
+    },
+    onCommand: result => commands.push(result.text),
+  }).start({ saveAudio: false, onTranscript() {} });
+  assert.ok(capture);
+  assert.equal(recognition.interimResults, true);
+  t.after(() => { conversation.close(); return capture.stop(); });
+  const say = (transcript, isFinal = true) => recognition.onresult({
+    resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal })],
+  });
+  say('hey spotter');
+  prompt = 'Confirm: Log six reps?';
+  say('log six reps');
+  say('yes', false);
+  assert.equal(prompt, undefined);
+  assert.deepEqual(commands, []);
+  say('yes');
+  assert.deepEqual(commands, ['yes']);
 });
 
 test('browser confidence placeholders use parser-only logging without bypassing ambiguity checks', () => {

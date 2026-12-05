@@ -10,7 +10,7 @@ const stopTimeoutMs = 2500;
 const permanentErrors = new Set(['aborted', 'bad-grammar', 'language-not-supported', 'not-allowed', 'service-not-allowed']);
 
 export function createLocalContinuousRecognizer({
-  wakePhrase = defaultWakePhrase, silenceMs = 900, signal, isFeedbackPlaying, onCommand,
+  wakePhrase = defaultWakePhrase, silenceMs = 900, signal, isFeedbackPlaying, conversation, onCommand,
 }: LocalContinuousOptions): SpeechRecognizer {
   const phrase = normalizeWakePhrase(wakePhrase);
   let inUse = false;
@@ -38,7 +38,6 @@ export function createLocalContinuousRecognizer({
         let settling = false;
         let failed = false;
         let terminal = false;
-        let startedAt = 0;
         let armedUntil = 0;
         let retries = 0;
         let lastPartial = '';
@@ -59,13 +58,14 @@ export function createLocalContinuousRecognizer({
           lastPartial = '';
           feedbackUtterance = false;
           lastFinal = undefined;
-          startedAt = Date.now();
           native.start({
             lang: 'en-US', continuous: true, interimResults: true, maxAlternatives: 1,
             requiresOnDeviceRecognition: true, contextualStrings: [phrase],
+            iosVoiceProcessingEnabled: !!conversation,
             recordingOptions: { persist: false },
             iosCategory: {
               category: 'playAndRecord',
+              ...(conversation ? { mode: 'voiceChat' as const } : {}),
               categoryOptions: ['defaultToSpeaker', 'allowBluetooth', ducking ? 'duckOthers' : 'mixWithOthers'],
             },
           });
@@ -117,7 +117,7 @@ export function createLocalContinuousRecognizer({
             const result = results[0];
             const text = result?.transcript.trim();
             if (!running || closed || failed || !text) return;
-            const suppress = isFeedbackPlaying?.() || feedbackUtterance;
+            const suppress = conversation ? !conversation.acceptSpeech(text, isFinal) : isFeedbackPlaying?.() || feedbackUtterance;
             if (suppress) {
               armedUntil = 0;
               feedbackUtterance = !isFinal;
@@ -148,6 +148,11 @@ export function createLocalContinuousRecognizer({
                 text: word.segment, confidence: normalizeLocalConfidence(word.confidence),
               })),
             };
+            if (conversation) {
+              const command = conversation.command(transcript);
+              if (command) { onTranscript(command.text); onCommand(command); }
+              return;
+            }
             const activated = afterWakePhrase(transcript, phrase);
             const now = Date.now();
             if (activated && !activated.text.trim()) {
@@ -172,10 +177,8 @@ export function createLocalContinuousRecognizer({
             running = false;
             clearTimeout(timer);
             if (closed) { acknowledgeStop?.(); return; }
-            if (!failed && Date.now() - startedAt >= 10000) retries = 0;
-            if (terminal || retries >= 3) { terminate(); return; }
-            const delay = failed ? 1000 * 2 ** retries : 250;
-            retries++;
+            if (terminal || (failed && retries >= 3)) { terminate(); return; }
+            const delay = failed ? 250 * 2 ** retries++ : 0;
             timer = setTimeout(() => {
               if (closed) return;
               try { begin(); } catch { terminate(); }

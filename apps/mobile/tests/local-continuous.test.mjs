@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { decideTranscript, parseCommand } from '@spotr/domain';
+import { createConversation } from '../src/voice/conversation.ts';
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -104,6 +105,23 @@ test('only final, wake-gated commands are emitted, using the same tolerant match
   say('bench ten');
   assert.deepEqual(commands, ['bench eight']);
   assert.deepEqual(shown, commands);
+});
+
+test('iOS hands-free uses voice processing and keeps the conversation across recognition restarts', async t => {
+  const conversation = createConversation(() => {});
+  const { commands } = await start(t, { conversation: {
+    acceptSpeech: () => true,
+    command: result => conversation.final(result, 'hey spotr'),
+  } });
+  assert.equal(calls.started[0].iosVoiceProcessingEnabled, true);
+  assert.equal(calls.started[0].iosCategory.mode, 'voiceChat');
+  say('hey spot her log six reps');
+  emit('end');
+  t.mock.timers.tick(1);
+  say('same again');
+  say('stop listening');
+  say('log seven reps');
+  assert.deepEqual(commands, ['log six reps', 'same again']);
 });
 
 test('a configurable wake-only utterance arms only the next command and expires', async t => {

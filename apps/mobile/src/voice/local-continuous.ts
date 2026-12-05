@@ -6,6 +6,10 @@ export type LocalContinuousOptions = {
   silenceMs?: number;
   signal?: AbortSignal;
   isFeedbackPlaying?(): boolean;
+  conversation?: {
+    acceptSpeech(text: string, isFinal: boolean): boolean;
+    command(transcript: Transcript): Transcript | null;
+  };
   onCommand(transcript: Transcript): void;
 };
 

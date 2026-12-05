@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { cloudVoices, defaultCloudVoiceId } from '@spotr/domain';
 
 const server = fileURLToPath(new URL('../scripts/serve-pwa.mjs', import.meta.url));
 
@@ -80,6 +81,27 @@ test('provider logging is off by default and enabled only by an explicit false z
       }
     }, { args, env: { ELEVENLABS_ZERO_RETENTION: setting, ELEVENLABS_VOICE_ID: 'test-voice', VOICE_TESTER_DAILY_LIMIT: '100' } });
   }
+});
+
+test('synthesis defaults to Jessica and forwards only allowlisted voice selections', async () => {
+  const stub = 'globalThis.fetch = async (url, { body }) => Response.json({ path: new URL(url).pathname, model: JSON.parse(body).model_id })';
+  await withProxy('not-a-real-provider-key', async origin => {
+    async function speak(voiceId) {
+      return fetch(`${origin}/voice/speak`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer example-test-token-no-network', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Nice work.', voiceId }),
+      });
+    }
+    assert.equal((await speak('not-allowed')).status, 400);
+    for (const voiceId of [undefined, ...cloudVoices.map(voice => voice.id)]) {
+      const response = await speak(voiceId);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        path: `/v1/text-to-speech/${voiceId ?? defaultCloudVoiceId}/stream`, model: 'eleven_flash_v2_5',
+      });
+    }
+  }, { args: ['--import', `data:text/javascript,${encodeURIComponent(stub)}`] });
 });
 
 test('minting requires tester authorization, returns one scoped token, and shares the provider cap', async () => {
