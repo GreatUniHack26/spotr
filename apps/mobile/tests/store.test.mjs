@@ -89,6 +89,32 @@ test('proposed workout targets go to advice rather than the set logger', () => {
   }
 });
 
+test('a separate rest alternative makes a workout start request advice', () => {
+  const text = 'Can we start Day 1? Or should I rest?';
+  const result = workoutConversation(text, null, undefined, undefined, new Map(), 'kg');
+  assert.equal(result?.action, undefined);
+  assert.ok(result?.questionReply);
+});
+
+test('a set after a workout advice question is still logged', () => {
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Chest Press (Machine)');
+  for (const log of ['Log 60 kg for 8 reps', 'I did 60 kg for 8 reps']) {
+    const text = `Should I start Day 1 or rest? ${log}.`;
+    assert.equal(workoutConversation(text, null, { exercise_id: exercise.id }, undefined, new Map(), 'kg'), null, text);
+    assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent, {
+      kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 },
+    }, text);
+  }
+});
+
+test('a complete next-workout proposal saves the open draft', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  const text = 'For my next workout, Day 1 bench press 3x8 and Day 2 squat 3x5';
+  const result = workoutConversation(text, draft, undefined, undefined, new Map(), 'kg');
+  assert.equal(result?.plan?.kind, 'save');
+  assert.deepEqual(result.plan.plan.days.map(day => day.exercises.map(({ sets, reps }) => [sets, reps])), [[[3, 8]], [[3, 5]]]);
+});
+
 test('a workout question is acknowledged without adding exercises to the draft', () => {
   const draft = { name: 'Strength', count: 2, days: [] };
   const text = 'How many reps should I do for 3 sets on bench press?';

@@ -99,8 +99,10 @@ export function planConversation(
   if (negated(raw) || (!creating && /^(?:start|begin|switch to|move on to|log|undo|same again|that was)\b/i.test(raw.trim()))) return null;
   if (!creating) {
     if (text.split(/(?<=[.!?;,])\s+/).slice(1).some(isQuestionClause)) return null;
+    const dayLead = matches.length ? text.slice(0, matches[0].index).trim()
+      .replace(nextWorkoutProposalLead, '').replace(/^\s*[,;:]?\s*/, '') : '';
     const proposesDay = matches.length > 0 && isPlanTarget && !asksForChoice(text) &&
-      /^(?:(?:can|could|should) (?:i|we) do|let['’]s do)?$/.test(text.slice(0, matches[0].index).trim());
+      /^(?:(?:can|could|should) (?:i|we) do|let['’]s do)?$/.test(dayLead);
     if (!name && !describedPlan && !proposesDay && isWorkoutQuestion(raw)) return null;
     const action = planAction(raw);
     const isDayCount = !previous?.count && /^\d+[.!]?$/.test(text);
@@ -175,10 +177,11 @@ export function planAction(raw: string) {
   if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(text)) {
     return { kind: 'finish' } as const;
   }
-  const opening = text.split(/(?<=[.!?;])\s+|(?<=,)\s+(?!or\b)/, 1)[0];
+  const [opening, ...followUps] = text.split(/(?<=[.!?;])\s+|(?<=,)\s+(?!or\b)/);
   if (nextWorkoutProposalLead.test(opening.replace(/^please\s+/, ''))) return { kind: 'startAdvice' } as const;
   if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
-  const advice = /\b(?:should (?:i|we)|do you think)\b/.test(opening) || asksForChoice(opening);
+  const advice = /\b(?:should (?:i|we)|do you think)\b/.test(opening) || asksForChoice(opening) ||
+    followUps.some(clause => /^or\b/.test(clause) && asksForChoice(clause));
   if (!advice && isWorkoutQuestion(text) &&
     !/^(?:please\s+)?(?:(?:can|could|should|would|will) (?:i|we|you)\s+|let's\s+)?(?:please\s+)?(?:start|begin|do|run|ready for)\b/.test(text)) return null;
   const day = /\bday\s+(\d+)\b/.exec(text);

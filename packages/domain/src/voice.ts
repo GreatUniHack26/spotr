@@ -119,7 +119,7 @@ const questionLead = /^(?:what|how|where|when|why|does|do you think|(?:can|could
 const completedSetLead = /^(?:i|we) (?:(?:have|ve) )?(?:did|finished|completed|performed|logged)\b/;
 const selfCorrectionLead = /^(?:actually|(?:what )?i meant)\b/;
 export const isQuestionClause = (clause: string) => {
-  const request = normalizeRequest(tokens(clause).join(' '));
+  const request = normalizeRequest(tokens(clause).join(' ')).replace(/^or /, '');
   return (questionLead.test(request) || nextWorkoutProposalLead.test(request)) && !selfCorrectionLead.test(request);
 };
 
@@ -268,12 +268,10 @@ export function parseCommandResult(
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
   if ((logClause || completedSetLead.test(request)) && logClauses.slice(1).some(clause =>
     selfCorrectionLead.test(normalizeRequest(tokens(clause).join(' '))))) return { multipleSets: true };
-  if (logClause && logClauses.some(isQuestionClause)) {
-    return parseWithClauses(clause => isQuestionClause(clause) ? [0, 0] : undefined) ?? { multipleSets: true };
-  }
-  const followUp = logClauses.at(-1);
-  if (followUp && logClauses.length > 1 && completedSetLead.test(request) && isQuestionClause(followUp)) {
-    return parseWithClauses(clause => clause === followUp ? [0, 0] : undefined);
+  if (logClauses.some(isQuestionClause) && (logClause || logClauses.some(clause =>
+    completedSetLead.test(normalizeRequest(tokens(clause).join(' ')))))) {
+    return parseWithClauses(clause => isQuestionClause(clause) ? [0, 0] : undefined) ??
+      (logClause ? { multipleSets: true } : null);
   }
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
   const aligned = scored.map(word => word.text).join(' ') === text;
