@@ -235,3 +235,22 @@ test('equipment reports exclude a missing or occupied bench from alternatives', 
   assert.equal(coachRequest('I can use cables but no bench', active, undefined, history, 'kg').reply,
     'Instead of Chest Press (Machine), try Cable Chest Press.');
 });
+
+test('occupied equipment does not hide free equipment in a coordinated list', async () => {
+  const f = fixture();
+  await f.run('start dumbbell floor press');
+  await f.run('20 kg for 9');
+  await f.finish();
+  await f.run('start chest press');
+  const state = currentWorkout(f.events);
+  const history = buildCoachHistory(f.events, state.streamId);
+  for (const text of [
+    'The bench is occupied but dumbbells and a barbell are free.',
+    'The bench is occupied and dumbbells and a barbell are free.',
+    'Dumbbells and a barbell are free and the bench is occupied.',
+    'No bench and dumbbells and a barbell are free.',
+  ]) {
+    assert.equal(coachRequest(text, state.activeBlock, undefined, history, 'kg')?.reply,
+      'Instead of Chest Press (Machine), try Dumbbell Floor Press: Aim for 20 kg × 10 reps.', text);
+  }
+});

@@ -193,6 +193,30 @@ const named = defaultExerciseCatalogue.flatMap(exercise =>
 const availableCue = /\b(?:free|available|open|only|(?:i|we) (?:have|got|can use)|(?:ive|weve) (?:got|only))\b/;
 const busyCue = /\b(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open)|no access)\b/;
 const alternativeCue = /\b(?:alternatives?|instead|substitutes?|what else|replacement)\b/;
+const equipmentStatus = /\b(?:is|are|was|were) (?:not )?(?:free|available|open|busy|taken|occupied|in use|unavailable)\b/;
+const equipmentReport = /^(?:(?:i|we) (?:only )?(?:have|got|can use)|(?:ive|weve) (?:got|only))\b/;
+const equipmentExclusion = /\b(?:no|without) (?:a |an |the |any )?/;
+
+function equipmentClauses(text: string): string[] {
+  return text.toLowerCase().split(/\b(?:but|however)\b|[.!?;]|,\s*(?=(?:i |we |only ))/)
+    .map(phrase).filter(Boolean).flatMap(clause => {
+      const [first, ...parts] = clause.split(/ and /);
+      let current = first;
+      const clauses: string[] = [];
+      for (const [i, next] of parts.entries()) {
+        const hasStatus = busyCue.test(current) || equipmentStatus.test(current) || equipmentExclusion.test(current);
+        if (equipmentReport.test(next) ||
+          (hasStatus && equipmentStatus.test(parts.slice(i).join(' and '))) ||
+          (equipmentReport.test(current) && equipmentStatus.test(next))) {
+          clauses.push(current);
+          current = next;
+        } else {
+          current += ` and ${next}`;
+        }
+      }
+      return [...clauses, current];
+    });
+}
 
 export function coachRequest(
   text: string, active: Block | undefined, priorFocus: Exercise | undefined, history: CoachHistory, unit: Unit,
@@ -202,9 +226,7 @@ export function coachRequest(
     .filter(key => new RegExp(`\\b(?:${equipmentTerms[key]})\\b`).test(clause));
   const excluded = (clause: string) => (Object.keys(equipmentTerms) as Equipment[]).filter(key =>
     new RegExp(`\\b(?:no|without) (?:a |an |the |any )?(?:${equipmentTerms[key]})\\b`).test(clause));
-  const clauses = text.toLowerCase()
-    .split(/\b(?:but|however)\b|[.!?;]|,\s*(?=(?:i |we |only ))|\band\b(?=[^.?!;]*\b(?:is|are|were|i have|i've got|i can|we have)\b)/)
-    .map(phrase).filter(Boolean);
+  const clauses = equipmentClauses(text);
   const names = (clause: string, specific = false) => named.find(({ name }) =>
     (!specific || !onlyEquipment.test(name)) && ` ${clause} `.includes(` ${name} `))?.exercise;
   const busy = clauses.filter(clause => busyCue.test(clause) && !/\bnot (?:busy|taken|occupied|in use)\b/.test(clause));
