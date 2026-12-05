@@ -1,5 +1,5 @@
 import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
-import { describesPlanForMe, mentionsCreation, planNoun, requestedPlanEnd } from './planIntent.ts';
+import { describesPlanForMe, loggingRequest, mentionsCreation, planNoun, requestedPlanEnd } from './planIntent.ts';
 import { parseCommandResult, type Exercise } from './voice.ts';
 
 type Target = Pick<PlanExercise, 'sets' | 'reps' | 'maxReps' | 'failure'>;
@@ -10,13 +10,14 @@ const numbers = 'zero one two three four five six seven eight nine ten eleven tw
 const weekdays = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 const splits = 'push|pull|legs|upper body|lower body|full body';
 const dayPattern = () => new RegExp(`\\b(?:day\\s+(\\d+)|(?:(?:on|for)\\s+)?(${weekdays})|(${splits})\\s+day)\\b[:,]?\\s*`, 'gi');
-const dayPlanReference = new RegExp(`^of\\s+(?:my|our|the|this|current)\\s+${planNoun.source}\\s*(?:to be\\s+)?`, 'i');
+const dayPlanReference = new RegExp(`^of\\s+(?:my|our|the|this|current)\\s+${planNoun.source}\\s*(?:(?:to be\\b|:)\\s*)?`, 'i');
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 const numeric = (text: string) => text.toLowerCase().replace(new RegExp(`\\b(${numbers.join('|')})\\b`, 'g'),
   word => String(numbers.indexOf(word)));
 const negated = (text: string) => /\b(?:don't|don’t|do not|not|never)\b/i.test(text);
 const pastPerformance = /^(?:i|we)\s+(?:did|performed|completed|finished|logged)\b/i;
-const planObject = new RegExp(`^(?:i|we)\\s+(?:completed|finished|made|built|created|designed)\\s+(?:(?:writing|making|building|putting together)\\s+)?(?:(?:a|the|my|our|this)\\s+)?(?:workout\\s+)?${planNoun.source}`, 'i');
+const planObject = new RegExp(`^(?:i|we)\\s+(completed|finished|made|built|created|designed)\\s+(?:(writing|making|building|putting together)\\s+)?(?:(?:a|the|my|our|this)\\s+)?(?:workout\\s+)?(${planNoun.source})`, 'i');
+const plannedDay = new RegExp(`^\\s+for\\s+(?:(?:next\\s+)?(?:${weekdays})|day\\s+\\d+)\\b`, 'i');
 const cancelPlan = new RegExp(`^(?:please\\s+)?(?:cancel|discard|forget|never mind|nevermind)(?:\\s+(?:(?:the|this|my)\\s+)?(?:${planNoun.source}|it|that)\\b)?[.!]?$`, 'i');
 const savedPlanReference = new RegExp(`\\b(?:today's (?:session|workout)|(?:the |my )?(?:next|saved|planned) (?:session|workout|day)|(?:my|the|today's) ${planNoun.source})\\b`, 'i');
 const afterWorkoutReport = /^(?:i|we)\s+(?:finished|completed)\s+(?:(?:my|our|the|this)\s+)?(?:workout|session)\s*[,;.!]\s*(?:and\s+)?(.+)$/i;
@@ -72,8 +73,11 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
     return planConversation(nextRequest, previous, catalogue);
   }
   const text = numeric(raw).trim();
+  if (loggingRequest.test(text)) return null;
   const isPlanTarget = targetPattern.test(text);
   const describedPlan = planObject.exec(text);
+  if (describedPlan && /^(?:finished|completed)$/.test(describedPlan[1]) && !describedPlan[2] &&
+    describedPlan[3] === 'routine' && !plannedDay.test(text.slice(describedPlan[0].length))) return null;
   if (!describedPlan && pastPerformance.test(text)) return null;
   const requestEnd = requestedPlanEnd(text);
   const requested = requestEnd !== undefined;
@@ -156,7 +160,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
 
 export function planAction(raw: string) {
   const text = numeric(raw).replace(/’/g, "'").trim();
-  if (negated(text)) return null;
+  if (negated(text) || loggingRequest.test(text)) return null;
   if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(text)) {
     return { kind: 'finish' } as const;
   }

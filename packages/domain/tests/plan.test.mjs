@@ -135,6 +135,16 @@ test('a weighted multi-set report never becomes a draft exercise', () => {
   assert.equal(turn('3 sets of 8 reps', initial.draft)?.kind, 'save');
 });
 
+test('finishing a routine on a day is a report, not finishing a plan for that day', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const time of ['on Monday', 'at noon', 'yesterday', '']) {
+    assert.equal(turn(`I finished my routine ${time}: bench 3x8`, initial.draft), null, time);
+  }
+  for (const answer of ['I finished making my routine on Monday: bench 3x8', 'I finished my routine for Monday: bench 3x8']) {
+    assert.equal(turn(answer, initial.draft)?.kind, 'save', answer);
+  }
+});
+
 test('an explicit workout plan for a named day fills the draft', () => {
   const initial = turn('Make a one day plan called Strength');
   const reply = turn('I finished my workout plan for Monday: bench press 3x8', initial.draft);
@@ -194,6 +204,16 @@ test('an indirect request for a plan is not a logged set', () => {
   assert.equal(parseCommand({ text: 'How can I build a plan for bench press for 8 reps per set?' }, defaultExerciseCatalogue), null);
 });
 
+test('explicit logging requests with plan references still log, even during a draft', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const verb of ['log', 'record', 'track', 'add a set of']) {
+    const text = `I want to ${verb} bench press for 8 reps from my program`;
+    assert.equal(turn(text), null, text);
+    assert.equal(turn(text, initial.draft), null, text);
+    assert.equal(parseCommand({ text }, defaultExerciseCatalogue)?.intent.kind, 'log', text);
+  }
+});
+
 test('for me does not make a routine description a request', () => {
   const initial = turn('Make a one day plan called Strength');
   const text = 'A routine for me usually looks like this: Monday bench 3x8';
@@ -206,8 +226,18 @@ test('for me does not make a routine description a request', () => {
   }
 });
 
-test('plan, routine, program, and split work throughout the draft and saved-plan commands', () => {
-  for (const noun of ['plan', 'routine', 'program', 'split']) {
+test('split squat is an exercise in workout commands and draft answers', () => {
+  const text = 'Do my split squat with dumbbells for 8 reps';
+  assert.equal(planAction(text), null);
+  assert.equal(parseCommand({ text }, defaultExerciseCatalogue)?.intent.exercise?.name, 'Split Squat with Dumbbells');
+  const first = turn('Make a two day plan. Day 1: bench 3x8');
+  const reply = turn('Day 2 of my plan: split squat with dumbbells 3x8', first.draft);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.days[1].exercises[0].exercise.name, 'Split Squat with Dumbbells');
+});
+
+test('plan, routine, and program work throughout the draft and saved-plan commands', () => {
+  for (const noun of ['plan', 'routine', 'program']) {
     const initial = turn(`Make a one day ${noun} called Strength`);
     const result = turn(`I made the ${noun} for Monday: bench 3x8`, initial.draft);
     assert.equal(result?.kind, 'save', noun);
