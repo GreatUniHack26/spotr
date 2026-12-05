@@ -209,7 +209,26 @@ export function parseCommandResult(
     return parseCommandResult({ ...transcript, text: retained.join(' '), words: aligned ? retainedWords : undefined },
       catalogue, defaultUnit, previous);
   };
-  if (logClause && logClauses.some(equipmentNote)) return parseWithClauses(equipmentNote);
+  if (logClause) {
+    const notes = new Map(logClauses.map(clause => [clause, equipmentNote(clause)] as const)
+      .filter((entry): entry is readonly [string, [number, number]] => entry[1] !== undefined));
+    if (notes.size) {
+      if ([...notes.values()].some(([from, to]) => from < to)) {
+        const log = parseWithClauses(clause => notes.has(clause) ? [0, 0] : undefined);
+        const load = log && 'intent' in log && log.intent.kind === 'log' ? log.intent.metrics.weight : undefined;
+        if (load) {
+          for (const [clause, [from, to]] of notes) {
+            const reported = tokens(clause).slice(from, to);
+            if (number(reported.slice(0, -1)) === load.value && unitNames[reported.at(-1) ?? ''] === load.unit) {
+              notes.set(clause, [0, 0]);
+            }
+          }
+          if ([...notes.values()].every(([from, to]) => from === to)) return log;
+        }
+      }
+      return parseWithClauses(clause => notes.get(clause));
+    }
+  }
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
   if ((logClause || completedSetLead.test(request)) && logClauses.slice(1).some(clause =>
     selfCorrectionLead.test(normalizeRequest(tokens(clause).join(' '))))) return { multipleSets: true };

@@ -95,6 +95,16 @@ test('the weight of plates used is not the weight of the set', () => {
   assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } });
 });
 
+test('an equipment note repeating the set weight does not add another load', () => {
+  for (const text of ['Log 60 kg for 8 reps, the 60 kg dumbbells are taken',
+    'Log 60 kg for 8 reps, the 60 kg dumbbells I used are taken']) {
+    assert.deepEqual(parse(text)?.intent,
+      { kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 } }, text);
+  }
+  assert.deepEqual(parseCommandResult({ text: 'Log 60 kg for 8 reps, the 20 kg dumbbells I used are taken' }, [bench]),
+    { multipleSets: true });
+});
+
 test('equipment notes do not hide a cancellation or second set', () => {
   for (const note of ['', 'the cable station is busy, ']) {
     assert.equal(parseCommandResult({ text: `Log 55 kg for 8 reps, ${note}actually cancel that` }, [bench]), null);
