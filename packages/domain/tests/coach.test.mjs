@@ -254,3 +254,17 @@ test('occupied equipment does not hide free equipment in a coordinated list', as
       'Instead of Chest Press (Machine), try Dumbbell Floor Press: Aim for 20 kg × 10 reps.', text);
   }
 });
+
+test('availability stated before a cable station stays separate from busy equipment', async () => {
+  const f = fixture();
+  await f.run('start chest press');
+  const state = currentWorkout(f.events);
+  const history = buildCoachHistory(f.events);
+  for (const text of [
+    'chest press is busy and the only thing available is a cable station',
+    'the only thing available is a cable station and chest press is busy',
+  ]) {
+    assert.equal(coachRequest(text, state.activeBlock, undefined, history, 'kg')?.reply,
+      'Instead of Chest Press (Machine), try Cable Chest Press.', text);
+  }
+});

@@ -193,7 +193,7 @@ const named = defaultExerciseCatalogue.flatMap(exercise =>
 const availableCue = /\b(?:free|available|open|only|(?:i|we) (?:have|got|can use)|(?:ive|weve) (?:got|only))\b/;
 const busyCue = /\b(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open)|no access)\b/;
 const alternativeCue = /\b(?:alternatives?|instead|substitutes?|what else|replacement)\b/;
-const equipmentStatus = /\b(?:is|are|was|were) (?:not )?(?:free|available|open|busy|taken|occupied|in use|unavailable)\b/;
+const equipmentStatus = /\b(?:(?:is|are|was|were) (?:not )?(?:free|available|open|busy|taken|occupied|in use|unavailable)|(?:free|available|open) (?:is|are|was|were))\b/;
 const equipmentReport = /^(?:(?:i|we) (?:only )?(?:have|got|can use)|(?:ive|weve) (?:got|only))\b/;
 const equipmentExclusion = /\b(?:no|without) (?:a |an |the |any )?/;
 
