@@ -26,6 +26,7 @@ export type Parsed = {
   partialConfidence?: true;
   inferredCorrection?: true;
   exerciseNeedsConfirmation?: true;
+  speechRepair?: true;
 };
 type AmbiguousExercise = { options: readonly Exercise[] };
 type OneSetRequired = { multipleSets: true };
@@ -77,8 +78,23 @@ function readNumber(words: readonly string[], from: number, covered?: ReadonlySe
   return candidate;
 }
 
-function startsNumber(word: string) {
-  return /^-?(?:\d|\.\d)/.test(word) || small.includes(word) || tens.includes(word);
+function startsNumber(word: string | undefined) {
+  return word !== undefined && (/^-?(?:\d|\.\d)/.test(word) || small.includes(word) || tens.includes(word));
+}
+
+function repairSpeech(words: string[]) {
+  const labels = words.map((word, i) => {
+    if (!startsNumber(words[i - 1])) return word;
+    if (/^keylows?$/.test(word)) return 'kilos';
+    if (word === 'wraps' && (!words[i + 1] || /^(?:at|with|on|please)$/.test(words[i + 1]))) return 'reps';
+    return word;
+  });
+  return labels.map((word, i) => {
+    if (word === 'four' && Object.hasOwn(unitNames, labels[i - 1]) && startsNumber(labels[i + 1])) return 'for';
+    if (word === 'for' && /^(?:log|record|did|for|at|with|was)$/.test(labels[i - 1]) &&
+      (Object.hasOwn(unitNames, labels[i + 1]) || /^(?:rep|reps)$/.test(labels[i + 1]))) return 'four';
+    return word;
+  });
 }
 
 export function parseCommand(
@@ -175,13 +191,14 @@ function inferCorrection(value: number, previous: Metrics | undefined): 'reps' |
 export function parseCommandResult(
   transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg', previous?: Metrics,
 ): Parsed | AmbiguousExercise | OneSetRequired | null {
-  const words = tokens(transcript.text);
-  const text = words.join(' ');
-  const request = normalizeRequest(text);
+  const original = tokens(transcript.text);
+  const words = transcript.recognition || transcript.confidenceSource ? repairSpeech(original) : original;
+  const request = normalizeRequest(words.join(' '));
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
-  const aligned = scored.map(word => word.text).join(' ') === text;
-  const coverage: Pick<Parsed, 'partialConfidence'> = {};
+  const aligned = scored.map(word => word.text).join(' ') === original.join(' ');
+  const coverage: Pick<Parsed, 'partialConfidence' | 'speechRepair'> = {};
+  if (words.some((word, i) => word !== original[i])) coverage.speechRepair = true;
   const score = (start: number, end: number) => {
     if (!aligned) return null;
     const scores = scored.slice(start, end).map(word => word.confidence);
@@ -202,7 +219,7 @@ export function parseCommandResult(
   const preface = warmupPreface.exec(transcript.text)?.[0];
   const unclear: OneSetRequired | null = mentionsWarmup ? { multipleSets: true } : null;
   if (mentionsWarmup && (warmups.length !== 1 || (!preface && !warmupAside.test(request)))) return unclear;
-  const command = preface ? normalizeRequest(tokens(transcript.text.slice(preface.length)).join(' ')) : request;
+  const command = preface ? normalizeRequest(words.slice(tokens(preface).length).join(' ')) : request;
   const correctionCommand = command.replace(correctionFillers, '');
   if (/ \bactually\b/.test(correctionCommand)) return { multipleSets: true };
   for (let from = 0; from < words.length; from++) {
@@ -375,7 +392,7 @@ export function decideTranscript(parsed: Parsed, transcript: Transcript, previou
 }
 
 function needsReview(parsed: Parsed, previous: Metrics | undefined, config: ConfidenceConfig): boolean {
-  if (parsed.inferredCorrection || parsed.exerciseNeedsConfirmation) return true;
+  if (parsed.inferredCorrection || parsed.exerciseNeedsConfirmation || parsed.speechRepair) return true;
   const metrics = 'metrics' in parsed.intent ? parsed.intent.metrics : {};
   const kg = (weight: Weight) => weight.value * (weight.unit === 'lb' ? 0.45359237 : 1);
   if (metrics.weight) {

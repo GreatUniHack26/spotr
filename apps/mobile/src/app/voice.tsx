@@ -63,7 +63,8 @@ function VoiceControls({ app, preferences }: {
         {!!app.pending ? <Glass style={styles.confirm}>
           <Text style={s.body}>{app.pending}</Text>
           <Text style={s.caption}>{recording && app.handsFree
-            ? `Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”, or type yes or no.`
+            ? app.conversationActive ? 'Say “confirm” or “discard”, or type yes or no.'
+              : `Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”, or type yes or no.`
             : 'Type yes or no, or use the buttons.'}</Text>
           <View style={styles.actions}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
         </Glass> : <View style={styles.response}>

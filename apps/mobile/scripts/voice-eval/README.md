@@ -29,9 +29,13 @@ for the same corpus. The baseline column replays the same STT output through the
 matcher at `--baseline`; other metrics describe the current parser and conversation gate.
 
 Results are offline estimates, not physical-device acceptance: Apple runs on macOS,
-ElevenLabs uses batch Scribe v2 (not the realtime socket), and the barge-in column replays
-whole STT text through the interruption decision. The harness cannot measure partial
-latency, iPhone acoustic echo cancellation, microphone routing or utterance loss during
+and the main transcription score uses batch Scribe v2. The batch barge-in column replays
+whole STT text through the interruption decision after subtracting the known prompt track.
+Pass `--realtime-barge --engines elevenlabs --snr 10,5,0` to also stream those overlap
+fixtures to Scribe v2 Realtime at speech rate and write `barge-timing.md`. This measures
+latency from the fixed speech onset to the partial that triggers cancellation, and checks
+whether the partial matched the user's reply. The synthetic reference subtraction does
+not model iPhone acoustic echo cancellation, microphone routing, or utterance loss during
 restarts. Voice transformations are not substitutes for real unclear or fatigued speech.
 The question turn intentionally measures unsupported input rather than treating it as a
 successful conversational answer.

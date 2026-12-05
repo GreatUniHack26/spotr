@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { defaultCloudVoiceId, isCloudVoiceId } from '@spotr/domain';
+import { createVoiceHandler } from '../../../services/voice-proxy/handler.mjs';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const port = Number(process.env.PORT || 4173);
@@ -15,6 +16,7 @@ const key = process.env.ELEVENLABS_API_KEY;
 const token = process.env.VOICE_TESTER_TOKEN;
 const zeroRetention = process.env.ELEVENLABS_ZERO_RETENTION !== 'false';
 const configured = Boolean(key?.trim() && token && token.length >= 24);
+const productionVoice = createVoiceHandler({ env: process.env, defaultCloudVoiceId, isCloudVoiceId });
 const requestedLimit = Number(process.env.VOICE_TESTER_DAILY_LIMIT);
 const dailyLimit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? requestedLimit : 100;
 const dayMs = 86_400_000;
@@ -113,6 +115,19 @@ const server = createServer(async (request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   try {
     const url = new URL(request.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/voice/')) {
+      const origin = request.headers.origin;
+      const base = origin && new URL(origin).host === request.headers.host ? origin : `http://${request.headers.host ?? 'localhost'}`;
+      const incoming = new Request(new URL(url.pathname, base), {
+        method: request.method, headers: request.headers,
+        ...(request.method === 'POST' ? { body: Readable.toWeb(request), duplex: 'half' } : {}),
+      });
+      const result = await productionVoice(incoming);
+      response.writeHead(result.status, Object.fromEntries(result.headers));
+      if (result.body) await pipeline(Readable.fromWeb(result.body), response);
+      else response.end();
+      return;
+    }
     if (['GET', 'HEAD'].includes(request.method) && url.pathname === '/voice/status') {
       return voiceStatus(response, configured);
     }

@@ -8,6 +8,26 @@ const parse = (text, scores) => parseCommand({
   words: scores && text.split(' ').map((word, index) => ({ text: word, confidence: scores[index] })),
 }, [bench]);
 
+test('repairs noisy workout terms only in speech and confirms the inferred reading', () => {
+  const text = 'log sixty keylows four eight wraps';
+  const speech = { text, recognition: 'on_device' };
+  const parsed = parseCommand(speech, []);
+  assert.deepEqual(parsed.intent.metrics, { weight: { value: 60, unit: 'kg' }, reps: 8 });
+  assert.equal(decideTranscript(parsed, speech), 'confirm');
+  assert.equal(parseCommand({ text }, []), null);
+  for (const [utterance, reps] of [['log for reps', 4], ['log sixty kilos for for reps', 4], ['log sixty kilos for four reps', 4]]) {
+    const heard = { text: utterance, confidenceSource: 'elevenlabs',
+      words: utterance.split(' ').map(text => ({ text, confidence: 99 })) };
+    const result = parseCommand(heard, []);
+    assert.equal(result.intent.metrics.reps, reps);
+    assert.equal(result.confidence.reps, 99);
+    assert.equal(decideTranscript(result, heard), utterance.endsWith('four reps') ? 'beep' : 'confirm');
+  }
+  assert.equal(parseCommand({ ...speech, text: 'eight wraps of tape' }, []), null);
+  assert.deepEqual(parseCommandResult({ ...speech, text: 'log sixty kilos four eight and nine wraps' }, []),
+    { multipleSets: true });
+});
+
 test('recognizes the core commands and ignores confidence on non-numeric words', () => {
   assert.deepEqual(parse('start bench press').intent, { kind: 'start', exercise: bench });
   assert.equal(parse('start workout').intent.kind, 'start');

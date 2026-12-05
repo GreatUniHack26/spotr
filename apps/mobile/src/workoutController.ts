@@ -26,13 +26,14 @@ import { realtimeKeyterms } from './voice/keyterms';
 import { localRecognizer } from './voice/local';
 import { createLocalContinuousRecognizer } from './voice/local-continuous';
 import { supportsPcm } from './voice/mic';
+import { readVoicePermission } from './voice/permissions';
 import { cloudVoiceIssue, confidenceLabel, type InputSource, type ProxyStatus } from './voice/presentation';
 import { FallbackRecognizer, type Capture } from './voice/recognizer';
 import { startRealtime, voiceSilenceMs, type RealtimeSession } from './voice/realtime';
 import { allowRecordingHaptics } from './voice/recordingHaptics';
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
-import { confirmationReply, shouldRenewSession } from './voice/session';
+import { confirmationReply, shouldAutoListen, shouldRenewSession } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
 import { metricsInUnit } from './workoutPresentation';
 
@@ -72,10 +73,10 @@ export function useWorkoutController(openVoice?: () => void) {
     if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(active
       ? 'Conversation active. Speak without the wake phrase.' : 'Conversation ended. Say the wake phrase to start again.');
   }));
-  const [cloud, setCloud] = useState(false);
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
-  const [token, setToken] = useState('');
-  const [handsFree, setHandsFree] = useState(false);
+  const cloud = preferences?.cloud ?? defaultPreferences.cloud;
+  const handsFree = preferences?.handsFree ?? defaultPreferences.handsFree;
+  const autoListenPending = useRef(false);
   const [wakePhrase, setWakePhrase] = useState(defaultWakePhrase);
   const [wakeReady, setWakeReady] = useState(false);
   const [wakeInput, setWakeInput] = useState(defaultWakePhrase);
@@ -165,11 +166,10 @@ export function useWorkoutController(openVoice?: () => void) {
   const prior = previous ? metricsInUnit(previous.record, preferences?.weightUnit ?? 'kg') : undefined;
   const priorFor = (intent: Intent) => intent.kind === 'log' && intent.exercise &&
     intent.exercise.id !== state?.activeBlock?.exercise_id ? undefined : prior;
-  const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL ||
-    (Platform.OS === 'web' ? globalThis.location.origin : '');
-  const testerToken = token.trim();
-  const cloudIssue = cloudVoiceIssue(endpoint, testerToken, proxyStatus);
-  const settings: CloudSettings | null = cloud && !cloudIssue ? { endpoint, token: testerToken } : null;
+  const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL?.trim() ||
+    (Platform.OS === 'web' ? globalThis.location?.origin ?? '' : '');
+  const cloudIssue = cloudVoiceIssue(endpoint, proxyStatus);
+  const settings: CloudSettings | null = cloud && endpoint && proxyStatus !== 'not-configured' ? { endpoint } : null;
   useEffect(() => () => { conversation.close(); speechRequest.current?.abort(); }, [conversation]);
 
   useEffect(() => {
@@ -306,7 +306,7 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   async function previewCloudVoice(voiceId: CloudVoiceId | null) {
-    if (!settings) throw new Error('Enable ElevenLabs and enter a valid tester access token to preview a cloud voice.');
+    if (!settings) throw new Error(cloudIssue ?? 'Enable ElevenLabs in Settings to preview a cloud voice.');
     void stopFeedback();
     const request = new AbortController();
     speechRequest.current = request;
@@ -325,10 +325,11 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  async function saveIntent(intent: Intent, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
+  async function saveIntent(intent: Intent, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed', autoListen = true) {
     if (!workout) return;
     const next = await commitCommand(workout.store, workout.commands, intent, source, review);
     const projection = workout.commands.project(next);
+    if (autoListen && shouldAutoListen(handsFree, state, projection)) autoListenPending.current = true;
     setEvents(next);
     rest.afterCommit(next[next.length - 1], projection, preferences?.restSeconds ?? defaultPreferences.restSeconds);
     return projection;
@@ -433,6 +434,7 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   async function endVoice(discardVoiceConfirmation = true) {
+    autoListenPending.current = false;
     setListeningSessionStarted(false);
     conversation.close();
     const generation = ++voiceGeneration.current;
@@ -541,10 +543,17 @@ export function useWorkoutController(openVoice?: () => void) {
       await stopFeedback();
       if (generation !== voiceGeneration.current) return;
       if (continuous) {
+        if (Platform.OS === 'ios') {
+          const permission = await readVoicePermission('microphone');
+          const result = permission.status === 'undetermined' ? await readVoicePermission('microphone', true) : permission;
+          if (generation !== voiceGeneration.current) return;
+          if (result.status !== 'granted') throw new Error('Microphone access is unavailable. Allow it in Settings, or type a command.');
+        }
         const signal = voiceAbort.current.signal;
         let ended = false;
         const session = await createLocalContinuousRecognizer({
-          wakePhrase, silenceMs: voiceSilenceMs, signal,
+          wakePhrase, keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
+          silenceMs: voiceSilenceMs, signal,
           conversation: {
             acceptSpeech: acceptConversationSpeech,
             command: result => busy.current ? null : conversation.final(result, wakePhrase),
@@ -580,7 +589,9 @@ export function useWorkoutController(openVoice?: () => void) {
         } else if (settings && supportsPcm()) {
           await listenRealtime(settings, generation, continuous);
         } else {
-          throw new Error('On-device hands-free listening is unavailable. Check microphone permission and on-device speech support.');
+          throw new Error(cloud && cloudIssue
+            ? `On-device hands-free listening is unavailable. ${cloudIssue} You can still type a command.`
+            : 'Hands-free listening is unavailable. Check microphone permission and on-device speech support, or type a command.');
         }
         return;
       }
@@ -638,20 +649,22 @@ export function useWorkoutController(openVoice?: () => void) {
         false,
       );
       const session = await recognizer.start({ saveAudio: !!settings,
+        keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
         onTranscript: text => { if (generation === voiceGeneration.current) setTranscript(text); },
         onEnd: () => { if (generation === voiceGeneration.current) void stopVoice(); } });
       if (generation !== voiceGeneration.current) { await session?.stop(true); return; }
       capture.current = session;
       if (!capture.current) throw new Error(cloud && cloudIssue
-        ? `On-device recognition is unavailable. ElevenLabs: ${cloudIssue} You can still type a command.`
-        : 'On-device recognition is unavailable. Type a command or enable the optional voice service.');
+        ? `On-device recognition is unavailable. ${cloudIssue} You can still type a command.`
+        : 'On-device recognition is unavailable. Type a command or enable ElevenLabs in Settings.');
       setPhase('recording');
       setStatus('Listening… tap Stop if the microphone does not stop automatically.');
       captureTimeout.current = setTimeout(() => { void stopVoice(); }, 12_000);
     } catch (error) {
       if (generation !== voiceGeneration.current) return;
       setListeningSessionStarted(false);
-      setStatus(message(error));
+      setStatus(error instanceof Error && ['NotAllowedError', 'PermissionDeniedError'].includes(error.name)
+        ? 'Microphone access was denied. Allow it in your browser settings, or type a command.' : message(error));
       setPhase('idle');
       busy.current = false;
     } finally {
@@ -665,7 +678,7 @@ export function useWorkoutController(openVoice?: () => void) {
     const saved = await workout.store.listEvents();
     const latest = workout.commands.project(saved);
     if (latest && latest.workout.status === 'active' && !latest.archived) return latest;
-    return await saveIntent({ kind: 'start' }, 'manual', 'unreviewed') ?? null;
+    return await saveIntent({ kind: 'start' }, 'manual', 'unreviewed', false) ?? null;
   }
 
   async function submit(text = input) {
@@ -721,6 +734,15 @@ export function useWorkoutController(openVoice?: () => void) {
 
   const activationRequired = shouldRequireActivation(Platform.OS, process.env.EXPO_PUBLIC_ACTIVATION_API_URL);
   const workoutAccess = canOpenWorkout(preferences, activationRequired);
+  useEffect(() => {
+    if (!autoListenPending.current || !workoutAccess || !wakeReady || busy.current || pending || phase !== 'idle') return;
+    const start = setTimeout(() => {
+      if (!autoListenPending.current || busy.current) return;
+      autoListenPending.current = false;
+      if (handsFree) void startVoice(true);
+    }, 0);
+    return () => clearTimeout(start);
+  });
   useWorkoutNative({
     state, phase, listeningSessionStarted, weightUnit: preferences?.weightUnit ?? 'kg',
     shortcutReady: Boolean(workout && workoutAccess && wakeReady),
@@ -732,9 +754,8 @@ export function useWorkoutController(openVoice?: () => void) {
       try { if (!await startWorkoutIfNeeded()) return; }
       catch (error) { setStatus(message(error)); return; }
       if (listeningSessionStarted) { openVoice?.(); return; }
-      setHandsFree(true);
       openVoice?.();
-      await startVoice(true);
+      if (handsFree) await startVoice(true);
     },
     async onBackgroundWorkoutIntent(prepare, complete) {
       if (!workout || !workoutAccess || busy.current || pending || capture.current) { await complete(false); return; }
@@ -742,7 +763,7 @@ export function useWorkoutController(openVoice?: () => void) {
         weightUnit: preferences?.weightUnit ?? 'kg',
         startWorkout: startWorkoutIfNeeded, prepare, complete,
         isRecording: () => Boolean(realtime.current || localContinuous.current),
-        async startRecording() { setHandsFree(true); await startVoice(true); },
+        async startRecording() { if (handsFree) await startVoice(true); },
         stopRecording: endVoice,
       });
     },
@@ -755,10 +776,11 @@ export function useWorkoutController(openVoice?: () => void) {
     activationRequired,
     conversationActive, previewCloudVoice, stopVoicePreview: stopFeedback,
     restTimer: rest.timer, adjustRest: rest.adjust, skipRest: rest.skip,
-    disabled: !commands || phase !== 'idle' || !!pending,
+    disabled: !commands || phase === 'starting' || phase === 'busy' || !!capture.current || !!pending,
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
-    cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,
-    setCloud(value: boolean) { setProxyStatus(null); setCloud(value); },
+    cloud, cloudIssue, handsFree, wakePhrase, wakeInput, setWakeInput,
+    setCloud(value: boolean) { if (value) setProxyStatus(null); void updatePreferences({ cloud: value }); },
+    setHandsFree(value: boolean) { void updatePreferences({ handsFree: value }); },
     toggleFeedback() {
       void stopFeedback();
       if (restChime.playing) restChime.pause();

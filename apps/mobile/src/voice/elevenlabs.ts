@@ -2,10 +2,11 @@ import type { CloudVoiceId, Transcript } from '@spotr/domain';
 import { fetch as expoFetch } from 'expo/fetch';
 import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
+import { getActivationDeviceId } from '../ui/storage';
 import { elevenLabsTranscript } from './confidence';
 import type { ProxyStatus } from './presentation';
 
-export type CloudSettings = { endpoint: string; token: string };
+export type CloudSettings = { endpoint: string };
 const streams = new Map<string, ReadableStreamDefaultReader<Uint8Array>>();
 
 export function deleteAudio(uri: string) {
@@ -25,7 +26,7 @@ function voiceUrl(endpoint: string, route: string) {
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) {
     throw new Error('The voice service needs an HTTPS URL.');
   }
-  url.pathname = `/voice/${route}`;
+  url.pathname = `/api/voice/${route}`;
   url.search = '';
   return url.toString();
 }
@@ -44,17 +45,17 @@ export async function getProxyStatus(endpoint: string): Promise<ProxyStatus> {
   return 'unavailable';
 }
 
-function request(settings: CloudSettings, route: string, body?: BodyInit, contentType = 'application/json', signal = AbortSignal.timeout(15_000)) {
+async function request(settings: CloudSettings, route: string, body?: BodyInit, contentType = 'application/json', signal = AbortSignal.timeout(15_000)) {
+  const device = await getActivationDeviceId();
   return send(voiceUrl(settings.endpoint, route), {
     method: 'POST', body, signal,
-    headers: { Authorization: `Bearer ${settings.token}`, 'Content-Type': contentType },
+    headers: { 'X-Spotr-Device-Id': device, 'Content-Type': contentType },
   });
 }
 
 export async function realtimeTicket(settings: CloudSettings): Promise<{ token: string; zeroRetention: boolean }> {
   const response = await request(settings, 'realtime-token');
-  if (response.status === 401) throw new Error('ElevenLabs did not accept the tester access token.');
-  if (response.status === 429) throw new Error('ElevenLabs has reached the tester request limit.');
+  if (response.status === 429) throw new Error('The cloud voice service has reached its daily request limit.');
   if (!response.ok) throw new Error('ElevenLabs could not start realtime transcription.');
   const { token, zeroRetention } = await response.json();
   if (typeof token !== 'string' || !token) throw new Error('The voice service returned an invalid session.');
@@ -66,8 +67,7 @@ export async function transcribeAudio(settings: CloudSettings, uri: string): Pro
   const contentType = audio.type || (uri.endsWith('.wav') ? 'audio/wav' : 'audio/mp4');
   const response = await request(settings, 'transcribe', audio, contentType);
   if (response.status === 503) throw new Error('ElevenLabs voice service is not configured yet.');
-  if (response.status === 401) throw new Error('ElevenLabs did not accept the tester access token.');
-  if (response.status === 429) throw new Error('ElevenLabs has reached the tester request limit. Try again later or type a command.');
+  if (response.status === 429) throw new Error('The cloud voice service has reached its daily request limit. Try again later or type a command.');
   if (!response.ok) throw new Error('ElevenLabs transcription failed. Check the voice service settings and try again.');
   const payload: { text: string; words?: { text: string; type: string; logprob?: number }[] } = await response.json();
   return elevenLabsTranscript(payload.text, payload.words);

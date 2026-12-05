@@ -40,20 +40,15 @@ export default function Settings() {
     <View style={s.gap}>
       <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>ElevenLabs voice</Text>
         <Switch value={app.cloud} disabled={locked} onValueChange={app.setCloud} accessibilityLabel="Enable ElevenLabs voice" trackColor={switchColors} thumbColor={colors.text} /></View>
-      <Text style={s.muted}>Optional backup for on-device speech. If hands-free uses ElevenLabs, audio streams while listening. Push-to-talk may send a recording when on-device recognition is unavailable or unsure.</Text>
-      <Text style={s.caption}>Off by default. Your workout log stays on this device. Cloud access and tester tokens are not saved between launches.</Text>
-      {app.cloud && <>
-        <Text style={s.muted} accessibilityLiveRegion="polite">{app.cloudIssue ?? 'Voice server ready. Your access token is checked when used.'}</Text>
-        {!!app.endpoint && <TextInput style={s.input} placeholder="Tester access token" placeholderTextColor={colors.quiet}
-          accessibilityLabel="Tester access token" secureTextEntry autoCapitalize="none" autoCorrect={false}
-          value={app.token} onChangeText={app.setToken} editable={!locked} />}
-      </>}
+      <Text style={s.muted}>ElevenLabs speaks prompts and backs up on-device recognition. If it handles hands-free recognition, audio streams while listening. Push-to-talk may send a recording when on-device recognition is unavailable or unsure.</Text>
+      <Text style={s.caption}>On by default. Turn it off to keep speech recognition on-device. Your workout log stays on this device.</Text>
+      {app.cloud && <Text style={s.muted} accessibilityLiveRegion="polite">{app.cloudIssue ?? 'Cloud voice is ready.'}</Text>}
     </View>
     <View style={s.divider} />
     <View style={s.gap}>
       <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>Hands-free listening</Text>
         <Switch value={app.handsFree} onValueChange={app.setHandsFree} disabled={locked} accessibilityLabel="Enable hands-free listening" trackColor={switchColors} thumbColor={colors.text} /></View>
-      <Text style={s.muted}>Start listening, then say “{app.wakePhrase}” before each command. Spotr tries on-device speech first, then ElevenLabs if enabled and supported.</Text>
+      <Text style={s.muted}>Listening starts with a workout. Say “{app.wakePhrase}” to start a conversation, then speak naturally without repeating it. Spotr tries on-device speech first, then ElevenLabs if enabled and supported.</Text>
       <Text style={s.caption}>Only commands after the wake phrase are acted on. If cloud listening is active, audio streams before the wake phrase.</Text>
       <BackgroundListeningSettings />
       <Text style={s.body}>Wake phrase</Text>

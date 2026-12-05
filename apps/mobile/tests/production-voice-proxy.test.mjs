@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import test from 'node:test';
 import { cloudVoices, defaultCloudVoiceId, isCloudVoiceId } from '@spotr/domain';
 import { createVoiceHandler } from '../../../services/voice-proxy/handler.mjs';

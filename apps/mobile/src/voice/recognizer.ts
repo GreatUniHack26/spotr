@@ -2,7 +2,7 @@ import type { Transcript } from '@spotr/domain';
 
 export type Result = { transcript: Transcript | null; uri: string | null };
 export interface Capture { stop(): Promise<Result> }
-export type CaptureOptions = { saveAudio: boolean; onTranscript(text: string): void; onEnd?(): void };
+export type CaptureOptions = { saveAudio: boolean; keyterms?: string[]; onTranscript(text: string): void; onEnd?(): void };
 export interface SpeechRecognizer { start(options: CaptureOptions): Promise<Capture | null> }
 
 export function normalizeConfidence(probability: number): number | null {

@@ -26,3 +26,12 @@ test('persona wake phrases keep their individual pronunciation tolerance and clo
     }
   }
 });
+
+test('Spotr aliases cannot wake a non-Spotr persona or custom phrase', () => {
+  for (const phrase of ['hey coach', 'hey river', 'okay lift buddy']) {
+    assert.equal(afterWakePhrase({ text: `${phrase}, log six reps` }, phrase)?.text, 'log six reps');
+    for (const alias of ['hey spotr', 'hey spotter', 'hey spot her', 'hey spotted', 'a spotter', 'hey sporter']) {
+      assert.equal(afterWakePhrase({ text: `${alias}, log six reps` }, phrase), null);
+    }
+  }
+});

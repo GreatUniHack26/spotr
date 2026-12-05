@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { afterWakePhrase, defaultExerciseCatalogue, defaultWakePhrase, parseCommand } from '@spotr/domain';
 import { decideTranscript, elevenLabsTranscript } from '../../src/voice/confidence.ts';
@@ -21,6 +22,7 @@ const { values } = parseArgs({ options: {
   out: { type: 'string', default: join(homedir(), 'spotr-voice-eval') },
   concurrency: { type: 'string', default: '3' },
   manifest: { type: 'boolean' },
+  'realtime-barge': { type: 'boolean' },
   'allow-provider-logging': { type: 'boolean' },
 } });
 const voices = [
@@ -87,6 +89,8 @@ const gamma = { fast: 'atempo=1.3', muffled: 'lowpass=f=900', quiet: 'volume=0.3
 const corpusHash = createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 12);
 const files = join(values.out, 'audio', corpusHash);
 mkdirSync(files, { recursive: true });
+const terms = realtimeKeyterms(defaultWakePhrase, defaultExerciseCatalogue);
+const termsHash = createHash('sha256').update(JSON.stringify(terms)).digest('hex').slice(0, 12);
 
 async function provider(path, body, contentType) {
   const response = await fetch(`https://api.elevenlabs.io/v1${path}`, {
@@ -110,11 +114,12 @@ async function speech(text, voice, style = 'normal') {
 }
 
 const rms = pcm => Math.sqrt(pcm.reduce((sum, value) => sum + value ** 2, 0) / pcm.length);
+const bargeOffset = 4800;
 function audioMix(file, foreground, crowd, snr, prompt) {
-  const count = foreground.length + (prompt ? 4800 : 0);
+  const count = foreground.length + (prompt ? bargeOffset : 0);
   const noise = new Float32Array(count);
   const signal = new Float32Array(count);
-  signal.set(foreground, prompt ? 4800 : 0);
+  signal.set(foreground, prompt ? bargeOffset : 0);
   for (let i = 0; i < count; i++) {
     const t = i / sampleRate;
     const hit = Math.exp(-16 * (t % 0.71));
@@ -125,15 +130,24 @@ function audioMix(file, foreground, crowd, snr, prompt) {
   const gain = rms(signal) / rms(noise) * 10 ** (-snr / 20);
   const echoGain = prompt ? 0.6 * rms(foreground) / rms(prompt) : 0;
   for (let i = 0; i < count; i++) signal[i] += noise[i] * gain + (prompt?.[i] ?? 0) * echoGain;
+  if (prompt) {
+    let cross = 0;
+    let energy = 0;
+    for (let i = 0; i < Math.min(bargeOffset, prompt.length); i++) {
+      cross += signal[i] * prompt[i];
+      energy += prompt[i] ** 2;
+    }
+    const estimate = energy ? cross / energy : 0;
+    for (let i = 0; i < Math.min(count, prompt.length); i++) signal[i] -= prompt[i] * estimate;
+  }
   const peak = signal.reduce((value, sample) => Math.max(value, Math.abs(sample)), 1);
   const pcm = Buffer.alloc(count * 2);
   signal.forEach((sample, i) => pcm.writeInt16LE(Math.round(sample / peak * 32767), i * 2));
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 's16le', '-ar', String(sampleRate), '-ac', '1', '-i', 'pipe:0', file], { input: pcm });
 }
 
-async function recognize(file, engine, contextual = true) {
+async function recognize(file, engine) {
   if (engine === 'apple') {
-    const terms = contextual ? realtimeKeyterms(defaultWakePhrase, defaultExerciseCatalogue) : [];
     const output = execFileSync(values.apple, [file, ...terms], { encoding: 'utf8', timeout: 35000 });
     return JSON.parse(output);
   }
@@ -144,8 +158,68 @@ async function recognize(file, engine, contextual = true) {
   body.set('language_code', 'eng');
   body.set('timestamps_granularity', 'word');
   body.set('tag_audio_events', 'false');
+  for (const term of terms) body.append('keyterms', term);
   const result = await (await provider(`/speech-to-text?enable_logging=${!!values['allow-provider-logging']}`, body)).json();
   return elevenLabsTranscript(result.text, result.words);
+}
+
+async function realtimeBarge(file, prompt, promptMs) {
+  const { token } = await (await provider('/single-use-token/realtime_scribe')).json();
+  const query = new URLSearchParams({
+    token, model_id: 'scribe_v2_realtime', language_code: 'eng', audio_format: 'pcm_16000',
+    commit_strategy: 'vad', enable_logging: String(!!values['allow-provider-logging']),
+  });
+  for (const term of terms) query.append('keyterms', term);
+  const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 's16le', 'pipe:1']);
+  const socket = new WebSocket(`wss://api.elevenlabs.io/v1/speech-to-text/realtime?${query}`);
+  const state = createConversation(() => {});
+  state.final({ text: defaultWakePhrase }, defaultWakePhrase);
+  let startedAt;
+  let firstPartialMs;
+  let cancellationMs;
+  let cancellationText;
+  let failure;
+  let ready;
+  const started = new Promise(resolve => { ready = resolve; });
+  socket.onerror = () => { failure = new Error('Realtime eval WebSocket error'); ready(); };
+  socket.onmessage = ({ data }) => {
+    const message = JSON.parse(data);
+    if (message.message_type === 'session_started') ready();
+    if (message.message_type.endsWith('error') || message.message_type === 'quota_exceeded') {
+      failure = new Error(`Realtime eval failed: ${message.message_type}`);
+      ready();
+    }
+    if (message.message_type !== 'partial_transcript' || startedAt === undefined || cancellationMs !== undefined) return;
+    const elapsed = performance.now() - startedAt;
+    if (!message.text.trim()) return;
+    const latency = Math.round(elapsed - bargeOffset * 1000 / sampleRate);
+    firstPartialMs ??= latency;
+    if (elapsed < promptMs) state.partial(message.text, prompt, () => {
+      cancellationMs = latency;
+      cancellationText = message.text;
+    });
+  };
+  try {
+    await Promise.race([started, delay(6000, undefined, { ref: false }).then(() => {
+      throw new Error('Realtime eval session startup timed out');
+    })]);
+    if (failure) throw failure;
+    startedAt = performance.now();
+    const chunkSize = 3200;
+    const chunks = Math.ceil(pcm.length / chunkSize) + Math.ceil(promptMs / 100) + 10;
+    for (let i = 0; i < chunks && cancellationMs === undefined; i++) {
+      if (failure) throw failure;
+      await delay(Math.max(0, startedAt + (i + 1) * 100 - performance.now()));
+      const chunk = pcm.subarray(i * chunkSize, (i + 1) * chunkSize);
+      socket.send(JSON.stringify({ message_type: 'input_audio_chunk',
+        audio_base_64: (chunk.length ? chunk : Buffer.alloc(chunkSize)).toString('base64'), sample_rate: sampleRate, commit: false }));
+    }
+    if (failure) throw failure;
+    return { firstPartialMs, cancellationMs, cancellationText };
+  } finally {
+    state.close();
+    socket.close();
+  }
 }
 
 async function parallelMap(items, transform) {
@@ -166,16 +240,24 @@ const results = [];
 for (const engine of engines) {
   for (const snr of ratios) {
     const heard = new Map(await parallelMap(rows, async row => {
-      const file = join(files, `${row.id}-${snr}dB.wav`);
+      const variant = row.prompt ? '-aec' : '';
+      const file = join(files, `${row.id}-${snr}dB${variant}.wav`);
+      const prompt = row.prompt && await speech(row.prompt, voices[0].voiceId);
       if (!existsSync(file)) {
         const foreground = await speech(row.text, row.voiceId, row.style);
-        const prompt = row.prompt && await speech(row.prompt, voices[0].voiceId);
         audioMix(file, foreground, crowd, snr, prompt);
       }
-      const cache = join(files, `${engine}-${row.id}-${snr}.json`);
+      const cache = join(files, `${engine}-${row.id}-${snr}${variant}-${termsHash}.json`);
       const transcript = existsSync(cache) ? JSON.parse(readFileSync(cache, 'utf8')) : await recognize(file, engine);
       if (!existsSync(cache)) writeFileSync(cache, JSON.stringify(transcript));
-      return [row.id, transcript];
+      let realtime;
+      if (prompt && engine === 'elevenlabs' && values['realtime-barge']) {
+        const realtimeCache = join(files, `realtime-partials-${row.id}-${snr}${variant}-${termsHash}.json`);
+        realtime = existsSync(realtimeCache) ? JSON.parse(readFileSync(realtimeCache, 'utf8')) :
+          await realtimeBarge(file, row.prompt, prompt.length * 1000 / sampleRate);
+        if (!existsSync(realtimeCache)) writeFileSync(realtimeCache, JSON.stringify(realtime));
+      }
+      return [row.id, { transcript, realtime }];
     }));
     let state, pending, previousGroup;
     for (const row of rows) {
@@ -185,7 +267,7 @@ for (const engine of engines) {
         pending = false;
       }
       previousGroup = row.conversation;
-      const transcript = heard.get(row.id);
+      const { transcript, realtime } = heard.get(row.id);
       let barged = false;
       if (row.prompt) state.partial(transcript.text, row.prompt, () => { barged = true; });
       const wasActive = state.isActive();
@@ -212,6 +294,7 @@ for (const engine of engines) {
         wakeExpected: row.conversation === undefined ? expected.type !== 'ignored' : expected.type === 'wake',
         wakeHit, baselineWakeHit, type, slots, confirmation: row.expectConfirmation ? pending : undefined,
         barged: row.expectBarge ? barged && reply === row.expected.type : undefined,
+        realtime,
         conversation: row.conversation,
         success: type === expected.type && Object.values(slots).every(value => value !== false) && (!row.expectConfirmation || pending),
       });
@@ -239,3 +322,20 @@ for (const engine of engines) for (const snr of ratios) for (const accent of voi
   table.push(`| ${engine} | ${snr} | ${accent} | ${rate(wake, r => r.baselineWakeHit)} → ${rate(wake, r => r.wakeHit)} | ${rate(noWake, r => r.baselineWakeHit)} → ${rate(noWake, r => r.wakeHit)} | ${rate(standalone, r => r.success)} | ${slots} | ${rate(turns, r => r.success)} | ${rate(barges, r => r.barged)} |`);
 }
 writeFileSync(join(values.out, 'scores.md'), table.join('\n') + '\n');
+if (values['realtime-barge']) {
+  const timing = [
+    '| SNR | Cancels before prompt ends | Cancellation latency (median / range, ms) | Cancellation partial matches intended reply | Premature cancels |',
+    '|---:|---:|---:|---:|---:|',
+  ];
+  for (const snr of ratios) {
+    const group = results.filter(row => row.snr === snr && row.realtime);
+    if (!group.length) continue;
+    const cancellations = group.map(row => row.realtime.cancellationMs);
+    const hits = cancellations.filter(ms => ms >= 0).sort((a, b) => a - b);
+    const matches = group.filter(row => row.realtime.cancellationMs >= 0 &&
+      confirmationReply(row.realtime.cancellationText) === row.expected.type).length;
+    const median = hits.length ? Math.round((hits[Math.floor((hits.length - 1) / 2)] + hits[Math.floor(hits.length / 2)]) / 2) : null;
+    timing.push(`| ${snr} | ${hits.length}/${group.length} | ${median === null ? '—' : `${median} / ${hits[0]}–${hits.at(-1)}`} | ${matches}/${group.length} | ${cancellations.filter(ms => ms < 0).length} |`);
+  }
+  writeFileSync(join(values.out, 'barge-timing.md'), timing.join('\n') + '\n');
+}

@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { confirmationReply, RealtimeSessionExpiredError, shouldRenewSession } from '../src/voice/session.ts';
+import { confirmationReply, RealtimeSessionExpiredError, shouldAutoListen, shouldRenewSession } from '../src/voice/session.ts';
+
+test('hands-free starts only for a newly active workout and honors the opt-out', () => {
+  const active = { streamId: 'workout', archived: false, workout: { status: 'active' } };
+  assert.equal(shouldAutoListen(true, null, active), true);
+  assert.equal(shouldAutoListen(true, { ...active, workout: { status: 'completed' } }, active), true);
+  assert.equal(shouldAutoListen(true, active, { ...active, streamId: 'new' }), true);
+  assert.equal(shouldAutoListen(true, active, { ...active }), false);
+  assert.equal(shouldAutoListen(true, null, { ...active, archived: true }), false);
+  assert.equal(shouldAutoListen(false, null, active), false);
+});
 
 test('only explicit spoken answers resolve a save, never another exercise command', () => {
   assert.equal(confirmationReply('Yes, please.'), 'confirm');

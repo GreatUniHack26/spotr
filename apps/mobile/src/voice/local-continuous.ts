@@ -3,6 +3,7 @@ import type { SpeechRecognizer } from './recognizer';
 
 export type LocalContinuousOptions = {
   wakePhrase?: string;
+  keyterms?: string[];
   silenceMs?: number;
   signal?: AbortSignal;
   isFeedbackPlaying?(): boolean;

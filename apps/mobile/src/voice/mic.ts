@@ -12,7 +12,7 @@ export const microphone: PcmInput = {
       allowHaptics: true,
       options: ['defaultToSpeaker', 'allowBluetoothHFP', 'mixWithOthers'] } });
     AudioManager.observeAudioInterruptions(true);
-    const recorder = new AudioRecorder();
+    const recorder = new AudioRecorder({ iosVoiceProcessing: true });
     recorder.onError(error => fail(new Error(error.message)));
     const callback = recorder.onAudioReady({ sampleRate, bufferLength: 1600, channelCount: 1 },
       ({ buffer }) => push(buffer.getChannelData(0)));

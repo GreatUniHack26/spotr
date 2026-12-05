@@ -10,7 +10,7 @@ const stopTimeoutMs = 2500;
 const permanentErrors = new Set(['aborted', 'bad-grammar', 'language-not-supported', 'not-allowed', 'service-not-allowed']);
 
 export function createLocalContinuousRecognizer({
-  wakePhrase = defaultWakePhrase, silenceMs = 900, signal, isFeedbackPlaying, conversation, onCommand,
+  wakePhrase = defaultWakePhrase, keyterms, silenceMs = 900, signal, isFeedbackPlaying, conversation, onCommand,
 }: LocalContinuousOptions): SpeechRecognizer {
   const phrase = normalizeWakePhrase(wakePhrase);
   let inUse = false;
@@ -60,12 +60,12 @@ export function createLocalContinuousRecognizer({
           lastFinal = undefined;
           native.start({
             lang: 'en-US', continuous: true, interimResults: true, maxAlternatives: 1,
-            requiresOnDeviceRecognition: true, contextualStrings: [phrase],
-            iosVoiceProcessingEnabled: !!conversation,
+            requiresOnDeviceRecognition: true, contextualStrings: keyterms ?? [phrase],
+            iosVoiceProcessingEnabled: true,
             recordingOptions: { persist: false },
             iosCategory: {
               category: 'playAndRecord',
-              ...(conversation ? { mode: 'voiceChat' as const } : {}),
+              mode: 'voiceChat',
               categoryOptions: ['defaultToSpeaker', 'allowBluetooth', ducking ? 'duckOthers' : 'mixWithOthers'],
             },
           });

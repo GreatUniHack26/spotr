@@ -45,21 +45,18 @@ The parser runs on-device and also understands natural phrasing, such as “put 
 Reload to verify that the workout and append-only event log reopen from local SQLite. Typed commands are deliberate edits
 and bypass speech confidence checks. A confirmation chip is always available when confirmation is requested.
 
-For optional ElevenLabs Scribe and generated speech, configure the tester proxy using `apps/mobile/.env.example`.
-Keep the ElevenLabs API key on the server only; Expo public variables are embedded in the app.
-For Expo, set the public URL of the HTTPS proxy (omit it for a same-origin PWA).
-The proxy serves `GET /voice/status` on that origin and returns HTTP 503 with `{"status":"not-configured"}`
-until the API key and tester token are configured. Restart the proxy after updating its environment.
-The configured tester token allows 100 provider requests per UTC day across transcription, realtime token issuance, and speech
-(`VOICE_TESTER_DAILY_LIMIT` overrides the cap). The counter is in memory and resets on restart.
-Enable ElevenLabs in the tester and enter the separate tester access token. Do not distribute the
-proxy or reuse the tester token for production. The PWA and native iOS development/TestFlight builds can
+On-device recognition is tried first. For ElevenLabs fallback and spoken prompts, configure the
+[voice proxy](services/voice-proxy/README.md) and set `EXPO_PUBLIC_VOICE_PROXY_URL` to its HTTPS
+origin (omit it for a same-origin PWA). Keep all provider credentials server-side; Expo public
+variables are embedded in the app. The client uses `GET /api/voice/status` and sends an installation
+ID with voice requests; users do not enter a token. The PWA and native iOS development/TestFlight builds can
 stream 16 kHz mono PCM directly to ElevenLabs using short-lived, single-use tokens from the proxy;
 Expo Go still uses record-then-upload. Partials appear while listening. Server VAD and a local
 silence detector end each utterance (`EXPO_PUBLIC_VOICE_SILENCE_MS` defaults to 900 ms).
-Use **Hands-free wake phrase** and **Start listening** to require “hey spotr” before a command, or save
-a custom phrase. Hands-free streams audio even before the wake phrase; it ignores commands without
-activation, and sessions end after at most five minutes. Before enabling, review provider retention.
+Hands-free listening starts with a workout. Say “hey spotr” (or your configured phrase) to start
+a conversation. The cloud fallback streams audio even before the wake phrase when the microphone is
+on. You can turn off either hands-free listening or ElevenLabs in Settings. Review provider retention
+before deploying your proxy.
 Realtime recognition biases toward the configured wake phrase, the active exercise, and catalogue aliases.
 ElevenLabs charges 20% more for realtime transcription with keyterms.
 ElevenLabs sends feedback audio incrementally; the PWA can play as it arrives if the browser supports

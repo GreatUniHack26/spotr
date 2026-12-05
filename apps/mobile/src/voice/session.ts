@@ -1,3 +1,12 @@
+import type { Projection } from '@spotr/domain';
+
+type WorkoutState = Pick<Projection, 'streamId' | 'archived'> & { workout: Pick<Projection['workout'], 'status'> };
+
+export function shouldAutoListen(handsFree: boolean, previous: WorkoutState | null, next: WorkoutState | null) {
+  return Boolean(handsFree && next?.workout.status === 'active' && !next.archived &&
+    (previous?.streamId !== next.streamId || previous.archived || previous.workout.status !== 'active'));
+}
+
 /** Only explicit, whole-utterance answers can resolve a pending save. */
 export function confirmationReply(text: string): 'confirm' | 'discard' | null {
   const reply = text.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().replace(/\s+/g, ' ');

@@ -109,12 +109,14 @@ test('only final, wake-gated commands are emitted, using the same tolerant match
 
 test('iOS hands-free uses voice processing and keeps the conversation across recognition restarts', async t => {
   const conversation = createConversation(() => {});
-  const { commands } = await start(t, { conversation: {
+  const keyterms = ['hey spotr', 'bench press', 'four'];
+  const { commands } = await start(t, { keyterms, conversation: {
     acceptSpeech: () => true,
     command: result => conversation.final(result, 'hey spotr'),
   } });
   assert.equal(calls.started[0].iosVoiceProcessingEnabled, true);
   assert.equal(calls.started[0].iosCategory.mode, 'voiceChat');
+  assert.deepEqual(calls.started[0].contextualStrings, keyterms);
   say('hey spot her log six reps');
   emit('end');
   t.mock.timers.tick(1);

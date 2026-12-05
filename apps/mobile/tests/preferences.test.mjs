@@ -3,16 +3,16 @@ import { test } from 'node:test';
 import { defaultCloudVoiceId } from '@spotr/domain';
 import { canFinishOnboarding, canOpenWorkout, parsePreferences, resolveOnboardingStep, shouldRequireActivation } from '../src/ui/preferences.ts';
 
-test('first run and corrupted preferences never bypass onboarding or opt into cloud voice', () => {
+test('first run and corrupted preferences never bypass onboarding and default voice features on', () => {
   for (const value of [null, 'invalid', 'null', '[]', '42', '{"onboarded":"true"}']) {
-    assert.deepEqual(parsePreferences(value), { onboarded: false, feedbackEnabled: true, weightUnit: 'kg', activated: false, restSeconds: 90, cloudVoiceId: null });
+    assert.deepEqual(parsePreferences(value), { onboarded: false, feedbackEnabled: true, weightUnit: 'kg', activated: false, restSeconds: 90, cloudVoiceId: null, cloud: true, handsFree: true });
   }
 });
 
 test('completed onboarding and muted feedback survive serialization', () => {
-  const preferences = { onboarded: true, feedbackEnabled: false, weightUnit: 'lb', activated: true, restSeconds: 60, cloudVoiceId: defaultCloudVoiceId };
+  const preferences = { onboarded: true, feedbackEnabled: false, weightUnit: 'lb', activated: true, restSeconds: 60, cloudVoiceId: defaultCloudVoiceId, cloud: false, handsFree: false };
   assert.deepEqual(parsePreferences(JSON.stringify(preferences)), preferences);
-  assert.deepEqual(parsePreferences('{"onboarded":true}'), { onboarded: true, feedbackEnabled: true, weightUnit: 'kg', activated: false, restSeconds: 90, cloudVoiceId: null });
+  assert.deepEqual(parsePreferences('{"onboarded":true}'), { onboarded: true, feedbackEnabled: true, weightUnit: 'kg', activated: false, restSeconds: 90, cloudVoiceId: null, cloud: true, handsFree: true });
   assert.equal(parsePreferences('{"cloudVoiceId":"unknown"}').cloudVoiceId, null);
   assert.equal(parsePreferences('{"restSeconds":-1}').restSeconds, 90);
 });
