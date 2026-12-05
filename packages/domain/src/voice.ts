@@ -11,7 +11,8 @@ export type Intent =
   | { kind: 'start'; exercise?: Exercise }
   | { kind: 'log'; metrics: Metrics }
   | { kind: 'correct'; metrics: Partial<Metrics> }
-  | { kind: 'same' | 'undo' };
+  | { kind: 'same' }
+  | { kind: 'undo'; target?: 'set' };
 export type Word = { text: string; confidence: number | null };
 export type Transcript = { text: string; words?: readonly Word[] };
 export type Parsed = {
@@ -58,7 +59,8 @@ function number(words: string[]): number | null {
 export function parseCommand(transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg'): Parsed | null {
   const words = tokens(transcript.text);
   const text = words.join(' ');
-  if (text === 'undo' || text === 'undo last set') return { intent: { kind: 'undo' }, confidence: {} };
+  if (text === 'undo') return { intent: { kind: 'undo' }, confidence: {} };
+  if (text === 'undo set' || text === 'undo last set') return { intent: { kind: 'undo', target: 'set' }, confidence: {} };
   if (text === 'same again') return { intent: { kind: 'same' }, confidence: {} };
   if (text === 'start workout' || text === 'start a workout') return { intent: { kind: 'start' }, confidence: {} };
   if (words[0] === 'start') {

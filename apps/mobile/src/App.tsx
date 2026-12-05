@@ -20,7 +20,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : 'So
 
 function describe(intent: Intent) {
   if (intent.kind === 'start') return intent.exercise ? `Start ${intent.exercise.name}` : 'Start workout';
-  if (intent.kind === 'undo') return 'Undo last action';
+  if (intent.kind === 'undo') return intent.target === 'set' ? 'Undo last set' : 'Undo last action';
   if (intent.kind === 'same') return 'Repeat last set';
   if (!('metrics' in intent)) return '';
   const { reps, weight } = intent.metrics;

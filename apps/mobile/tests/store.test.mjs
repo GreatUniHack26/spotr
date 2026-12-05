@@ -88,3 +88,26 @@ test('committing uses corrections saved by another client since the last render'
     first.close();
   }
 });
+
+test('undo last set skips a newer exercise start and keeps plain undo unchanged', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = text => commitCommand(store, commands, parseCommand({ text }, assets.exercises).intent, 'manual', 'confirmed');
+    await run('start bench press');
+    const firstSet = (await run('60 kg for 8')).at(-1);
+    const correction = (await run('that was 7 reps')).at(-1);
+    const nextExercise = (await run('start squat')).at(-1);
+    const afterCorrectionUndo = await run('undo last set');
+    assert.equal(afterCorrectionUndo.at(-1).target_event_id, correction.id);
+    assert.equal(commands.project(afterCorrectionUndo).blocks.length, 2);
+    const afterSetUndo = await run('undo last set');
+    assert.equal(afterSetUndo.at(-1).target_event_id, firstSet.id);
+    assert.equal(commands.project(afterSetUndo).sets.length, 0);
+    await assert.rejects(run('undo last set'), /no set to undo/);
+    assert.equal((await run('undo')).at(-1).target_event_id, nextExercise.id);
+  } finally {
+    db.close();
+  }
+});

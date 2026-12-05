@@ -12,6 +12,9 @@ test('recognizes the core commands and ignores confidence on non-numeric words',
   assert.deepEqual(parse('start bench press').intent, { kind: 'start', exercise: bench });
   assert.equal(parse('start workout').intent.kind, 'start');
   assert.equal(parse('undo last set').intent.kind, 'undo');
+  assert.deepEqual(parse('undo last set').intent, { kind: 'undo', target: 'set' });
+  assert.deepEqual(parse('undo set').intent, { kind: 'undo', target: 'set' });
+  assert.deepEqual(parse('undo').intent, { kind: 'undo' });
   assert.equal(parse('same again').intent.kind, 'same');
   assert.deepEqual(parse('that was 7 reps').intent, { kind: 'correct', metrics: { reps: 7 } });
   assert.deepEqual(parse('eight reps at sixty').intent.metrics, { reps: 8, weight: { value: 60, unit: 'kg' } });
