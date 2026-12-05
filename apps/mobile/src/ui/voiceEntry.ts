@@ -15,10 +15,10 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   if (/^(?:hey|hello|hi|yo|ok|okay)\s+/i.test(wakePhrase.trim())) return stripped;
   const bare = parse(result);
   const prefixed = parse(stripped);
-  // Only an inert prefix before an explicit correction can explain a false-positive multi-set guard.
+  // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
   if (bare && 'multipleSets' in bare) {
     const phrase = parse({ text: wakePhrase });
-    if (phrase || !prefixed || !('intent' in prefixed) || prefixed.intent.kind !== 'correct') return result;
+    if (phrase) return result;
   }
   // Keep the clarification result type, including an unresolved target with no options.
   if (bare && 'options' in bare) {
@@ -30,9 +30,9 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
     if (bare.exerciseNeedsConfirmation && !prefixed.exerciseNeedsConfirmation) return result;
     if ('exercise' in bare.intent && bare.intent.exercise &&
       (!('exercise' in prefixed.intent) || prefixed.intent.exercise?.id !== bare.intent.exercise.id)) return result;
-    if ('metrics' in bare.intent && 'metrics' in prefixed.intent) {
+    if ('metrics' in bare.intent && 'metrics' in prefixed.intent && parse({ text: wakePhrase })) {
       const before = bare.intent.metrics, after = prefixed.intent.metrics;
-      // A wake match must not split a spoken number ("twenty five" -> "five").
+      // Protect a meaningful numeric/command prefix, not a number inside an inert assistant name.
       if (before.reps !== undefined && after.reps !== undefined && before.reps !== after.reps) return result;
       if (before.weight && after.weight &&
         (before.weight.value !== after.weight.value || before.weight.unit !== after.weight.unit)) return result;
