@@ -154,3 +154,39 @@ test('addressed assistant phrases are invocations, not exercise references in th
     }
   }
 });
+
+test('an optional wake prefix cannot split a spoken metric into a different value', () => {
+  for (const [wake, text] of [
+    ['twenty', 'twenty five kilos for eight reps'],
+    ['twenty', 'twenty-five kilos for eight reps'],
+    ['twenty', 'twenty five reps'],
+    ['one', 'one point five kilos for eight reps'],
+  ]) {
+    const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+    const bare = parseCommandResult(spoken, defaultExerciseCatalogue);
+    assert.equal(bare.intent.kind, 'log');
+    assert.equal(prepare(spoken, wake), spoken);
+  }
+});
+
+test('an empty unknown-exercise clarification cannot become an implicit active-exercise log', () => {
+  const spoken = { text: 'add a set of eight reps to moon jumps' };
+  assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { options: [] });
+  assert.equal(prepare(spoken, 'add a set'), spoken);
+});
+
+test('a metric wake phrase cannot turn a rejected multi-set into a single set', () => {
+  const spoken = { text: 'eight reps, ten reps' };
+  assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { multipleSets: true });
+  for (const wake of ['eight reps', 'eight']) assert.equal(prepare(spoken, wake), spoken);
+});
+
+test('an inert non-greeting prefix before an explicit correction still trims safely', () => {
+  const prior = { reps: 8, weight: { value: 60, unit: 'kg' } };
+  const spoken = { text: 'spotr, actually six reps' };
+  assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior), { multipleSets: true });
+  const prepared = prepare(spoken, 'spotr', prior);
+  assert.equal(prepared.text, 'actually six reps');
+  assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent,
+    { kind: 'correct', metrics: { reps: 6 } });
+});
