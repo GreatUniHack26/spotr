@@ -8,6 +8,13 @@ const parse = (text, scores) => parseCommand({
   words: scores && text.split(' ').map((word, index) => ({ text: word, confidence: scores[index] })),
 }, [bench]);
 
+test('adding a single set to an unresolved exercise never logs on the active exercise', () => {
+  for (const name of ['dumbbell press', 'moon jumps']) {
+    const result = parseCommandResult({ text: `Add one set of eight reps to ${name}` }, defaultExerciseCatalogue);
+    assert.ok(result && (!('intent' in result) || result.intent.exercise), name);
+  }
+});
+
 test('recognizes the core commands and ignores confidence on non-numeric words', () => {
   assert.deepEqual(parse('start bench press').intent, { kind: 'start', exercise: bench });
   assert.equal(parse('start workout').intent.kind, 'start');

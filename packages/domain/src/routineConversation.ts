@@ -244,7 +244,7 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   if (verb === 'add' && !routineSuffix && !dayName) {
     for (const reference of editReferences(editText)) {
       const workoutSet = parseCommandResult({ text: reference }, catalogue);
-      if (workoutSet && 'intent' in workoutSet && workoutSet.intent.kind === 'log') return null;
+      if (workoutSet && (!('intent' in workoutSet) || workoutSet.intent.kind === 'log')) return null;
     }
   }
   if (drafting && !routineSuffix && verb === 'add' && /^day\s+\d+\b/i.test(normalizeNumbers(detail))) return null;

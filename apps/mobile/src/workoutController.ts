@@ -549,7 +549,9 @@ export function useWorkoutController(openVoice?: () => void) {
     }
     if (outcome && 'options' in outcome) {
       setParsed(null);
-      const prompt = `Which exercise? Try “start” followed by one of: ${outcome.options.map(exercise => exercise.name).join(', ')}.`;
+      const prompt = outcome.options.length
+        ? `Which exercise? Try “start” followed by one of: ${outcome.options.map(exercise => exercise.name).join(', ')}.`
+        : 'Which exercise? Give its full name with the set.';
       setStatus(prompt);
       if (source === 'voice') playFeedback(voiceFeedback.exerciseChoice);
       return;

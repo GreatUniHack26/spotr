@@ -479,6 +479,7 @@ export function parseCommandResult(
   } else return null;
   const unitConfidence = first.unit ? { weightUnitConfidence: score(first.to, first.to + 1) } : {};
   if (correction) return { intent: { kind: 'correct', metrics }, confidence, ...unitConfidence, ...coverage };
+  if (explicitSingleSet && words.includes('to', quantities.at(-1)!.to) && !named?.options.length) return { options: [] };
   if (addSet) {
     const [left, right] = quantities;
     if (!right || named?.options.length || !first.unit) return null;
