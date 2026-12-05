@@ -243,7 +243,7 @@ function useWorkoutController() {
       if (decision === 'beep') {
         if (feedbackEnabled.current) {
           await beep.seekTo(0).catch(() => {});
-          beep.play();
+          if (feedbackEnabled.current) beep.play();
         }
       } else {
         void speak('Saved. Please check that set.');
