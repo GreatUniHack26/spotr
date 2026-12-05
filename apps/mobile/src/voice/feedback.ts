@@ -26,6 +26,7 @@ export function createVoiceFeedback({
   let release: (() => Promise<void>) | undefined;
   let audible = false;
   let playbackFinished = false;
+  let lastPrompt: { text: string; endedAt: number | null } | undefined;
 
   function queue(action: () => Promise<void>) {
     pending = pending.then(action).catch(() => {});
@@ -61,6 +62,7 @@ export function createVoiceFeedback({
           if (playing) {
             try { restore = await duck(kind); } catch { /* Feedback can still play without ducking. */ }
           } else {
+            if (lastPrompt?.endedAt === null) lastPrompt.endedAt = Date.now();
             const unduck = restore;
             restore = undefined;
             await unduck?.();
@@ -76,14 +78,20 @@ export function createVoiceFeedback({
         const done = () => {
           if (release !== cleanup || playbackFinished) return;
           playbackFinished = true;
+          if (lastPrompt?.endedAt === null) lastPrompt.endedAt = Date.now();
           void queue(async () => { if (release === cleanup) await finish(); });
         };
         const playbackChanged = (playing: boolean) => {
-          void queue(async () => { if (release === cleanup) await setAudible(playing); });
+          void queue(async () => {
+            if (release !== cleanup) return;
+            if (playing && !playbackFinished) lastPrompt = { text, endedAt: null };
+            await setAudible(playing);
+          });
         };
         try {
           await setAudible(true);
           if (request !== version) { await finish(); return; }
+          lastPrompt = { text, endedAt: null };
           playback = clip ? playClip(clip, done, playbackChanged) : playSpeech(text, done, options);
         } catch (error) {
           await finish();
@@ -97,7 +105,12 @@ export function createVoiceFeedback({
     });
   }
 
-  return { speak, stop, isPlaying: () => audible && !playbackFinished };
+  return {
+    speak, stop, isPlaying: () => audible && !playbackFinished,
+    echoPrompt(now = Date.now()) {
+      if (lastPrompt && (lastPrompt.endedAt === null || now - lastPrompt.endedAt < 1500)) return lastPrompt.text;
+    },
+  };
 }
 
 export const voiceFeedback = {

@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createConversation, isPromptEcho } from '../src/voice/conversation.ts';
 
+test('prompt echo matches both spoken and transcribed number formats', () => {
+  assert.equal(isPromptEcho('aim for eight reps at sixty two point five kilos', 'Aim for 8 reps at 62.5 kilos.'), true);
+  assert.equal(isPromptEcho('8 reps', 'Aim for eight reps.'), true);
+  assert.equal(isPromptEcho('9 reps', 'Aim for eight reps.'), false);
+});
+
 test('hands-free conversation dispatches follow-ups, times out after silence, and supports explicit end', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const changes = [];

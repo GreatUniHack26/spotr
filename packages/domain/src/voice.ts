@@ -88,6 +88,17 @@ function readNumber(words: readonly string[], from: number, covered?: ReadonlySe
   return candidate;
 }
 
+export function normalizeSpokenNumbers(text: string): string[] {
+  const spoken = tokens(text);
+  const result: string[] = [];
+  for (let i = 0; i < spoken.length;) {
+    const quantity = readNumber(spoken, i);
+    result.push(quantity ? String(quantity.value) : spoken[i]);
+    i = quantity?.to ?? i + 1;
+  }
+  return result;
+}
+
 function startsNumber(word: string | undefined) {
   return word !== undefined && (/^-?(?:\d|\.\d)/.test(word) || small.includes(word) || tens.includes(word));
 }

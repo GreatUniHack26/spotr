@@ -20,7 +20,7 @@ import { useWorkoutNative } from './native/useWorkoutNative';
 import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
 import { duckAudio, mixAudio } from './voice/audioMode';
 import { decideTranscript } from './voice/confidence';
-import { createConversation } from './voice/conversation';
+import { createConversation, isPromptEcho } from './voice/conversation';
 import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
 import {
   createFeedbackEchoGuard, createVoiceFeedback, localWebVoice, playSavedFeedback, voiceFeedback, watchClipStatus,
@@ -330,6 +330,8 @@ export function useWorkoutController(openVoice?: () => void) {
 
   function acceptConversationSpeech(text: string, isFinal: boolean) {
     if (echoGuard.current.blocksRecognition()) return false;
+    const recentPrompt = feedback.echoPrompt();
+    if (recentPrompt && isPromptEcho(text, recentPrompt)) return false;
     if (feedback.isPlaying() || speechRequest.current) {
       return conversation.partial(text, speechPrompt.current, () => { void stopFeedback(); });
     }
