@@ -1,4 +1,5 @@
 import { editablePlan, type PlanExercise, type SavedPlan, type WorkoutPlan } from './plan.ts';
+import { routineEditReference } from './planIntent.ts';
 import { defaultRestSeconds, failureSafety, routinePreset, routineStyleTargets, type RoutineSplit } from './routinePresets.ts';
 import { parseCommandResult, parseSpokenInteger, type Exercise } from './voice.ts';
 
@@ -83,16 +84,18 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   const command = /^(?:please\s+)?(?:rename (?:my |the )?routine|rename day|add|remove|swap|move|(?:set|change) (?:reps|rest|sets)(?: for)?)\b\s+(.+)$/i.exec(text);
   if (!command) return null;
   let detail = command[1].trim(), requestedRoutine: string | undefined, dayName: string | undefined;
-  const routineSuffix = /\s+in (?:the )?routine (.+)$/i.exec(detail);
-  if (routineSuffix) { requestedRoutine = routineSuffix[1]; detail = detail.slice(0, routineSuffix.index); }
+  const routineSuffix = routineEditReference.exec(detail);
+  if (routineSuffix) { requestedRoutine = routineSuffix[1] ?? routineSuffix[2]; detail = detail.slice(0, routineSuffix.index); }
   const daySuffix = /\s+on day (.+)$/i.exec(detail);
   if (daySuffix) { dayName = daySuffix[1]; detail = detail.slice(0, daySuffix.index); }
   const verb = text.slice(0, text.length - command[1].length).trim().replace(/^please\s+/i, '').toLowerCase();
-  if (verb === 'add' && !requestedRoutine && !dayName) {
+  if (verb === 'add' && !routineSuffix && !dayName) {
     const workoutSet = parseCommandResult({ text }, catalogue);
     if (workoutSet && 'intent' in workoutSet && workoutSet.intent.kind === 'log') return null;
   }
-  if (drafting && !requestedRoutine && verb === 'add' && /^day\s+\d+\b/i.test(normalizeNumbers(detail))) return null;
+  if (drafting && !routineSuffix && verb === 'add' && /^day\s+\d+\b/i.test(normalizeNumbers(detail))) return null;
+  const addedSet = verb === 'add' ? /^(?:a|one) set of (.+?\s+reps?) to (.+)$/i.exec(detail) : null;
+  if (addedSet) detail = `a set to ${addedSet[2]}`;
   const setRequest = /^(?:(.+?) sets? (?:to|from) (.+)|(?:a |one )?set (?:to|from) (.+))$/i.exec(detail);
   const setCount = setRequest?.[1] === undefined ? 1 : parseSpokenInteger(setRequest[1]);
   const setChange = setCount === undefined ? null : setRequest;
@@ -110,7 +113,7 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     const match = addition.exec(normalized);
     return { name: repsOnly?.[1] ?? match?.[1] ?? value, sets: Number(match?.[2] ?? 3), target: repsOnly?.[2] ?? match?.[3] ?? '8–12' };
   };
-  if ((verb === 'add' || verb === 'remove') && !setChange && !dayChange && !requestedRoutine && !dayName &&
+  if ((verb === 'add' || verb === 'remove') && !setChange && !dayChange && !routineSuffix && !dayName &&
       !/^exercise\s+/i.test(detail) && (drafting || (verb === 'remove' && (!plans.length || !resolve(detail))))) {
     return null;
   }
@@ -190,6 +193,12 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   const index = day.exercises.indexOf(item);
   if (setChange && (verb === 'add' || verb === 'remove')) {
     if (!setCount) return say('Specify how many sets to add or remove.');
+    if (addedSet) {
+      const target = routineTarget(addedSet[1]);
+      if (!target || item.failure || item.reps !== target.reps || item.maxReps !== target.maxReps) {
+        return say('That exercise uses a different rep target. Add a set without specifying reps, or change the exercise’s rep target.');
+      }
+    }
     item.sets += (verb === 'add' ? 1 : -1) * setCount;
   } else if (verb === 'remove') {
     if (day.exercises.length === 1) return say('A day must have at least one exercise.');

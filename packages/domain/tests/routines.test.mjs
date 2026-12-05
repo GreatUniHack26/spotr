@@ -75,6 +75,22 @@ test('adding reps and weight without a routine target logs a workout set', async
   assert.equal(routineConversation('Add 8 reps at 60 kg in routine Full body', plans, catalogue, null)?.kind, 'say');
 });
 
+test('adding a set with a routine reference edits planned sets and never logs a completed set', async () => {
+  const { store, uuid, events } = memory();
+  const { plan } = planConversation('Make a one day plan called Strength: bench press 3x8', null, catalogue);
+  await savePlan(store, plan, uuid, 'manual');
+  const plans = savedPlans(events);
+  for (const target of ['in my routine', 'to my routine', 'from my routine', 'in routine Strength', 'in my plan']) {
+    const text = `Add a set of 8 reps to bench press ${target}`;
+    assert.equal(parseCommand({ text }, catalogue), null, text);
+    const reply = routineConversation(text, plans, catalogue, null);
+    assert.equal(reply?.kind, 'save', text);
+    assert.equal(reply.plan.days[0].exercises[0].sets, 4, text);
+    assert.equal(reply.plan.days[0].exercises[0].reps, 8, text);
+  }
+  assert.equal(parseCommand({ text: 'Add a set of 8 reps to bench press' }, catalogue)?.intent.kind, 'log');
+});
+
 test('removing saved days and exercises requires explicit confirmation first', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), uuid, 'manual');
