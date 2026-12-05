@@ -40,6 +40,10 @@ and categories are factual, so they carry low risk. Prose and photographs carry 
 instructions or media later, we write or commission our own. The importer never writes
 `exercises.instructions` and clears it if it finds one set. A test enforces this.
 
+The profile separately bundles factual primary-muscle tags through
+`scripts/catalogue/bundle_muscles.py`, using the same pinned source and UUIDs.
+No prose or images are included; see [profile rankings](profile-rankings.md).
+
 ## Normalisation rules
 
 Implemented in [`scripts/catalogue/import.py`](../../scripts/catalogue/import.py).
