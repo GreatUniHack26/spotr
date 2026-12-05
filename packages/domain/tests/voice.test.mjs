@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decide, parseCommand, parseCommandResult } from '@spotr/domain';
+import { decide, defaultExerciseCatalogue, parseCommand, parseCommandResult } from '@spotr/domain';
 
 const bench = { id: 'bench', name: 'Barbell Bench Press', category: 'strength', aliases: ['bench press'] };
 const parse = (text, scores) => parseCommand({
@@ -172,4 +172,19 @@ test('named set logs resolve whole exercise names and aliases without changing n
   assert.deepEqual(parseCommand({ text: '45 Degree Leg Press, eighty kilos, eight reps' }, catalogue).intent,
     { kind: 'log', exercise: numbered, metrics });
   assert.deepEqual(parseCommandResult({ text }, catalogue), { options: [bench, smith] });
+});
+
+test('a more specific exercise wins, but an unmatched qualifier requires confirmation', () => {
+  const text = 'incline dumbbell bench press, 25 kg for 8';
+  const transcript = { text, words: text.split(' ').map(text => ({ text, confidence: 99 })) };
+  const flat = defaultExerciseCatalogue.find(exercise => exercise.name === 'Dumbbell Bench Press');
+  const incline = { ...flat, id: 'incline-dumbbell', name: 'Incline Dumbbell Bench Press', aliases: [] };
+  const specific = parseCommand(transcript, [flat, incline]);
+  assert.equal(specific.intent.exercise.id, incline.id);
+  assert.equal(decide(specific), 'beep');
+
+  const partial = parseCommand(transcript, defaultExerciseCatalogue);
+  assert.equal(partial.intent.exercise.id, flat.id);
+  assert.equal(decide(partial), 'confirm');
+  assert.equal(decide({ ...partial, confidence: { weight: 65, reps: 99 } }), 'reask');
 });
