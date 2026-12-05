@@ -1,20 +1,29 @@
-# Synthetic gym smoke results
+# Synthetic gym evaluation results
 
-Scribe v2 batch, 12 standalone samples and three ten-turn scripts per noise level.
+Scribe v2 batch, 200 standalone samples and fifteen ten-turn scripts per noise level
+(1,400 clips).
 US, UK and Australian premade voices; speech, synthetic clanks and rhythm behind each
 clip. This run allowed logging of synthetic audio because this ElevenLabs account does
 not support zero-retention STT. App retention defaults were not changed.
 
 | SNR | Wake hits, old → new | False wakes, old → new | Standalone intent + slots | Conversation turns | Overlapped discard |
 |---:|---:|---:|---:|---:|---:|
-| 20 dB | 9/12 → 10/12 | 0/30 → 0/30 | 9/12 | 21/30 | 0/3 |
-| 10 dB | 9/12 → 9/12 | 0/30 → 0/30 | 8/12 | 24/30 | 0/3 |
-| 5 dB | 7/12 → 7/12 | 0/30 → 0/30 | 7/12 | 17/30 | 0/3 |
-| 0 dB | 4/12 → 4/12 | 0/30 → 0/30 | 5/12 | 5/30 | 0/3 |
+| 20 dB | 73/165 → 149/165 | 0/185 → 0/185 | 161/200 | 103/150 | 0/15 |
+| 10 dB | 69/165 → 116/165 | 0/185 → 0/185 | 125/200 | 87/150 | 0/15 |
+| 5 dB | 51/165 → 78/165 | 0/185 → 0/185 | 98/200 | 58/150 | 0/15 |
+| 0 dB | 22/165 → 31/165 | 0/185 → 0/185 | 63/200 | 47/150 | 0/15 |
 
-The AU sample had 2/4 wake hits at 20 and 10 dB, and 0/4 at 5 and 0 dB.
-These are small groups and do not support accent-wide conclusions. The old/new wake
-columns compare identical transcripts, not different recognizers.
+| SNR | US wake hits | UK wake hits | AU wake hits |
+|---:|---:|---:|---:|
+| 20 dB | 25/55 → 53/55 | 24/55 → 55/55 | 24/55 → 41/55 |
+| 10 dB | 26/55 → 47/55 | 28/55 → 48/55 | 15/55 → 21/55 |
+| 5 dB | 19/55 → 34/55 | 23/55 → 34/55 | 9/55 → 10/55 |
+| 0 dB | 10/55 → 15/55 | 12/55 → 16/55 | 0/55 → 0/55 |
+
+Each accent is represented by one synthetic voice and does not support accent-wide
+conclusions. The old/new wake columns compare identical transcripts against the
+matcher at `0f4f864` and the feature matcher, not different recognizers. Conversation
+turn scores include the intentionally unsupported question turn.
 
 The overlapped discard test did not pass: examples included “Confirmed. No” and
 “Confirmed”, with the provider retaining part of the prompt. Batch text cannot show
