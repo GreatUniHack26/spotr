@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decide, parseCommand } from '@spotr/domain';
-import { localWebVoice, voiceFeedback } from '../src/voice/feedback.ts';
+import { createFeedbackEchoGuard, localWebVoice, playSavedFeedback, voiceFeedback } from '../src/voice/feedback.ts';
+import { confirmationReply } from '../src/voice/session.ts';
 
 test('auto-saved voice commands use a tone for both confidence tiers', () => {
   for (const [score, expected] of [[90, 'check_me'], [95, 'check_me'], [96, 'beep']]) {
@@ -44,4 +45,27 @@ test('spoken repeat, scratch and undo use the normal score tiers', () => {
       if (decision === 'beep' || decision === 'check_me') assert.equal(voiceFeedback[decision].kind, 'tone');
     }
   }
+});
+
+test('feedback echo suppresses recognition around a tone but allows the next command', () => {
+  const guard = createFeedbackEchoGuard();
+  assert.equal(guard.blocksRecognition(10), false);
+  guard.played(20);
+  assert.equal(guard.blocksRecognition(21), true);
+  assert.equal(guard.blocksRecognition(319), true);
+  assert.equal(guard.blocksRecognition(320), false);
+});
+
+test('a clear typed log or a typed yes uses the save tone only after a successful local write', async () => {
+  for (const text of ['60 for 8', 'log 6 reps']) {
+    assert.equal(parseCommand({ text }, []).intent.kind, 'log');
+  }
+  assert.equal(confirmationReply('yes'), 'confirm');
+  assert.equal(confirmationReply('no'), 'discard');
+  assert.equal(confirmationReply('yes log 6 reps'), null);
+  const timeline = [];
+  const play = feedback => timeline.push(feedback.kind);
+  await playSavedFeedback(async () => { timeline.push('committed'); }, play, 'confirmed');
+  await assert.rejects(playSavedFeedback(async () => { throw new Error('write failed'); }, play, 'confirmed'), /write failed/);
+  assert.deepEqual(timeline, ['committed', 'tone']);
 });

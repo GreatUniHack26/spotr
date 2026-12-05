@@ -1,18 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 
 export function useFeedbackTone() {
   const current = useRef<{ player: AudioPlayer; keepSession: boolean; removeListener(): void } | null>(null);
   const version = useRef(0);
-  useEffect(() => release, []);
-
-  function stop() {
-    version.current++;
-    current.current?.player.pause();
-    if (!current.current?.keepSession) release();
-  }
-
-  function release() {
+  const release = useCallback(() => {
     version.current++;
     const tone = current.current;
     current.current = null;
@@ -20,11 +12,18 @@ export function useFeedbackTone() {
     tone.removeListener();
     tone.player.pause();
     tone.player.remove();
+  }, []);
+  useEffect(() => release, [release]);
+
+  function stop() {
+    version.current++;
+    if (current.current?.keepSession) current.current.player.pause();
+    else release();
   }
 
   return {
     prepare() {},
-    async play(keepSession: boolean) {
+    async play(keepSession: boolean, onPlay: () => void) {
       if (current.current?.keepSession !== keepSession) release();
       if (!current.current) {
         const player = createAudioPlayer(require('../../assets/command-beep.wav'), { keepAudioSessionActive: keepSession });
@@ -36,7 +35,10 @@ export function useFeedbackTone() {
       const { player } = current.current;
       const playback = ++version.current;
       await player.seekTo(0).catch(() => {});
-      if (playback === version.current) player.play();
+      if (playback === version.current) {
+        onPlay();
+        player.play();
+      }
     },
     stop,
     release,

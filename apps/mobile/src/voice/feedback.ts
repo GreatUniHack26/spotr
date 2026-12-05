@@ -14,6 +14,23 @@ export type VoiceFeedback = Exclude<
 
 export type FeedbackSpeechOptions = { voiceIdentifier?: string | null };
 
+export async function playSavedFeedback(
+  save: () => Promise<void>,
+  play: (feedback: VoiceFeedback) => void,
+  review: 'confirmed' | 'check_me' | 'unreviewed',
+) {
+  await save();
+  play(voiceFeedback[review === 'unreviewed' ? 'beep' : review]);
+}
+
+export function createFeedbackEchoGuard() {
+  let quietUntil = 0;
+  return {
+    played(now = Date.now()) { quietUntil = now + 300; },
+    blocksRecognition(now = Date.now()) { return now < quietUntil; },
+  };
+}
+
 export function localWebVoice<T extends { voiceURI: string; lang: string; localService: boolean }>(
   voices: readonly T[], identifier?: string | null,
 ) {
