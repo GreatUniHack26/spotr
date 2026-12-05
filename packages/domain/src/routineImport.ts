@@ -46,6 +46,7 @@ function exertion(value: unknown) {
 }
 
 function setType(type: unknown): ImportedSet['type'] {
+  if (type === 'drop_set') return 'dropset';
   if (type === 'warmup' || type === 'failure' || type === 'dropset') return type;
   return type == null || type === 'normal' || type === 'working' ? 'working' : 'other';
 }

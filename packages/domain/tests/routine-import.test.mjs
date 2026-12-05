@@ -42,6 +42,14 @@ test('converts Hevy workout exports without substituting Strong units', async ()
   assert.deepEqual(routine.exercises[0].sets[0].weight, { value: 80, unit: 'kg' });
 });
 
+test('preserves the Hevy CSV drop_set type as a spotr dropset', () => {
+  const [routine] = parseWorkoutCsv([
+    'title,start_time,exercise_title,set_index,set_type',
+    'Upper,2026-12-05T10:00:00Z,Bench Press,0,drop_set',
+  ].join('\n'), 'kg');
+  assert.equal(routine.exercises[0].sets[0].type, 'dropset');
+});
+
 test('keeps Hevy imperial weights in pounds and converts distances to meters', () => {
   const [routine] = parseWorkoutCsv([
     'title,start_time,exercise_title,set_index,weight_lbs,distance_miles',
