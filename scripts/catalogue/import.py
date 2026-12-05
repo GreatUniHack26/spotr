@@ -80,7 +80,7 @@ def normalize_alias(text: str) -> str:
     return re.sub(r'\s+', ' ', text.strip().lower())
 
 
-LOADED_CARRY = re.compile(r'\b(walk|carry|drag|drags|yoke|rickshaw)\b', re.I)
+LOADED_CARRY = re.compile(r'\b(walk|carry|drag|drags|yoke)\b', re.I)
 
 
 def default_measurements(name: str, category: str, equipment: str | None, force: str | None,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decide, parseCommand, parseCommandResult } from '@spotr/domain';
+import { decide, defaultExerciseCatalogue, parseCommand, parseCommandResult } from '@spotr/domain';
 
 const bench = { id: 'bench', name: 'Barbell Bench Press', category: 'strength', aliases: ['bench press'] };
 const parse = (text, scores) => parseCommand({
@@ -172,4 +172,58 @@ test('named set logs resolve whole exercise names and aliases without changing n
   assert.deepEqual(parseCommand({ text: '45 Degree Leg Press, eighty kilos, eight reps' }, catalogue).intent,
     { kind: 'log', exercise: numbered, metrics });
   assert.deepEqual(parseCommandResult({ text }, catalogue), { options: [bench, smith] });
+});
+
+test('a more specific exercise wins, but an unmatched qualifier requires confirmation', () => {
+  const text = 'incline dumbbell bench press, 25 kg for 8';
+  const transcript = { text, words: text.split(' ').map(text => ({ text, confidence: 99 })) };
+  const flat = defaultExerciseCatalogue.find(exercise => exercise.name === 'Dumbbell Bench Press');
+  const incline = { ...flat, id: 'incline-dumbbell', name: 'Incline Dumbbell Bench Press', aliases: [] };
+  const specific = parseCommand(transcript, [flat, incline]);
+  assert.equal(specific.intent.exercise.id, incline.id);
+  assert.equal(decide(specific), 'beep');
+
+  const partial = parseCommand(transcript, defaultExerciseCatalogue);
+  assert.equal(partial.intent.exercise.id, flat.id);
+  assert.equal(decide(partial), 'confirm');
+  assert.equal(decide({ ...partial, confidence: { weight: 65, reps: 99 } }), 'reask');
+});
+
+test('an explicit rep label before the number takes precedence over weight plausibility', () => {
+  const previous = { reps: 8, weight: { value: 22, unit: 'kg' } };
+  for (const text of ['correct reps to 25', 'correct reps 25']) {
+    const result = parseCommand({ text }, [bench], 'kg', previous);
+    assert.deepEqual(result?.intent, { kind: 'correct', metrics: { reps: 25 } }, text);
+  }
+});
+
+test('a bare count next to a named bodyweight exercise logs reps without weight', () => {
+  const exercise = defaultExerciseCatalogue.find(entry => entry.name === 'Pullups');
+  for (const text of ['pullups for eight', 'eight pullups', 'log pullups for eight']) {
+    assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent,
+      { kind: 'log', exercise, metrics: { reps: 8 } }, text);
+  }
+  assert.equal(parseCommand({ text: 'for eight' }, defaultExerciseCatalogue), null);
+});
+
+test('bare counts do not become reps for cardio or timed exercises', () => {
+  for (const text of ['run for ten', 'plank for sixty', 'dead hang for thirty']) {
+    assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null, text);
+  }
+});
+
+test('bare counts use catalogue rep defaults rather than exercise category', () => {
+  const intents = ['burpees for ten', 'jump rope for 100'].map(text =>
+    parseCommand({ text }, defaultExerciseCatalogue)?.intent);
+  assert.deepEqual(intents.map(intent => [intent?.exercise?.name, intent?.metrics.reps]), [
+    ['Burpee', 10],
+    ['Rope Jumping', 100],
+  ]);
+});
+
+test('Rickshaw Deadlift accepts a bare rep count without affecting Rickshaw Carry', () => {
+  const command = parseCommand({ text: 'Rickshaw Deadlift for five' }, defaultExerciseCatalogue);
+  assert.equal(command?.intent.exercise?.name, 'Rickshaw Deadlift');
+  assert.deepEqual(command.intent.metrics, { reps: 5 });
+  assert.equal(parseCommand({ text: 'Rickshaw Carry for five' }, defaultExerciseCatalogue), null);
 });

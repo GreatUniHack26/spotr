@@ -310,7 +310,9 @@ export function useWorkoutController(openVoice?: () => void) {
       if (source === 'voice') void speak('I didn’t recognize that. Please try again.');
       return;
     }
-    if (source === 'manual' && !command.inferredCorrection) return commit(command, source, 'confirmed');
+    if (source === 'manual' && !command.inferredCorrection && !command.exerciseNeedsConfirmation) {
+      return commit(command, source, 'confirmed');
+    }
     const decision = decide(command, priorFor(command.intent));
     if (decision === 'reask') {
       setStatus('I’m not sure about the numbers. Please say the command again.');

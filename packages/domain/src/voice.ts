@@ -4,6 +4,7 @@ export type Exercise = {
   name: string;
   category: 'strength' | 'cardio' | 'mobility' | 'other';
   aliases: readonly string[];
+  repBased?: boolean;
 };
 export type Weight = { value: number; unit: Unit };
 export type Metrics = { reps: number; weight?: Weight };
@@ -19,6 +20,7 @@ export type Parsed = {
   intent: Intent;
   confidence: { reps?: number | null; weight?: number | null };
   inferredCorrection?: true;
+  exerciseNeedsConfirmation?: true;
 };
 type AmbiguousExercise = { options: readonly Exercise[] };
 
@@ -67,10 +69,14 @@ export function parseCommand(
 }
 
 const normalizeName = (name: string) => tokens(name).join(' ');
+const normalizeRequest = (text: string) => text
+  .replace(/^(?:(?:okay|ok|well|um|uh|so|please|alright|can you|could you|let s|i want to) )+/, '')
+  .replace(/ (?:please|thanks|thank you|now)$/, '');
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
 const metadataAfter = /^(?:percent(?:age)?|per cent|seconds?|secs?|minutes?|mins?|hours?|hrs?|sets)\b/;
+const exerciseQualifier = /^(?:incline[ds]?|decline[ds]?|flat|seated|standing|lying|kneeling|assisted|weighted|bodyweight|barbells?|dumbbells?|kettlebells?|cables?|machine|smith|wide|narrow|neutral|close|reverse|grip|unilateral|single|alternating|arms?|legs?)$/;
 
 function findLogExercises(words: readonly string[], catalogue: readonly Exercise[]) {
   const matches: { exercise: Exercise; from: number; to: number; exact: boolean }[] = [];
@@ -114,8 +120,7 @@ export function parseCommandResult(
 ): Parsed | AmbiguousExercise | null {
   const words = tokens(transcript.text);
   const text = words.join(' ');
-  const request = text.replace(/^(?:(?:okay|ok|well|um|uh|so|please|alright|can you|could you|let s|i want to) )+/, '')
-    .replace(/ (?:please|thanks|thank you|now)$/, '');
+  const request = normalizeRequest(text);
   if (/\b(?:don t|do not|didn t|not|never)\b/.test(request)) return null;
   if (request === 'undo' || request === 'scratch that') return { intent: { kind: 'undo' }, confidence: {} };
   if (/^undo (?:last )?set$/.test(request)) return { intent: { kind: 'undo', target: 'set' }, confidence: {} };
@@ -151,6 +156,10 @@ export function parseCommandResult(
   const correction = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/.test(request);
   if (correction && ordinalSet.test(request)) return null;
   const named = correction ? undefined : findLogExercises(words, catalogue);
+  const permitsBareCount = named?.options.every(exercise => exercise.repBased !== false) ?? true;
+  const bareCount = named?.covered.size
+    ? normalizeRequest(words.filter((_, i) => !named.covered.has(i)).join(' ')).replace(/^(?:log )?(?:for )?/, '')
+    : request.replace(/^log /, '');
   const metrics: Partial<Metrics> = {};
   const confidence: Parsed['confidence'] = {};
   const repsWords = new Set(['rep', 'reps', 'repetitions']);
@@ -177,7 +186,10 @@ export function parseCommandResult(
       setNumber || metadataBefore.test(before + ' ')) {
       ignoredMetadata = true;
     } else {
-      quantities.push({ from, to, value, unit, reps: repsWords.has(words[to]) });
+      const repLabel = words[from - 1] === 'to' ? words[from - 2] : words[from - 1];
+      const leadingRepLabel = correction && !quantities.length && repsWords.has(repLabel);
+      if (unit && leadingRepLabel) return null;
+      quantities.push({ from, to, value, unit, reps: leadingRepLabel || repsWords.has(words[to]) });
     }
     from = to - 1;
   }
@@ -208,16 +220,19 @@ export function parseCommandResult(
     confidence[field] = score(first.from, first.to);
     return { intent: { kind: 'correct', metrics }, confidence, inferredCorrection: true };
   } else if (Number.isSafeInteger(first.value) && first.value > 0 &&
-    !first.unit && (first.reps ||
-      request.replace(/^log /, '') === words.slice(first.from, first.to).join(' '))) {
+    !first.unit && (first.reps || (permitsBareCount && bareCount === words.slice(first.from, first.to).join(' ')))) {
     metrics.reps = first.value;
     confidence.reps = score(first.from, first.to);
   } else return null;
   if (correction) return { intent: { kind: 'correct', metrics }, confidence };
   if (named && named.options.length > 1) return { options: named.options };
   const exercise = named?.options[0];
+  const exerciseNeedsConfirmation = named && words.some((word, i) => exerciseQualifier.test(word) &&
+    !named.covered.has(i) && (named.covered.has(i + 1) || named.covered.has(i - 1) ||
+      (words[i - 1] === 'with' && named.covered.has(i - 2))));
   return metrics.reps === undefined ? null : {
     intent: { kind: 'log', metrics: { ...metrics, reps: metrics.reps }, ...(exercise && { exercise }) }, confidence,
+    ...(exerciseNeedsConfirmation && { exerciseNeedsConfirmation: true }),
   };
 }
 
@@ -237,7 +252,7 @@ export function decide(parsed: Parsed, previous?: Metrics, config = defaultConfi
   const known = scores.filter((value): value is number => value !== null);
   const score = Math.min(...known);
   if (score < config.confirmAt) return 'reask';
-  if (parsed.inferredCorrection || known.length !== scores.length) return 'confirm';
+  if (parsed.inferredCorrection || parsed.exerciseNeedsConfirmation || known.length !== scores.length) return 'confirm';
   const metrics = 'metrics' in parsed.intent ? parsed.intent.metrics : {};
   const kg = (weight: Weight) => weight.value * (weight.unit === 'lb' ? 0.45359237 : 1);
   if (metrics.weight) {

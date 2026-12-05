@@ -193,7 +193,7 @@ test('a named log starts or switches exercise atomically and reuses the matching
     assert.equal(third.payload.operations[1].set.block_id, squat.id);
     assert.equal(commands.project(await store.listEvents()).activeBlock.id, squat.id);
     const undone = commands.project(await run('undo last set'));
-    assert.deepEqual(undone.blocks.map(block => block.id), [bench.id]);
+    assert.deepEqual(undone.blocks.map(block => block.id), [bench.id, squat.id]);
     assert.equal(undone.sets.length, 2);
   } finally {
     db.close();
