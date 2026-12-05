@@ -69,12 +69,19 @@ export function parseCommandResult(
 ): Parsed | AmbiguousExercise | null {
   const words = tokens(transcript.text);
   const text = words.join(' ');
-  if (text === 'undo') return { intent: { kind: 'undo' }, confidence: {} };
-  if (text === 'undo set' || text === 'undo last set') return { intent: { kind: 'undo', target: 'set' }, confidence: {} };
-  if (text === 'same again') return { intent: { kind: 'same' }, confidence: {} };
-  if (text === 'start workout' || text === 'start a workout') return { intent: { kind: 'start' }, confidence: {} };
-  if (words[0] === 'start') {
-    const name = words.slice(words[1] === 'exercise' ? 2 : 1).join(' ');
+  const request = text.replace(/^(?:(?:okay|ok|well|um|uh|so|please|alright|can you|could you|let s|i want to) )+/, '')
+    .replace(/ (?:please|thanks|thank you|now)$/, '');
+  if (/\b(?:don t|do not|didn t|not|never)\b/.test(request)) return null;
+  if (/^(?:undo|scratch that|take that back|remove (?:that|the last set)|delete (?:that|the last set))(?: .*)?$/.test(request)) {
+    return { intent: { kind: 'undo', ...(/\bset\b/.test(request) && { target: 'set' as const }) }, confidence: {} };
+  }
+  if (/^(?:(?:do|log|repeat) (?:the )?)?same(?: set)? again$|^repeat (?:that|the last set)$/.test(request)) {
+    return { intent: { kind: 'same' }, confidence: {} };
+  }
+  const startMatch = /^(?:start|begin|switch to|move on to|moving on to) (?:exercise )?(.+)$/.exec(request);
+  if (startMatch) {
+    const name = startMatch[1];
+    if (/^(?:(?:a|the|my) )?workout$/.test(name)) return { intent: { kind: 'start' }, confidence: {} };
     if (!name) return null;
     const exact = catalogue.find(exercise => normalizeName(exercise.name) === name);
     if (exact) return { intent: { kind: 'start', exercise: exact }, confidence: {} };
@@ -96,38 +103,47 @@ export function parseCommandResult(
     const scores = scored.slice(start, end).map(word => word.confidence);
     return scores.length && scores.every((value): value is number => value !== null) ? Math.min(...scores) : null;
   };
-  const correction = text.startsWith('that was ') || text.startsWith('correct ');
-  const start = words[0] === 'that' && words[1] === 'was' ? 2 : correction || words[0] === 'log' ? 1 : 0;
-  const end = words.length;
+  const explicitCorrection = /^(?:actually |no )|^(?:correct|change|make|update)\b/.test(request);
+  const correction = explicitCorrection || /^that was\b/.test(request);
   const metrics: Partial<Metrics> = {};
   const confidence: Parsed['confidence'] = {};
-  function reps(from: number, to: number) {
-    if (['rep', 'reps', 'repetitions'].includes(words[to - 1])) to--;
-    const value = number(words.slice(from, to));
-    if (value === null || !Number.isSafeInteger(value) || value <= 0) return false;
-    metrics.reps = value;
-    confidence.reps = score(from, to);
-    return true;
+  const repsWords = new Set(['rep', 'reps', 'repetitions']);
+  const quantities: { from: number; to: number; value: number; unit?: Unit; reps: boolean }[] = [];
+  for (let from = 0; from < words.length; from++) {
+    if (!/^-?\d|^-?\.\d/.test(words[from]) && !small.includes(words[from]) && !tens.includes(words[from])) continue;
+    if (words[from].startsWith('-')) return null;
+    let candidate: { to: number; value: number } | undefined;
+    for (let to = from + 1; to <= Math.min(words.length, from + 8); to++) {
+      const value = number(words.slice(from, to));
+      if (value !== null) candidate = { to, value };
+    }
+    if (!candidate) return null;
+    const { to, value } = candidate;
+    quantities.push({ from, to, value, unit: Object.hasOwn(unitNames, words[to]) ? unitNames[words[to]] : undefined, reps: repsWords.has(words[to]) });
+    from = to - 1;
   }
-  function weight(from: number, to: number, impliedUnit = false) {
-    const unit = unitNames[words[to - 1]];
-    if (unit) to--;
-    const value = number(words.slice(from, to));
-    if (value === null || (!unit && !impliedUnit)) return false;
-    metrics.weight = { value, unit: unit ?? defaultUnit };
-    confidence.weight = score(from, to);
-    return true;
-  }
-  const forIndex = words.indexOf('for', start);
-  const atIndex = words.indexOf('at', start);
-  if (forIndex !== -1) {
-    if (!weight(start, forIndex, true) || !reps(forIndex + 1, end)) return null;
-  } else if (atIndex !== -1) {
-    if (!reps(start, atIndex) || !weight(atIndex + 1, end, true)) return null;
-  } else if (!weight(start, end) && !reps(start, end)) {
-    return null;
-  }
-  if (correction) return { intent: { kind: 'correct', metrics }, confidence };
+  if (!quantities.length || quantities.length > 2) return null;
+  let [first, second] = quantities;
+  if (second) {
+    const between = words.slice(first.to, second.from);
+    const weightFirst = Boolean(first.unit || second.reps || between.includes('for'));
+    const repsFirst = Boolean(first.reps || second.unit || between.includes('at') || between.includes('with'));
+    if (weightFirst === repsFirst) return null;
+    if (repsFirst) [first, second] = [second, first];
+    if (first.reps || second.unit || !Number.isSafeInteger(second.value) || second.value <= 0) return null;
+    metrics.weight = { value: first.value, unit: first.unit ?? defaultUnit };
+    confidence.weight = score(first.from, first.to);
+    metrics.reps = second.value;
+    confidence.reps = score(second.from, second.to);
+  } else if (first.unit && correction) {
+    metrics.weight = { value: first.value, unit: first.unit };
+    confidence.weight = score(first.from, first.to);
+  } else if (Number.isSafeInteger(first.value) && first.value > 0 &&
+    !first.unit && (first.reps || correction || request.replace(/^log /, '') === words.slice(first.from, first.to).join(' '))) {
+    metrics.reps = first.value;
+    confidence.reps = score(first.from, first.to);
+  } else return null;
+  if (explicitCorrection || (correction && !second)) return { intent: { kind: 'correct', metrics }, confidence };
   return metrics.reps === undefined ? null : {
     intent: { kind: 'log', metrics: { ...metrics, reps: metrics.reps } }, confidence,
   };

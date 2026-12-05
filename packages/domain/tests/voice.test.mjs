@@ -60,3 +60,21 @@ test('uses the first exact exercise name and returns options for genuinely ambig
   assert.deepEqual(parseCommandResult(ambiguous, catalogue), { options: [alias, smith] });
   assert.equal(parseCommand(ambiguous, catalogue), null);
 });
+
+test('finds command intent and numeric confidence within natural sentences', () => {
+  const metrics = { reps: 8, weight: { value: 60, unit: 'kg' } };
+  for (const sentence of [
+    'ok that was 60 for 8 felt heavy', 'put me down for eight at sixty', 'I got sixty kilos for eight reps this time',
+    'I did eight reps with about sixty kilograms', 'uh log sixty kilograms eight reps please',
+  ]) {
+    assert.deepEqual(parse(sentence).intent, { kind: 'log', metrics }, sentence);
+  }
+  assert.deepEqual(parse('ok that was 60 for 8 felt heavy', [1, 2, 3, 94, 4, 97, 5, 6]).confidence, { weight: 94, reps: 97 });
+  assert.deepEqual(parse('actually make that seven reps').intent, { kind: 'correct', metrics: { reps: 7 } });
+  assert.deepEqual(parse('could you switch to bench press please').intent, { kind: 'start', exercise: bench });
+  assert.deepEqual(parse('do the same again').intent, { kind: 'same' });
+  assert.deepEqual(parse('scratch that').intent, { kind: 'undo' });
+  assert.equal(parse("don't log 60 for 8"), null);
+  assert.equal(parse('either 60 for 8 or 65 for 7'), null);
+  assert.equal(parse('I want to do 60 next time'), null);
+});
