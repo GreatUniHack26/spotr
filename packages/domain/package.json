@@ -9,6 +9,7 @@
     "./equipmentPreference": "./src/equipmentPreference.ts",
     "./exerciseImages": "./src/exerciseImages.ts",
     "./exerciseLookup": "./src/exerciseLookup.ts",
+    "./exerciseMuscleRegions": "./src/exerciseMuscleRegions.ts",
     "./loadGuidance": "./src/loadGuidance.ts"
   },
   "scripts": {

@@ -13,7 +13,7 @@ provides a deterministic importer.
 | Source | [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db) | [`database/catalogue/spotr-supplement-v1.json`](../../database/catalogue/spotr-supplement-v1.json) |
 | Version | Commit `f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5` (27 Sep 2026), `dist/exercises.json` | `1` |
 | Integrity | SHA-256 `5bb747e3…d40bf`, 876 records ([lock file](../../database/catalogue/free-exercise-db.source.json)) | In repository |
-| Licence | [Unlicense](https://unlicense.org/) for the repository; see the separate photo provenance note below | Spotr project data, written by the team |
+| Licence | [Unlicense](https://unlicense.org/) for the catalogue data. Photos are not used. | Spotr project data, written by the team |
 | Attribution required | No for the catalogue data. We credit it voluntarily (below) | — |
 | Redistribution obligations | None for the catalogue data. No share-alike, no notice requirement | — |
 | Stable source key | Upstream `id` (e.g. `Barbell_Bench_Press_-_Medium_Grip`) stored as `exercises.source_key` | `key` (e.g. `running_outdoor`) |
@@ -25,7 +25,7 @@ Voluntary credit shown on the app's About screen: *"Exercise list includes data 
 
 | Dataset | Why not |
 | --- | --- |
-| [wger](https://github.com/wger-project/wger) | Used for thumbnails missing from Free Exercise DB. Its image metadata documents reuse rights, but conservative matching found images for only 34 of our 891 exercises when used alone |
+| [wger](https://github.com/wger-project/wger) | Its image metadata documents reuse rights, but there are relatively few matching illustrations. It is no longer used for thumbnails. |
 | [wrkout/exercises.json](https://github.com/wrkout/exercises.json) | Upstream of Free Exercise DB with the same photo provenance concern. Its public repository has 873 exercise folders with images, only 846 of which use identical keys in our catalogue. Its advertised larger 2,500+ catalogue is a separate commercial offering |
 | [ExerciseDB](https://github.com/ExerciseDB/exercisedb-api) | Advertises 11,000+ exercises, but the API code's licence does not establish reuse rights for the media, and we did not find a pinned open media dataset mapping to the existing catalogue |
 | Fully hand-curated list | No licence risk, but much smaller coverage. We kept curation as a supplement |
@@ -42,25 +42,41 @@ The profile separately bundles factual primary-muscle tags through
 `scripts/catalogue/bundle_muscles.py`, using the same pinned source and UUIDs.
 No Free Exercise DB prose or photos are bundled; see [profile rankings](profile-rankings.md).
 
-## Exercise thumbnails
+## Exercise illustrations and muscle maps
 
-Spotr uses one remotely hosted Free Exercise DB photo per matching exercise,
-pinned to the catalogue commit and mapped by source ID. This covers 873
-exercises directly plus one wger fallback: 874 of 891 in total. No photos are bundled.
-On 2026-12-05, Mohamed accepted the undocumented photo provenance to increase
-coverage. The repository's Unlicense is not proof of rights to each photo:
+Spotr does not display the Free Exercise DB photos. The repository's Unlicense
+is not proof of rights to each photo:
 [wrkout's contributing guide](https://github.com/wrkout/exercises.json/blob/master/CONTRIBUTING.md#exercise-images)
 says the photos were scraped from the internet, that the project does not own
 the copyright, and advises against commercial use.
 
-Run `python3 tools/bundle_exercise_images.py` to refresh the compact image paths
-and metadata. For exercises without a pinned photo, the generator falls back
-to [wger](https://wger.de/) images, matching English names and aliases without
-ambiguity and requiring a named author and a CC BY, CC BY-SA, or CC0 licence.
-Tap a thumbnail for its source and either wger's author and image licence or
-Free Exercise DB's repository licence and provenance note. The client uses disk
-caching and shows a placeholder for unmatched or unavailable images. Exercise
-search, creation, and logging do not require a connection.
+**85 of 891** exercises have remotely hosted line drawings:
+
+| Priority | Artwork and attribution | Exercises |
+| --- | --- | ---: |
+| 1 | [Workout Guide](https://github.com/bryllim/workout-guide/blob/aac599224bb9780305239607ef98540b7e0ce389/ATTRIBUTION.md) by Bryl Lim, including poses adapted from Everkinetic | 48 |
+| 2 | [Open Exercise Art](https://github.com/AlexMollard/Open-Exercise-Art/blob/0f11ea4680746970e58b83448cdcdb64e4fc2793/ATTRIBUTION.md) by Alex Mollard; reviewed AI-generated line drawings referencing Everkinetic and Workout Guide | 23 |
+| 3 | [Everkinetic](https://github.com/everkinetic/data/tree/446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6) by Greg Priday | 14 |
+
+All three license the **artwork** under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Tap an illustration to see its poses, creators, original sources, recorded
+adaptations, and licence. Spotr displays the source files unmodified. If we
+distribute adaptations, we must indicate changes and license the adapted artwork
+under CC BY-SA 4.0 (or a compatible licence).
+
+Review the movement and equipment in the actual poses before adding any pairing to
+`database/catalogue/exercise-illustrations.json`. Run `python3 tools/bundle_exercise_images.py`
+to regenerate pinned URLs and credits. No fuzzy or alias-based image substitution
+runs in the app. The client requests disk caching using Expo Image.
+
+Every picker and workout row has an offline front/back diagram from
+[react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter/blob/main/LICENSE)
+(MIT, © 2022 ELABBASSI Hicham). The map lights primary muscles in lime and
+secondary muscles in teal. Diagram tags use the pinned upstream primary/secondary
+fields and curated supplement mappings, collapsed to the nearest supported
+regions. The 10 untagged entries and custom exercises use a neutral diagram.
+When there is no matching illustration or the remote image fails, the map remains
+available. Search, creation, and logging do not require a connection.
 
 ## Normalisation rules
 

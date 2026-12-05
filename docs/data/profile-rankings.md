@@ -22,8 +22,10 @@ converted only for display. Cardio and unmapped exercises stay in workout histor
 `scripts/catalogue/bundle_muscles.py <verified snapshot>` verifies the existing
 Free Exercise DB checksum and count, derives the same stable UUIDs as the main
 importer, and writes `packages/domain/src/exerciseMuscles.ts`. The source is the
-Unlicense factual `primaryMuscles` field, not prose, photos or secondary-muscle
-estimates. The 15 Spotr supplement entries receive explicit curated mappings or
+Unlicense `primaryMuscles` field, not prose, photos or secondary-muscle
+tags. The same script writes a separate primary/secondary mapping for the
+[exercise diagrams](catalogue-license.md#exercise-illustrations-and-muscle-maps),
+which does not affect ranking. The 15 Spotr supplement entries receive explicit curated mappings or
 an empty list for non-strength activities. Unknown custom exercise IDs are not
 guessed from their names. All 891 current catalogue IDs have an explicit entry.
 
