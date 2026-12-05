@@ -13,8 +13,8 @@ export function AssistantPicker({ disabled, stopDevicePreview, onPendingChange, 
   const personaGroup = useId();
   const cloudGroup = useId();
   const [custom, setCustom] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(app.wakePhrase);
+  const [draftInput, setDraft] = useState<string | null>(null);
+  const draft = draftInput ?? app.wakePhrase;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [previewing, setPreviewing] = useState<CloudVoiceId | null>(null);
@@ -23,13 +23,12 @@ export function AssistantPicker({ disabled, stopDevicePreview, onPendingChange, 
   const stopRef = useRef(stopDevicePreview);
   useEffect(() => { stopRef.current = stopDevicePreview; }, [stopDevicePreview]);
   useEffect(() => () => { generation.current++; stopRef.current(); }, []);
-  useEffect(() => { if (!editing) setDraft(app.wakePhrase); }, [app.wakePhrase, editing]);
   const matched = personas.find(persona => persona.wakePhrase === app.wakePhrase);
   const selectedPersona = custom ? undefined : matched;
   const customSelected = !selectedPersona;
   const normalized = normalizeWakePhrase(draft);
   const valid = /[\p{L}\p{N}]/u.test(draft) && draft.length <= 60;
-  const dirty = customSelected && editing && (!valid || normalized !== app.wakePhrase);
+  const dirty = customSelected && draftInput !== null && (!valid || normalized !== app.wakePhrase);
   useEffect(() => { onPendingChange(saving || dirty); }, [dirty, onPendingChange, saving]);
   const locked = disabled || saving;
   const voiceId = app.preferences?.cloudVoiceId ?? defaultCloudVoiceId;
@@ -39,7 +38,7 @@ export function AssistantPicker({ disabled, stopDevicePreview, onPendingChange, 
     setPreviewing(null);
     stopRef.current();
   }
-  useEffect(() => { if (disabled) { generation.current++; setPreviewing(null); stopRef.current(); } }, [disabled]);
+  useEffect(() => { if (disabled) stopRef.current(); }, [disabled]);
 
   async function choosePersona(persona: Persona) {
     if (disabled || busy.current) return;
@@ -47,14 +46,14 @@ export function AssistantPicker({ disabled, stopDevicePreview, onPendingChange, 
     try {
       if (!await app.updatePreferences({ cloudVoiceId: persona.cloudVoiceId === defaultCloudVoiceId ? null : persona.cloudVoiceId })) return;
       if (!await app.saveWake(persona.wakePhrase)) { setError('Could not save the wake phrase. Try again.'); return; }
-      setCustom(false); setEditing(false); setDraft(persona.wakePhrase);
+      setCustom(false); setDraft(null);
     } finally { busy.current = false; setSaving(false); }
   }
   async function saveCustom() {
     if (disabled || busy.current || !valid) return;
     busy.current = true; setSaving(true); setError(''); stop();
     try {
-      if (await app.saveWake(draft)) { setDraft(normalized); setEditing(false); }
+      if (await app.saveWake(draft)) setDraft(null);
       else setError('Could not save the wake phrase. Try again.');
     } finally { busy.current = false; setSaving(false); }
   }
@@ -78,7 +77,7 @@ export function AssistantPicker({ disabled, stopDevicePreview, onPendingChange, 
   return <View style={styles.sections}>
     <View style={s.gap}>
       <Text style={s.heading} accessibilityRole="header">Persona</Text>
-      <Text style={s.caption}>Choosing a persona sets its wake phrase and ElevenLabs voice.</Text>
+      <Text style={s.caption}>Choosing a persona saves its wake phrase and voice choice.</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="Persona" style={styles.choices}>
         {personas.map(persona => <RadioChoice key={persona.id} group={personaGroup} checked={selectedPersona?.id === persona.id} tabStop={selectedPersona?.id === persona.id} disabled={locked}
           accessibilityLabel={`${persona.name}, wake phrase ${persona.wakePhrase}`} onSelect={() => { void choosePersona(persona); }} style={[styles.choice, selectedPersona?.id === persona.id && styles.selected]}>
@@ -86,12 +85,12 @@ export function AssistantPicker({ disabled, stopDevicePreview, onPendingChange, 
           <View style={styles.label}><Text style={s.body}>{persona.name}</Text><Text style={s.caption}>{persona.wakePhrase}</Text></View>
         </RadioChoice>)}
         <RadioChoice group={personaGroup} checked={customSelected} tabStop={customSelected} disabled={locked} accessibilityLabel="Custom wake phrase"
-          onSelect={() => { stop(); setCustom(true); setEditing(true); setDraft(app.wakePhrase); setError(''); }} style={[styles.choice, customSelected && styles.selected]}>
+          onSelect={() => { stop(); setCustom(true); setDraft(null); setError(''); }} style={[styles.choice, customSelected && styles.selected]}>
           <View style={[styles.radio, customSelected && styles.checked]}><Text style={styles.tick}>{customSelected ? '✓' : ''}</Text></View><Text style={[s.body, styles.label]}>Custom wake phrase</Text>
         </RadioChoice>
       </View>
       {customSelected && <View style={s.gap}>
-        <TextInput accessibilityLabel="Custom wake phrase" value={draft} onChangeText={value => { setDraft(value); setEditing(true); setError(''); }} editable={!locked}
+        <TextInput accessibilityLabel="Custom wake phrase" value={draft} onChangeText={value => { setDraft(value); setError(''); }} editable={!locked}
           maxLength={60} autoCorrect={false} autoCapitalize="none" returnKeyType="done" onSubmitEditing={() => { void saveCustom(); }} style={s.input} />
         <Button secondary label={saving ? 'Saving…' : 'Save phrase'} disabled={locked || !valid || !dirty} onPress={() => { void saveCustom(); }} />
         {!valid && <Text style={s.caption} accessibilityLiveRegion="polite">Enter a wake phrase.</Text>}

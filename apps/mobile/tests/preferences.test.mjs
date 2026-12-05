@@ -16,10 +16,10 @@ test('first run and corrupted preferences never bypass onboarding or opt into cl
 });
 
 test('completed onboarding and muted feedback survive serialization', () => {
-  const preferences = { ...defaultPreferences, onboarded: true, feedbackEnabled: false, weightUnit: 'lb', hapticsEnabled: false, deviceVoiceIdentifier: 'com.apple.voice.en-GB.test', activated: true, restSeconds: 60 };
+  const preferences = { ...defaultPreferences, onboarded: true, feedbackEnabled: false, weightUnit: 'lb', hapticsEnabled: false, deviceVoiceIdentifier: 'com.apple.voice.en-GB.test', activated: true };
   assert.deepEqual(parsePreferences(JSON.stringify(preferences)), preferences);
   assert.deepEqual(parsePreferences('{"onboarded":true}'), { ...defaultPreferences, onboarded: true });
-  assert.equal(parsePreferences('{"restSeconds":-1}').restSeconds, 90);
+  assert.deepEqual(parsePreferences(JSON.stringify({ ...preferences, restSeconds: 60 })), preferences);
 });
 
 test('native activation cannot be skipped by navigating directly to the expanded setup', () => {

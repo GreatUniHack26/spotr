@@ -1,8 +1,7 @@
-import type { RestDuration } from '../restTimer';
 import { isCloudVoiceId, type CloudVoiceId } from './assistantVoices.ts';
 
-export type Preferences = { onboarded: boolean; feedbackEnabled: boolean; hapticsEnabled: boolean; weightUnit: 'kg' | 'lb'; deviceVoiceIdentifier: string | null; activated: boolean; restSeconds: RestDuration; cloudVoiceId: CloudVoiceId | null };
-export const defaultPreferences: Preferences = { onboarded: false, feedbackEnabled: true, hapticsEnabled: true, weightUnit: 'kg', deviceVoiceIdentifier: null, activated: false, restSeconds: 90, cloudVoiceId: null };
+export type Preferences = { onboarded: boolean; feedbackEnabled: boolean; hapticsEnabled: boolean; weightUnit: 'kg' | 'lb'; deviceVoiceIdentifier: string | null; activated: boolean; cloudVoiceId: CloudVoiceId | null };
+export const defaultPreferences: Preferences = { onboarded: false, feedbackEnabled: true, hapticsEnabled: true, weightUnit: 'kg', deviceVoiceIdentifier: null, activated: false, cloudVoiceId: null };
 
 export function shouldRequireActivation(platform: string, apiUrl?: string) {
   return platform === 'ios' && !!apiUrl?.trim();
@@ -42,7 +41,6 @@ export function parsePreferences(value: string | null): Preferences {
       deviceVoiceIdentifier: 'deviceVoiceIdentifier' in saved && typeof saved.deviceVoiceIdentifier === 'string' && saved.deviceVoiceIdentifier.length <= 512 && saved.deviceVoiceIdentifier.trim() ? saved.deviceVoiceIdentifier : null,
       activated: 'activated' in saved && saved.activated === true,
       cloudVoiceId: 'cloudVoiceId' in saved && isCloudVoiceId(saved.cloudVoiceId) ? saved.cloudVoiceId : null,
-      restSeconds: 'restSeconds' in saved && (saved.restSeconds === 60 || saved.restSeconds === 120) ? saved.restSeconds : defaultPreferences.restSeconds,
     };
   } catch {
     return { ...defaultPreferences };
