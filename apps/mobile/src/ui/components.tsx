@@ -1,5 +1,5 @@
 import { Link, router, useFocusEffect } from 'expo-router';
-import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
@@ -59,9 +59,20 @@ export function Tabs({ active }: { active: 'workout' | 'profile' | 'settings' })
 function PreviewTabs({ active }: { active: 'workout' | 'profile' | 'settings' }) {
   const { reducedMotion, tabPosition } = useMotion();
   const [width, setWidth] = useState(0);
+  const track = useRef<ComponentRef<typeof View>>(null);
+  const left = useRef(0);
+  const start = useRef({ x: 0, y: 0 });
+  const suppressClickUntil = useRef(0);
+  const [dragging, setDragging] = useState(false);
   const tabs = [{ key: 'workout', href: '/', label: 'Workout' }, { key: 'profile', href: '/profile', label: 'Profile' },
     { key: 'settings', href: '/settings', label: 'Settings' }] as const;
   const index = tabs.findIndex(tab => tab.key === active);
+  function position(pageX: number) { return Math.max(0, Math.min(2, (pageX - left.current) / (width / 3) - 0.5)); }
+  function reset() {
+    setDragging(false);
+    if (reducedMotion) tabPosition.setValue(index);
+    else Animated.spring(tabPosition, { toValue: index, speed: 24, bounciness: 3, useNativeDriver: true }).start();
+  }
   useFocusEffect(useCallback(() => {
     if (reducedMotion) { tabPosition.stopAnimation(); tabPosition.setValue(index); return; }
     const animation = Animated.spring(tabPosition, { toValue: index, speed: 20, bounciness: 3, useNativeDriver: true });
@@ -69,10 +80,26 @@ function PreviewTabs({ active }: { active: 'workout' | 'profile' | 'settings' })
     return () => animation.stop();
   }, [index, reducedMotion, tabPosition]));
   return <Glass radius={32} style={s.tabBar}>
-    <View role="tablist" style={s.tabTrack} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    <View ref={track} role="tablist" accessibilityLabel="Main navigation" style={s.tabTrack}
+      onStartShouldSetResponderCapture={event => { start.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }; return false; }}
+      onMoveShouldSetResponderCapture={event => width > 0 && Math.abs(event.nativeEvent.pageX - start.current.x) > 7
+        && Math.abs(event.nativeEvent.pageX - start.current.x) > Math.abs(event.nativeEvent.pageY - start.current.y)}
+      onResponderGrant={event => { tabPosition.stopAnimation(); setDragging(true); tabPosition.setValue(position(event.nativeEvent.pageX)); }}
+      onResponderMove={event => tabPosition.setValue(position(event.nativeEvent.pageX))}
+      onResponderRelease={event => {
+        suppressClickUntil.current = Date.now() + 150;
+        if (Math.abs(event.nativeEvent.pageY - start.current.y) > 80) { reset(); return; }
+        const destination = Math.round(position(event.nativeEvent.pageX));
+        setDragging(false);
+        if (destination === index) reset();
+        else router.replace(tabs[destination].href);
+      }}
+      onResponderTerminate={reset} onResponderTerminationRequest={() => false}
+      onLayout={event => { setWidth(event.nativeEvent.layout.width); track.current?.measureInWindow(x => { left.current = x; }); }}>
       <Animated.View pointerEvents="none" style={[s.tabIndicator, { width: width / 3, opacity: width ? 1 : 0,
-        transform: [{ translateX: Animated.multiply(tabPosition, width / 3) }] }]} />
-      {tabs.map((tab, i) => <Link key={tab.key} href={tab.href} replace asChild role="tab" aria-selected={active === tab.key}>
+        transform: [{ translateX: Animated.multiply(tabPosition, width / 3) }, { scale: dragging && !reducedMotion ? 1.035 : 1 }] }]} />
+      {tabs.map((tab, i) => <Link key={tab.key} href={tab.href} replace asChild role="tab" aria-selected={active === tab.key}
+        onPress={event => { if (Date.now() < suppressClickUntil.current) event.preventDefault(); }}>
         <Pressable accessibilityLabel={tab.label}
           style={StyleSheet.flatten(s.tab)}>
           <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [
@@ -135,9 +162,9 @@ export const s = StyleSheet.create({
   input: { color: colors.text, fontSize: 16, lineHeight: 22, minHeight: 54, padding: 16, borderWidth: 1, borderColor: '#454549', borderRadius: 24, backgroundColor: '#101012' },
   numbers: { fontVariant: ['tabular-nums'] },
   badge: { color: colors.muted, fontSize: 12, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: '#353538', borderRadius: 999, overflow: 'hidden' },
-  tabBar: { alignSelf: 'center', width: '90%', maxWidth: 480, padding: 5, marginBottom: Platform.OS === 'web' ? 16 : 8, backgroundColor: '#141416' },
+  tabBar: { alignSelf: 'center', width: '90%', maxWidth: 480, padding: 5, marginBottom: Platform.OS === 'web' ? 16 : 8, backgroundColor: 'rgba(30,31,34,0.72)' },
   tabTrack: { flexDirection: 'row' },
-  tabIndicator: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 27, backgroundColor: '#F5F5F7' },
+  tabIndicator: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 27, backgroundColor: 'rgba(240,242,246,0.92)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)' },
   tab: { flex: 1, minHeight: 60, borderRadius: 27, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4, paddingVertical: 9 },
   tabIcon: { width: 24, height: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
   tabText: { fontSize: 11, lineHeight: 15, fontWeight: '600', color: colors.muted, textAlign: 'center', flexShrink: 1, maxWidth: '100%' },
