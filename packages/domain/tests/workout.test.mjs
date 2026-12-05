@@ -35,4 +35,9 @@ test('undoing the opening named set preserves its workout and later exercises', 
   assert.equal(state.activeBlock.id, next.payload.operations[0].block.id);
   assert.equal(state.sets.length, 0);
   await assert.rejects(async () => run('undo last set'), /no set to undo/);
+
+  assert.equal((await run('undo')).target_event_id, next.id);
+  assert.equal(commands.project(events).sets.length, 0);
+  assert.equal((await run('undo')).target_event_id, opening.id);
+  assert.equal(commands.project(events), null);
 });
