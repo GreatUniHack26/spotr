@@ -15,6 +15,18 @@ const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
 const pull = async cursor => ({ streams: [], exercises: [], events: [], next_cursor: cursor, has_more: false, server_time: now() });
 const ack = ids => ({ accepted_event_ids: ids, duplicate_event_ids: [], rejected: [], server_time: now() });
 
+test('HTTP sync calls fetch without binding the transport as its receiver', async () => {
+  const calls = [];
+  const transport = new HttpSyncTransport('http://localhost', randomUUID(), undefined, function (url, options) {
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+    calls.push([new URL(url).pathname, options.method]);
+    return Promise.resolve(Response.json({}));
+  });
+  await transport.push({ streams: [], exercises: [], events: [] });
+  await transport.pull(null, 1);
+  assert.deepEqual(calls, [['/v1/sync/push', 'POST'], ['/v1/sync/pull', 'GET']]);
+});
+
 function open(file = ':memory:') {
   const sqlite = new DatabaseSync(file);
   return {

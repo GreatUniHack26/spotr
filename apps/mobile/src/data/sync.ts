@@ -59,7 +59,8 @@ export class HttpSyncTransport implements SyncTransport {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      const response = await this.request(url.toString(), {
+      const request = this.request;
+      const response = await request(url.toString(), {
         ...options,
         headers: {
           ...options.headers,
