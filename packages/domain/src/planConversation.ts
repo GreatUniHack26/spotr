@@ -15,6 +15,8 @@ const numeric = (text: string) => text.toLowerCase().replace(new RegExp(`\\b(${n
   word => String(numbers.indexOf(word)));
 const negated = (text: string) => /\b(?:don't|don’t|do not|not|never)\b/i.test(text);
 const planNoun = /\b(?:plan|routine|(?:weekly|\d+[- ]day) workout schedule)\b/i;
+const pastPerformance = /^(?:i|we)\s+(?:did|performed|completed|finished|logged)\b/i;
+const performanceSubject = /\b(?:sets?|reps?|repetitions?|routine|workout)\b/i;
 const create = /\b(?:create|make|build|design|set up|put together|plan out|save|give me|help me with|i (?:need|want|would like)|i['’]d like)\b/i;
 const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
 const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
@@ -60,6 +62,10 @@ function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[
 
 export function planConversation(raw: string, previous: PlanDraft | null, catalogue: readonly Exercise[]): Reply | null {
   const text = numeric(raw).trim();
+  const isPlanTarget = targetPattern.test(text);
+  const past = pastPerformance.test(text);
+  const describedPlan = past ? /\bplan\b/i.exec(text) : null;
+  if (past && !describedPlan && (isPlanTarget || performanceSubject.test(text))) return null;
   const matches = [...text.matchAll(dayPattern())].filter(match => !match[1] || Number(match[1]) >= 1 && Number(match[1]) <= 7);
   const referringToDraftDay = previous && matches.some(match => dayPlanReference.test(text.slice(match.index + match[0].length)));
   const creating = !referringToDraftDay && !negated(raw) && create.test(raw) && planNoun.test(text);
@@ -71,12 +77,8 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
   if (!creating) {
     const action = planAction(raw);
     const isDayCount = !previous?.count && /^\d+[.!]?$/.test(text);
-    const isPlanTarget = targetPattern.test(text);
     if (action && !(action.kind === 'start' && matches.length && isPlanTarget)) return null;
-    const report = /^(?:i|we)\s+(?:did|completed|performed|finished|logged)\b\s*/i.exec(text);
-    const reportsPlan = report && matches.length > 0 && /^(?:(?:the|my|our|this)\s+)?(?:plan|routine)\b/i.test(text.slice(report[0].length));
-    if (isPlanTarget && report && !reportsPlan) return null;
-    if (!isDayCount && !isPlanTarget && !matches.length && parseCommandResult({ text: raw }, catalogue)) return null;
+    if (!describedPlan && !isDayCount && !isPlanTarget && !matches.length && parseCommandResult({ text: raw }, catalogue)) return null;
   }
   const draft: PlanDraft = previous && !creating ? { ...previous, days: previous.days.map(day => ({
     ...day, exercises: day.exercises.map(exercise => ({ ...exercise })), unknown: [...day.unknown],
@@ -112,8 +114,8 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
         .replace(/[\s,;]+(?:and\s*)?$/, ''), catalogue);
     });
   } else {
-    const boundary = /\b(?:plan|routine)\b/.exec(text);
-    let content = creating && boundary ? text.slice(boundary.index + boundary[0].length) : text;
+    const boundary = describedPlan ?? (creating ? /\b(?:plan|routine)\b/.exec(text) : null);
+    let content = boundary ? text.slice(boundary.index + boundary[0].length) : text;
     if (name) content = content.replace(planName, '');
     if (count) {
       const prefix = /^\s*(?:i\s+(?:(?:can|want to|would like to)\s+)?(?:train|work out|do)|(?:let'?s\s+)?do|i have|probably|about)\s*/i;
