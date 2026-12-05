@@ -39,6 +39,15 @@ test('a self-cancelled set log acknowledges the discard instead of offering equi
   assert.match(route('The cable station is busy').recommendation.reply, /Instead of Leg Press/);
 });
 
+test('an explicit draft rename wins over workout commands while exercising', () => {
+  const draft = { name: 'Original', days: [] };
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Leg Press');
+  for (const name of ['10-Rep Monday', '5x5 Strength']) {
+    const route = workoutConversation(`Rename the plan to "${name}"`, draft, { exercise_id: exercise.id }, undefined, new Map(), 'kg');
+    assert.deepEqual(route?.plan?.draft, { ...draft, name });
+  }
+});
+
 test('an occupied machine with a name does not rename a workout draft', () => {
   const draft = { name: 'Strength', days: [] };
   const text = 'the machine called Leg Press is occupied';
