@@ -48,6 +48,8 @@ Keep the ElevenLabs API key on the server only; Expo public variables are embedd
 For Expo, set the public URL of the HTTPS proxy (omit it for a same-origin PWA).
 The proxy serves `GET /voice/status` on that origin and returns HTTP 503 with `{"status":"not-configured"}`
 until the API key and tester token are configured. Restart the proxy after updating its environment.
+The configured tester token allows 100 provider requests per UTC day across transcription and speech
+(`VOICE_TESTER_DAILY_LIMIT` overrides the cap). The counter is in memory and resets on restart.
 Enable ElevenLabs in the tester and enter the separate tester access token. Do not distribute the
 proxy or reuse the tester token for production. Without the proxy, typed commands and supported native
 on-device recognition/feedback still work. Cloud commands send the current recording or confirmation prompt

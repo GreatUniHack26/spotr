@@ -12,6 +12,11 @@ const key = process.env.ELEVENLABS_API_KEY;
 const token = process.env.VOICE_TESTER_TOKEN;
 const voice = process.env.ELEVENLABS_VOICE_ID;
 const configured = Boolean(key?.trim() && token && token.length >= 24);
+const requestedLimit = Number(process.env.VOICE_TESTER_DAILY_LIMIT);
+const dailyLimit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? requestedLimit : 100;
+const dayMs = 86_400_000;
+let usageDay = -1;
+let requestsToday = 0;
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.webmanifest': 'application/manifest+json', '.json': 'application/json',
@@ -72,6 +77,18 @@ async function proxy(request, response, type) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify({ text, model_id: 'eleven_flash_v2_5' });
   }
+  const now = Date.now();
+  const day = Math.floor(now / dayMs);
+  if (day !== usageDay) {
+    usageDay = day;
+    requestsToday = 0;
+  }
+  if (requestsToday >= dailyLimit) {
+    return response.writeHead(429, {
+      'Retry-After': Math.ceil(((day + 1) * dayMs - now) / 1000), 'Cache-Control': 'no-store',
+    }).end();
+  }
+  requestsToday++;
   const upstream = await fetch(`https://api.elevenlabs.io/v1${path}`, {
     method: 'POST', headers, body, signal: AbortSignal.timeout(12_000),
   });

@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 const server = fileURLToPath(new URL('../scripts/serve-pwa.mjs', import.meta.url));
 
-async function withProxy(key, run) {
-  const child = spawn(process.execPath, [server], {
+async function withProxy(key, run, options = {}) {
+  const child = spawn(process.execPath, [...(options.args ?? []), server], {
     env: { ...process.env, HOST: '127.0.0.1', PORT: '0', ELEVENLABS_API_KEY: key,
-      VOICE_TESTER_TOKEN: 'example-test-token-no-network', ELEVENLABS_VOICE_ID: '' },
+      VOICE_TESTER_TOKEN: 'example-test-token-no-network', ELEVENLABS_VOICE_ID: '', ...options.env },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const closed = once(child, 'close');
@@ -44,4 +44,19 @@ test('configured voice requests still need authorization', async () => {
     assert.deepEqual(await response.json(), { status: 'ready' });
     assert.equal((await fetch(`${origin}/voice/transcribe`, { method: 'POST' })).status, 401);
   });
+});
+
+test('only requests forwarded to the provider count toward the shared tester cap', async () => {
+  const stub = 'globalThis.fetch = async () => new Response("{}")';
+  await withProxy('not-a-real-provider-key', async origin => {
+    const headers = { Authorization: 'Bearer example-test-token-no-network', 'Content-Type': 'audio/wav' };
+    const transcribe = body => fetch(`${origin}/voice/transcribe`, { method: 'POST', headers, body });
+    assert.equal((await transcribe('')).status, 400);
+    assert.equal((await transcribe('test data')).status, 200);
+    const response = await fetch(`${origin}/voice/speak`, { method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'test' }) });
+    assert.equal(response.status, 429);
+    assert.ok(Number(response.headers.get('Retry-After')) > 0);
+  }, { args: ['--import', `data:text/javascript,${encodeURIComponent(stub)}`],
+    env: { VOICE_TESTER_DAILY_LIMIT: '1', ELEVENLABS_VOICE_ID: 'test-voice' } });
 });
