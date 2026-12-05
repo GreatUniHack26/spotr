@@ -5,13 +5,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { defaultExerciseCatalogue, makeWorkoutCommands, metricsFor, parseCommand } from '@spotr/domain';
+import { defaultExerciseCatalogue, makeWorkoutCommands, metricsFor, parseCommand, parseHevyRoutinePage } from '@spotr/domain';
 import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
+import { recentWorkoutActions } from '../src/ui/activity.ts';
 
 const migration = await readFile(new URL('../../../database/sqlite/001_initial.sql', import.meta.url), 'utf8');
 const assets = JSON.parse(await readFile(new URL('../src/data/clientAssets.json', import.meta.url), 'utf8'));
 const now = () => '2026-12-05T09:00:00.000Z';
+
+async function hevyRoutine() {
+  const fixture = new URL('../../../packages/domain/tests/fixtures/hevy-routines.json', import.meta.url);
+  return parseHevyRoutinePage(JSON.parse(await readFile(fixture, 'utf8'))).routines[0];
+}
 
 function connect(file) {
   const database = new DatabaseSync(file);
@@ -86,6 +92,76 @@ test('committing uses corrections saved by another client since the last render'
     assert.deepEqual(metricsFor(commands.project(after).sets[0].record), { reps: 7, weight: { value: 65, unit: 'kg' } });
   } finally {
     first.close();
+  }
+});
+
+test('persists imported targets and personal exercises without creating a workout', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-routines-'));
+  const path = join(directory, 'workout.db');
+  let db = connect(path);
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const routine = await hevyRoutine();
+    assert.deepEqual(await store.listImportedRoutines(), []);
+    const written = await store.importRoutines([routine, { ...routine, name: 'Second routine' }]);
+    db.close();
+    db = connect(path);
+    const reopened = await createStore(db, migration, randomUUID, now);
+    assert.deepEqual(await reopened.listImportedRoutines(), written);
+    assert.equal(written[0].name, 'Second routine');
+    const [bench, custom] = written[0].blocks;
+    assert.equal(bench.exercise_id, defaultExerciseCatalogue.find(exercise => exercise.aliases.includes('flat bench')).id);
+    assert.equal(bench.notes, 'Pause at the bottom.');
+    assert.equal(bench.group_id, custom.group_id);
+    assert.equal(written[0].sets[1].notes, '8–12 reps');
+    assert.equal(written[0].sets[1].status, 'planned');
+    assert.deepEqual(written[0].sets[1].actual, []);
+    assert.deepEqual(written[0].sets[1].targets.map(({ code, value, unit }) => [code, value, unit]),
+      [['weight', 60, 'kg'], ['rest', 90, 's']]);
+    const exercises = await db.getAllAsync('SELECT id, name FROM exercises');
+    assert.deepEqual(exercises.map(({ id, name }) => [id, name]), [[custom.exercise_id, custom.exercise_name]]);
+    assert.equal(written[1].blocks[1].exercise_id, custom.exercise_id);
+    const events = await reopened.listEvents();
+    assert.deepEqual(events.map(event => [event.lamport, event.payload.source]), [[1, 'import'], [2, 'import']]);
+    const commands = makeWorkoutCommands(reopened, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    assert.equal(commands.project(events), null);
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('an import failure rolls back every routine and custom exercise in the batch', async () => {
+  const db = connect(':memory:');
+  try {
+    const routine = await hevyRoutine();
+    const store = await createStore(db, migration, randomUUID, now);
+    await assert.rejects(store.importRoutines([routine, {
+      ...routine, exercises: [{ name: ' ', notes: '', sets: [], superset: undefined }],
+    }]), /CHECK constraint failed/);
+    assert.deepEqual(await store.listEvents(), []);
+    assert.deepEqual(await db.getAllAsync('SELECT id FROM exercises'), []);
+    assert.deepEqual(await db.getAllAsync('SELECT id FROM streams'), []);
+  } finally {
+    db.close();
+  }
+});
+
+test('routine imports do not displace workout events from the Activity list', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const workoutEvents = await commitCommand(store, commands,
+      parseCommand({ text: 'start bench press' }, defaultExerciseCatalogue).intent, 'manual', 'confirmed');
+    const routine = await hevyRoutine();
+    await store.importRoutines(Array.from({ length: 50 }, () => routine));
+    const events = await store.listEvents();
+    assert.equal(events.length, 51);
+    assert.deepEqual(recentWorkoutActions(events), workoutEvents);
+    assert.deepEqual(recentWorkoutActions(events.slice(1)), []);
+  } finally {
+    db.close();
   }
 });
 
