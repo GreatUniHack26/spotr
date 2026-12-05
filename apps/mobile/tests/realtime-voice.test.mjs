@@ -12,6 +12,19 @@ test('encodes signed 16-bit little-endian PCM for the speech service', () => {
     Buffer.from([0, 128, 0, 0, 255, 127, 255, 127]));
 });
 
+test('a short filler prefix and punctuation can precede the wake phrase', () => {
+  for (const filler of ['Alright', 'ok', 'so', 'um', 'uh', 'right', 'yo']) {
+    const text = `${filler}, hey Spotr, start bench press`;
+    const words = text.split(' ').map(word => ({ text: word, confidence: 92 }));
+    assert.deepEqual(afterWakePhrase({ text, words }, defaultWakePhrase), {
+      text: 'start bench press', words: words.slice(3),
+    }, filler);
+  }
+  assert.equal(afterWakePhrase({ text: 'Um, so, hey Spotr, start bench press' }, defaultWakePhrase)?.text, 'start bench press');
+  assert.equal(afterWakePhrase({ text: 'Um, so, uh, right, yo, hey Spotr, start bench press' }, defaultWakePhrase), null);
+  assert.equal(afterWakePhrase({ text: 'Alright, I said hey Spotr, start bench press' }, defaultWakePhrase), null);
+});
+
 test('waits for speech then trailing silence and resets for the next utterance', () => {
   const vad = silenceDetector(500);
   const quiet = new Float32Array(1600);
