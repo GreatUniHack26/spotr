@@ -346,7 +346,7 @@ function useWorkoutController() {
         if (generation !== voiceGeneration.current) return;
         if (continuous && busy.current) return;
         let command = result;
-        if (continuous && !waitingForConfirm.current) {
+        if (continuous) {
           const activated = afterWakePhrase(result, wakePhrase);
           if (activated) {
             if (!activated.text) {
