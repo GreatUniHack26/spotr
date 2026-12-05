@@ -173,10 +173,12 @@ export function planAction(raw: string) {
     return { kind: 'finish' } as const;
   }
   if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
-  if (isWorkoutQuestion(text) &&
+  const advice = /\b(?:should (?:i|we)|do you think|or (?:just )?rest)\b/.test(text);
+  if (!advice && isWorkoutQuestion(text) &&
     !/^(?:please\s+)?(?:(?:can|could|should|would|will) (?:i|we|you)\s+|let's\s+)?(?:please\s+)?(?:start|begin|do|run|ready for)\b/.test(text)) return null;
   const day = /\bday\s+(\d+)\b/.exec(text);
   const label = new RegExp(`\\b(${weekdays}|${splits})\\s+(?:day|session|workout)\\b`).exec(text)?.[1];
   if (!day && !label && !/\b(?:today's (?:session|workout)|(?:the |my )?(?:next|saved|planned) (?:session|workout|day)|(?:my|the|today's) (?:plan|routine))\b/.test(text)) return null;
+  if (advice) return { kind: 'startAdvice' } as const;
   return { kind: 'start', index: day ? Number(day[1]) - 1 : undefined, label } as const;
 }

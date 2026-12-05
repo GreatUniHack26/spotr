@@ -16,6 +16,9 @@ export function workoutConversation(
   const plan = draft && planConversation(text, draft, defaultExerciseCatalogue);
   if (plan) return { plan } as const;
   const action = planAction(text);
+  if (action?.kind === 'startAdvice') {
+    return { questionReply: 'If you’re still recovering or unusually tired, consider resting. When you’re ready, tell me which day to start.' } as const;
+  }
   if (action) return { action } as const;
   if (draft && isWorkoutQuestion(text) && !parseCommandResult({ text }, defaultExerciseCatalogue, unit)) {
     return { questionReply: 'That’s a question, not a plan entry. Tell me which exercise and targets you’d like to add.' } as const;

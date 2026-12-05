@@ -59,6 +59,17 @@ test('a tentative day proposal updates the open draft instead of starting a save
   assert.ok(route('How many reps should I do for Day 1?')?.questionReply);
 });
 
+test('questions about whether to start a plan get advice instead of a start action', () => {
+  const route = text => workoutConversation(text, null, undefined, undefined, new Map(), 'kg');
+  for (const text of ['Please should I start Day 1 or rest?', 'Should I start Day 1',
+    'Can we start Day 1 or rest?', 'Do you think I should start Day 1?']) {
+    const result = route(text);
+    assert.equal(result?.action, undefined, text);
+    assert.ok(result?.questionReply, text);
+  }
+  assert.equal(route('Please can we start Day 1?')?.action?.kind, 'start');
+});
+
 test('a workout question is acknowledged without adding exercises to the draft', () => {
   const draft = { name: 'Strength', count: 2, days: [] };
   const text = 'How many reps should I do for 3 sets on bench press?';
