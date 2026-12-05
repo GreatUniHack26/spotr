@@ -5,7 +5,7 @@ import { decide, parseCommand } from '@spotr/domain';
 import { realtimeKeyterms } from '../src/voice/keyterms.ts';
 import { pcm16, silenceDetector } from '../src/voice/pcm.ts';
 import { normalizeConfidence } from '../src/voice/recognizer.ts';
-import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from '../src/voice/wake.ts';
+import { afterWakePhrase, commandTranscript, defaultWakePhrase, normalizeWakePhrase } from '../src/voice/wake.ts';
 
 test('encodes signed 16-bit little-endian PCM for the speech service', () => {
   assert.deepEqual(Buffer.from(pcm16(Float32Array.of(-1, 0, 1, 2)), 'base64'),
@@ -49,6 +49,15 @@ test('matches nearby wake-word pronunciations without accepting unrelated words'
   assert.equal(afterWakePhrase({ text: 'Okay Spoder, scratch that' }, defaultWakePhrase), null);
   assert.equal(afterWakePhrase({ text: 'Okay, Skater, scratch that' }, 'okay skatr')?.text, 'scratch that');
   assert.equal(afterWakePhrase({ text: 'Hey Spoder, scratch that' }, 'hey coach'), null);
+});
+
+test('a wake phrase inside a spoken routine command is not a wake prefix', () => {
+  const text = 'Remove day one in routine Strength';
+  assert.equal(afterWakePhrase({ text }, 'Strength'), null);
+  assert.equal(commandTranscript({ text }, 'voice', 'Strength').text, text);
+  const prefixed = { text: `Strength, ${text}` };
+  assert.equal(commandTranscript(prefixed, 'voice', 'Strength').text, text);
+  assert.equal(commandTranscript(prefixed, 'manual', 'Strength'), prefixed);
 });
 
 test('numeric word log probabilities stay attached when the provider renders digits', () => {
