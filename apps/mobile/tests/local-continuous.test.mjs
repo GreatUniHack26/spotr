@@ -167,6 +167,24 @@ test('a partial that is already a whole command finalizes after a short pause', 
   assert.equal(calls.stopped, 1);
 });
 
+test('listening survives iOS taking the mic (Siri closing) and only gives up on a permanent error', async t => {
+  const { ended } = await start(t);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    emit('error', { error: attempt % 2 ? 'aborted' : 'audio-capture' });
+    emit('end');
+    t.mock.timers.tick(3000);
+  }
+  assert.equal(calls.started.length, 9);
+  assert.equal(ended(), 0);
+  emit('start');
+  emit('error', { error: 'not-allowed' });
+  emit('end');
+  t.mock.timers.tick(3000);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(calls.started.length, 9);
+  assert.equal(ended(), 1);
+});
+
 test('silence finalizes the current utterance and end restarts without closing the session', async t => {
   const { commands, ended } = await start(t);
   say('hey spotr bench', false);

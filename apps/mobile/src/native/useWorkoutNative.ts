@@ -45,8 +45,11 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
   useEffect(() => { current.current = options; });
   const active = options.state?.workout.status === 'active' && !options.state.archived ? options.state.streamId : undefined;
   const activeListening = options.listeningSessionStarted && options.phase !== 'idle';
-  const listening = options.phase === 'recording' ? 'Listening' : options.phase === 'starting' ? 'Connecting' : 'Processing';
-  const data = JSON.stringify(activeListening ? workoutActivity(options.state, listening, options.weightUnit) : null);
+  const listening = options.phase === 'recording' ? 'Listening' : options.phase === 'starting' ? 'Connecting'
+    : activeListening ? 'Processing' : 'Paused';
+  // The Live Activity stays for the whole workout, not just while the mic is on: if listening
+  // drops (a call, Siri, a lost route) the workout is still on the lock screen, marked Paused.
+  const data = JSON.stringify(activeListening || active ? workoutActivity(options.state, listening, options.weightUnit) : null);
 
   useEffect(() => {
     const listener = native?.addListener('onAudioPlaybackInterrupted', () => current.current.stopFeedback());

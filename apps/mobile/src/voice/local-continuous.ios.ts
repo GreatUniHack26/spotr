@@ -9,7 +9,12 @@ import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './wake'
 const stopTimeoutMs = 2500;
 /** Silence that ends a command already complete as heard ("hey spotr bench 80 for 8"). */
 const completeSilenceMs = 400;
-const permanentErrors = new Set(['aborted', 'bad-grammar', 'language-not-supported', 'not-allowed', 'service-not-allowed']);
+// 'aborted' isn't here: Spotr only aborts after closing the session, so an abort it didn't ask
+// for comes from iOS taking the mic (Siri finishing, a call) and listening should resume.
+const permanentErrors = new Set(['bad-grammar', 'language-not-supported', 'not-allowed', 'service-not-allowed']);
+/** Restarts after errors keep a workout listening through Siri, calls and route changes. */
+const maxRetries = 20;
+const maxBackoffMs = 3000;
 
 export function createLocalContinuousRecognizer({
   wakePhrase = defaultWakePhrase, keyterms, silenceMs = 900, signal, isFeedbackPlaying, conversation, onCommand,
@@ -77,6 +82,18 @@ export function createLocalContinuousRecognizer({
           });
         }
 
+        /** Starts recognition again; if iOS still holds the mic, tries again with backoff. */
+        function restart(delay: number) {
+          timer = setTimeout(() => {
+            if (closed) return;
+            try { begin(); } catch {
+              running = false;
+              if (retries >= maxRetries) { terminate(); return; }
+              restart(Math.min(250 * 2 ** retries++, maxBackoffMs));
+            }
+          }, delay);
+        }
+
         function stop() {
           return stopping ??= (async () => {
             closed = true;
@@ -114,6 +131,7 @@ export function createLocalContinuousRecognizer({
           native.addListener('start', () => {
             if (closed) return;
             allowRecordingHaptics();
+            retries = 0;
             if (ready) return;
             clearTimeout(startupTimer);
             ready = true;
@@ -184,12 +202,8 @@ export function createLocalContinuousRecognizer({
             running = false;
             clearTimeout(timer);
             if (closed) { acknowledgeStop?.(); return; }
-            if (terminal || (failed && retries >= 3)) { terminate(); return; }
-            const delay = failed ? 250 * 2 ** retries++ : 0;
-            timer = setTimeout(() => {
-              if (closed) return;
-              try { begin(); } catch { terminate(); }
-            }, delay);
+            if (terminal || (failed && retries >= maxRetries)) { terminate(); return; }
+            restart(failed ? Math.min(250 * 2 ** retries++, maxBackoffMs) : 0);
           }),
         ];
 
