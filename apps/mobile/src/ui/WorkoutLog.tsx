@@ -63,7 +63,7 @@ function QuickSet() {
   const app = useWorkout();
   const unit = app.preferences?.weightUnit ?? 'kg';
   const [draft, setDraft] = useState(() => createSetDraft(undefined, unit, app.workingWeight ?? undefined));
-  const shown = presentSetDraft(draft, unit);
+  const shown = presentSetDraft(draft, unit, app.workingWeight ?? undefined);
   const metrics = setDraftMetrics(shown);
   const valid = metrics !== null;
   async function save() {
@@ -72,7 +72,7 @@ function QuickSet() {
   return <View style={{ gap: 8 }}>
     <View style={[styles.columns, styles.draftRow]}>
       <Text style={[s.body, styles.setNumber]}>+</Text><Text style={[s.caption, styles.previous]}>New</Text>
-      <TextInput value={shown.weight} onChangeText={weight => setDraft({ ...shown, weight, sourceWeight: null })} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <TextInput value={shown.weight} onChangeText={weight => setDraft({ ...shown, weight, sourceWeight: null, followWorkingWeight: false })} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <TextInput value={shown.reps} onChangeText={reps => setDraft({ ...shown, reps })} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <Pressable accessibilityRole="button" accessibilityLabel="Save set" disabled={app.disabled || !valid} onPress={save} style={[styles.tickSpace, styles.saveSet, (!valid || app.disabled) && { opacity: 0.35 }]}><Text style={s.accent}>✓</Text></Pressable>
     </View>

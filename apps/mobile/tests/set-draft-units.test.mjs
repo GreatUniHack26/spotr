@@ -11,3 +11,13 @@ test('an unsaved set keeps its entered unit across Settings changes and subseque
   assert.deepEqual(setDraftMetrics({ ...pounds, weight: '107.5', sourceWeight: null }), { weight: { value: 107.5, unit: 'lb' }, reps: 9 });
   assert.equal(draft.weight, '47.5');
 });
+
+test('working-weight changes refresh pristine prefills but never replace explicitly typed loads', () => {
+  const draft = { ...createSetDraft(undefined, 'kg', { value: 80, unit: 'kg' }), reps: '8' };
+  const working = { value: 85, unit: 'kg' };
+  assert.deepEqual(setDraftMetrics(presentSetDraft(draft, 'kg', working)), { weight: working, reps: 8 });
+  const explicit = { ...draft, weight: '82.5', sourceWeight: null, followWorkingWeight: false };
+  assert.deepEqual(setDraftMetrics(presentSetDraft(explicit, 'lb', working)), { weight: { value: 82.5, unit: 'kg' }, reps: 8 });
+  const empty = { ...createSetDraft(undefined, 'kg'), reps: '6' };
+  assert.deepEqual(setDraftMetrics(presentSetDraft(empty, 'kg', working)), { weight: working, reps: 6 });
+});

@@ -2,7 +2,7 @@ import { metricsFor, type Metrics, type SetRecord } from '@spotr/domain';
 import { displayMetrics, weightText, type WeightUnit } from '../workoutPresentation.ts';
 
 type Weight = NonNullable<Metrics['weight']>;
-export type SetDraft = { unit: WeightUnit; weight: string; reps: string; sourceWeight: Weight | null };
+export type SetDraft = { unit: WeightUnit; weight: string; reps: string; sourceWeight: Weight | null; followWorkingWeight?: boolean };
 
 function typedWeight(text: string, unit: WeightUnit): Weight | null {
   const normalized = text.trim().replace(',', '.');
@@ -19,9 +19,10 @@ export function createSetDraft(record: SetRecord | undefined, unit: WeightUnit, 
 }
 
 /** Derive the chosen-unit view without dropping edits or round-tripping their source. */
-export function presentSetDraft(draft: SetDraft, unit: WeightUnit): SetDraft {
-  if (draft.unit === unit) return draft;
-  const sourceWeight = draft.sourceWeight ?? typedWeight(draft.weight, draft.unit);
+export function presentSetDraft(draft: SetDraft, unit: WeightUnit, workingWeight?: Weight): SetDraft {
+  const followWorking = draft.followWorkingWeight !== false && workingWeight;
+  if (draft.unit === unit && !followWorking) return draft;
+  const sourceWeight = followWorking || draft.sourceWeight || typedWeight(draft.weight, draft.unit);
   const shown = sourceWeight && displayMetrics({ weight: sourceWeight, reps: 0 }, unit).weight;
   return { ...draft, unit, weight: shown ? weightText(shown.value) : draft.weight, sourceWeight };
 }
