@@ -7,8 +7,12 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
  * displacement map built for the element's exact size and corner radius, so content
  * behind it lenses like a thick glass rim. Other browsers get a frosted fallback.
  */
-// Only Chromium applies SVG filters inside backdrop-filter.
-const isChromium = () => /Chrome|Chromium|Edg\//.test(navigator.userAgent) && !/Firefox/.test(navigator.userAgent);
+// Only Chromium applies SVG filters inside backdrop-filter. The lens is a full-screen
+// filter pass per glass element, so touch devices (phones, tablets) get the frosted look.
+const isChromium = () =>
+  /Chrome|Chromium|Edg\//.test(navigator.userAgent) &&
+  !/Firefox/.test(navigator.userAgent) &&
+  window.matchMedia('(pointer: fine)').matches;
 const noSubscribe = () => () => {};
 
 export default function LiquidGlass({

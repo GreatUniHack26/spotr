@@ -5,8 +5,8 @@ import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import { useRef } from 'react';
 
 /**
- * The Cycles render of the bubble (apps/web/blender/render_bubble.py), floating above the
- * final call to action. A still is sharper than a second live canvas and costs nothing.
+ * A still of the 3D bubble (the same image the hero uses), floating above the final
+ * call to action. A still is sharper than a second live canvas and costs nothing.
  */
 export default function FloatingBubble() {
   const ref = useRef<HTMLDivElement>(null);
@@ -17,19 +17,16 @@ export default function FloatingBubble() {
 
   return (
     <motion.div ref={ref} style={reduced ? undefined : { rotate, y }} className="mx-auto mb-10 w-[min(52vw,260px)]">
-      <motion.div
-        animate={reduced ? undefined : { y: [0, -10, 0] }}
-        transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-      >
+      <div className="float-y">
         <Image
-          src="/render/bubble.png"
+          src="/render/bubble-hero.webp"
           alt=""
-          width={860}
-          height={860}
-          sizes="260px"
+          width={1200}
+          height={1200}
+          sizes="(max-width: 500px) 52vw, 260px"
           className="h-auto w-full mix-blend-screen"
         />
-      </motion.div>
+      </div>
     </motion.div>
   );
 }

@@ -274,11 +274,10 @@ function Waveform() {
   return (
     <div className="flex h-4 items-center gap-[2px]" aria-hidden>
       {[0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.8].map((h, i) => (
-        <motion.span
+        <span
           key={i}
-          className="w-[2px] rounded-full bg-lime"
-          animate={{ height: [`${h * 40}%`, `${h * 100}%`, `${h * 40}%`] }}
-          transition={{ duration: 0.8 + i * 0.07, repeat: Infinity, ease: 'easeInOut' }}
+          className="eq-bar w-[2px] rounded-full bg-lime"
+          style={{ height: `${h * 100}%`, '--lo': 0.4, '--dur': `${0.8 + i * 0.07}s` } as React.CSSProperties}
         />
       ))}
     </div>

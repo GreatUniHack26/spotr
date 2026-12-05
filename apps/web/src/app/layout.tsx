@@ -11,7 +11,6 @@ export const metadata: Metadata = {
   title: 'Spotr — Say the set. It’s logged.',
   description:
     'Hands-free workout logging through your earbuds. Call out your sets and Spotr logs them, even with your phone locked. Join early access.',
-  icons: { icon: '/icon.png', apple: '/icon.png' },
   openGraph: {
     title: 'Spotr — Say the set. It’s logged.',
     description: 'Hands-free workout logging through your earbuds. Join early access.',

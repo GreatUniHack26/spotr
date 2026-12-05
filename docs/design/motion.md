@@ -138,6 +138,7 @@ With Reduce Motion: no tilt, sway, bob, drift or entrance spring. The bubble jus
   centred in the gap at about 94% of its width.
 - `assets/letter-{s,p,t,r}.svg`: each letter on its own, full 420 height so baselines line up.
   Used for the split entrance.
-- `apps/web/public/icon.png`: 350 × 350 favicon / touch icon. Too small for the App Store icon (1024 needed).
+- `apps/web/public/brand/app-icon.png`: 350 × 350 app icon artwork (the favicon and touch icon are made from it in `src/app/`). Too small for the App Store icon (1024 needed).
+- `apps/web/public/render/bubble-hero.webp`: 1200 × 1200 still of the live 3D bubble on black (bubble ≈ 77% of the width). Use with screen blending. This is what phones see in the hero.
 
 There are no Lottie files. Every animation on the site is code, so it's listed above instead.

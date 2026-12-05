@@ -122,11 +122,17 @@ function LockedVisual() {
     <div className="flex flex-col items-center gap-5">
       <div className="flex h-10 items-center gap-[3px]" aria-hidden>
         {Array.from({ length: 28 }).map((_, i) => (
-          <motion.span
+          <span
             key={i}
-            className="w-[3px] rounded-full bg-lime/80"
-            animate={{ height: [6, 8 + ((i * 37) % 30), 6] }}
-            transition={{ duration: 1.1 + (i % 5) * 0.15, repeat: Infinity, ease: 'easeInOut', delay: i * 0.03 }}
+            className="eq-bar w-[3px] rounded-full bg-lime/80"
+            style={
+              {
+                height: 8 + ((i * 37) % 30),
+                '--lo': 6 / (8 + ((i * 37) % 30)),
+                '--dur': `${1.1 + (i % 5) * 0.15}s`,
+                '--delay': `${i * 0.03}s`,
+              } as React.CSSProperties
+            }
           />
         ))}
       </div>
@@ -145,14 +151,9 @@ function OfflineVisual() {
   return (
     <div className="flex items-center gap-4 text-[14px]">
       <span className="rounded-full border border-white/15 px-4 py-2 text-white/50 line-through decoration-white/30">No signal</span>
-      <motion.span
-        animate={{ x: [0, 8, 0] }}
-        transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-        className="text-white/40"
-        aria-hidden
-      >
+      <span className="nudge-x text-white/40" aria-hidden>
         →
-      </motion.span>
+      </span>
       <span className="rounded-full bg-white px-4 py-2 font-medium text-black">Saved on device</span>
     </div>
   );
@@ -178,17 +179,12 @@ function UndoVisual() {
   return (
     <div className="flex items-center gap-4">
       <span className="text-[15px] tabular-nums text-white/40 line-through">Set 4 · 90 kg × 6</span>
-      <motion.span
-        animate={{ rotate: [0, -360] }}
-        transition={{ duration: 2.4, repeat: Infinity, ease: [0.6, 0, 0.2, 1], repeatDelay: 1.2 }}
-        className="grid h-11 w-11 place-items-center rounded-full bg-white text-black"
-        aria-hidden
-      >
+      <span className="undo-spin grid h-11 w-11 place-items-center rounded-full bg-white text-black" aria-hidden>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M9 14L4 9l5-5" />
           <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
         </svg>
-      </motion.span>
+      </span>
     </div>
   );
 }
@@ -198,17 +194,7 @@ function SessionVisual() {
     <div className="flex items-center gap-5">
       <svg width="64" height="64" viewBox="0 0 36 36" className="-rotate-90" aria-hidden>
         <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="3" />
-        <motion.circle
-          cx="18"
-          cy="18"
-          r="15"
-          fill="none"
-          stroke="#b4f22e"
-          strokeWidth="3"
-          strokeLinecap="round"
-          animate={{ pathLength: [1, 0] }}
-          transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
-        />
+        <circle cx="18" cy="18" r="15" fill="none" stroke="#b4f22e" strokeWidth="3" strokeLinecap="round" className="ring-drain" />
       </svg>
       <div className="text-[14px] leading-7 text-white/60">
         <p>Rest · 2:00</p>

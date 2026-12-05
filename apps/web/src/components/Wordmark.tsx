@@ -7,23 +7,20 @@ const TOTAL = LETTERS.s.w + LETTERS.p.w + BUBBLE_SLOT + LETTERS.t.w + LETTERS.r.
 const LEFT = LETTERS.s.w + LETTERS.p.w;
 const RIGHT = LETTERS.t.w + LETTERS.r.w;
 const pct = (w: number) => `${(w / TOTAL) * 100}%`;
-const ease = [0.16, 1, 0.3, 1] as const;
 
+/** Letters slide in with a CSS animation, so they show before any JavaScript runs. */
 function Glyph({ letter, group, color, delay, from }: { letter: Letter; group: number; color: string; delay: number; from: number }) {
   return (
-    <motion.svg
+    <svg
       viewBox={`0 0 ${letter.w} ${WORDMARK_HEIGHT}`}
-      style={{ width: `${(letter.w / group) * 100}%` }}
-      className="h-full shrink-0 overflow-visible"
-      initial={{ x: from, opacity: 0, filter: 'blur(14px)' }}
-      animate={{ x: 0, opacity: 1, filter: 'blur(0px)' }}
-      transition={{ duration: 1.4, ease, delay }}
+      style={{ width: `${(letter.w / group) * 100}%`, '--delay': `${delay}s`, '--from': `${from}px` } as React.CSSProperties}
+      className="glyph-in h-full shrink-0 overflow-visible"
       aria-hidden
     >
       <g transform={letter.transform}>
         <path d={letter.d} fill={color} />
       </g>
-    </motion.svg>
+    </svg>
   );
 }
 

@@ -1,13 +1,11 @@
 'use client';
 
-import Image from 'next/image';
 import { motion, useScroll, useTransform } from 'motion/react';
 import { useRef, useState } from 'react';
+import HeroBubble from './HeroBubble';
 import Hero3D from './three/Hero3D';
 import WaitlistForm from './WaitlistForm';
 import Wordmark from './Wordmark';
-
-const ease = [0.16, 1, 0.3, 1] as const;
 
 /**
  * The hero is the logo: a giant traced wordmark whose "o" is the live 3D glass bubble.
@@ -41,36 +39,21 @@ export default function Hero() {
               leftX={leftX}
               rightX={rightX}
               opacity={lettersOpacity}
-              fallback={
-                <Image
-                  src="/icon.png"
-                  alt=""
-                  fill
-                  sizes="25vw"
-                  priority
-                  className={`object-contain mix-blend-screen transition-opacity duration-700 ${ready ? 'opacity-0' : 'opacity-100'}`}
-                />
-              }
+              fallback={<HeroBubble slot={slot} stage={stage} progress={scrollYProgress} hidden={ready} />}
             />
           </div>
 
           <motion.div style={{ opacity: introOpacity, y: introY }} className="mt-[5svh] flex w-full flex-col items-center text-center">
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 1.2, ease, delay: 0.7 }}
-              className="text-[clamp(1.4rem,3vw,2.4rem)] font-semibold tracking-[-0.03em]"
+            {/* Entrance runs in CSS so it starts before any JavaScript loads. */}
+            <p
+              className="hero-rise text-[clamp(1.4rem,3vw,2.4rem)] font-semibold tracking-[-0.03em]"
+              style={{ '--delay': '0.45s' } as React.CSSProperties}
             >
               Say the set. <span className="text-lime">It’s logged.</span>
-            </motion.p>
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 1.2, ease, delay: 0.9 }}
-              className="mt-7 w-full"
-            >
+            </p>
+            <div className="hero-rise mt-7 w-full" style={{ '--delay': '0.6s', '--rise': '12px' } as React.CSSProperties}>
               <WaitlistForm align="center" />
-            </motion.div>
+            </div>
           </motion.div>
         </div>
 
