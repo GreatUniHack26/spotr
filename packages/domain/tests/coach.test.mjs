@@ -118,6 +118,11 @@ test('handles active-exercise equipment reports and avoids unrelated exercises o
     'Which exercise do you need an alternative for?');
 });
 
+test('equipment coaching does not intercept a request to clarify multiple sets', () => {
+  const text = 'Log 55 kg for 8 reps, the cable station is busy, log 50 kg for 10 reps';
+  assert.equal(coachRequest(text, undefined, undefined, new Map(), 'kg'), undefined);
+});
+
 test('rep targets in questions and alternative requests do not log completed sets', async () => {
   const f = fixture();
   await f.run('start leg press');
