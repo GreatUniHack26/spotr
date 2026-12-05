@@ -27,7 +27,7 @@ export async function redeemActivationKey(
 ): Promise<string | null> {
   const key = input.trim().toUpperCase();
   if (!/^SPOTR(?:-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}){3}$/.test(key)) {
-    return 'Enter the activation key from your signup.';
+    return 'Enter the activation key from your signup. Keys look like SPOTR-XXXX-XXXX-XXXX.';
   }
   let endpoint: URL;
   try {

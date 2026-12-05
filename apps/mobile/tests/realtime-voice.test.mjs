@@ -110,6 +110,20 @@ test('ElevenLabs requires confirmation when an explicit weight unit is uncertain
   }
 });
 
+test('on-device confidence fallback does not apply to ElevenLabs', () => {
+  const text = '60 kg for eight';
+  const words = text.split(' ').map(text => ({ text, confidence: null }));
+  for (const [transcript, expected] of [
+    [{ text, words, recognition: 'on_device' }, 'beep'],
+    [{ text, words, confidenceSource: 'elevenlabs' }, 'confirm'],
+    [{ text, recognition: 'on_device', words: words.map(word => ({
+      ...word, confidence: word.text === 'kg' ? null : 99,
+    })) }, 'confirm'],
+  ]) {
+    assert.equal(decideTranscript(parseCommand(transcript, []), transcript), expected);
+  }
+});
+
 test('prioritizes the configured wake word and current exercise within the provider keyterm limits', () => {
   const active = { id: 'active', name: 'Smith Machine Bench Press', aliases: [] };
   const bench = { id: 'bench', name: 'Barbell Bench Press', aliases: ['bench press', 'BENCH PRESS'] };

@@ -13,6 +13,15 @@ import { exerciseSetRows, metricsInUnit, weightText } from '../workoutPresentati
 
 export default function VoiceSession() {
   const app = useWorkout();
+  if (!app.preferences) return <Screen><Text style={s.muted}>Loading…</Text></Screen>;
+  if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
+  return <VoiceControls app={app} preferences={app.preferences} />;
+}
+
+function VoiceControls({ app, preferences }: {
+  app: ReturnType<typeof useWorkout>;
+  preferences: NonNullable<ReturnType<typeof useWorkout>['preferences']>;
+}) {
   const { height } = useWindowDimensions();
   const [leaving, setLeaving] = useState(false);
   const [details, setDetails] = useState(false);
@@ -20,14 +29,12 @@ export default function VoiceSession() {
   const stop = useRef(app.endVoice);
   useEffect(() => { stop.current = app.endVoice; }, [app.endVoice]);
   useEffect(() => () => { void stop.current(); }, []);
-  if (!app.preferences) return <Screen><Text style={s.muted}>Loading…</Text></Screen>;
-  if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
   const recording = app.phase === 'recording';
   const starting = app.phase === 'starting';
   const processing = app.phase === 'busy';
   const block = app.state?.activeBlock;
   const latest = app.state && block ? exerciseSetRows(app.state, block.exercise_id).at(-1) : undefined;
-  const metrics = latest ? metricsInUnit(latest.record, app.preferences.weightUnit) : null;
+  const metrics = latest ? metricsInUnit(latest.record, preferences.weightUnit) : null;
   async function leave() {
     setLeaving(true);
     await app.endVoice();
@@ -53,18 +60,20 @@ export default function VoiceSession() {
         {details && <Glass style={{ padding: 16, maxHeight: 180 }}><View style={s.spread}><Text style={s.caption}>Exercise</Text><Pressable accessibilityRole="button" accessibilityLabel="Hide exercise details" onPress={() => setDetails(false)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text style={s.body}>Close</Text></Pressable></View><ScrollView><CurrentExercise compact /></ScrollView></Glass>}
         {!!app.pending ? <Glass style={styles.confirm}>
           <Text style={s.body}>{app.pending}</Text>
-          {recording && app.handsFree && <Text style={s.caption}>{`Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”.`}</Text>}
+          <Text style={s.caption}>{recording && app.handsFree
+            ? `Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”, or type yes or no.`
+            : 'Type yes or no, or use the buttons.'}</Text>
           <View style={styles.actions}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
-        </Glass> : <View style={styles.response} accessibilityLiveRegion="polite">
+        </Glass> : <View style={styles.response}>
           {!!app.transcript && <Text numberOfLines={2} style={styles.transcript}>{app.transcript}</Text>}
-          <Text numberOfLines={3} style={[s.caption, { textAlign: 'center' }]}>{app.status}</Text>
+          <Text accessibilityLiveRegion="polite" numberOfLines={3} style={[s.caption, { textAlign: 'center' }]}><Text key={app.events.at(-1)?.id}>{app.status}</Text></Text>
         </View>}
         <View style={styles.actions}>
           <Glass radius={999} style={styles.inputPill}>
             <TextInput accessibilityLabel="Message spotr" placeholder="Message spotr" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
-              onFocus={() => { setTyping(true); setDetails(false); if (recording) void app.endVoice(); }} onBlur={() => setTyping(false)} editable={!starting && !processing && !app.pending}
+              onFocus={() => { setTyping(true); setDetails(false); if (recording && !app.pending) void app.endVoice(); }} onBlur={() => setTyping(false)} editable={!starting && !processing}
               onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" style={styles.input} />
-            {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send typed command" disabled={app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><Text style={styles.sendText}>↑</Text></Pressable>}
+            {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send typed command" disabled={app.pending ? starting || processing : app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><Text style={styles.sendText}>↑</Text></Pressable>}
           </Glass>
           <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Mute microphone' : 'Start listening'} accessibilityState={{ selected: recording, disabled: leaving || app.voiceDisabled }} disabled={leaving || app.voiceDisabled}
             onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={[styles.circle, styles.mic, recording && styles.activeMic]}>
@@ -73,8 +82,8 @@ export default function VoiceSession() {
           <Pressable accessibilityRole="button" accessibilityLabel="End voice session" disabled={leaving} onPress={() => { void leave(); }} style={[styles.circle, styles.end]}><Text style={styles.icon}>✕</Text></Pressable>
         </View>
         <View style={s.spread}>
-          <Text style={s.caption}>{app.cloud ? 'Cloud audio' : 'On-device voice'}</Text>
-          <Pressable accessibilityRole="button" onPress={app.toggleFeedback} style={styles.sound}><Text style={s.caption}>Sound {app.preferences.feedbackEnabled ? 'on' : 'off'}</Text></Pressable>
+          <Text style={s.caption}>{app.cloud ? 'Cloud fallback enabled' : 'On-device voice'}</Text>
+          <Pressable accessibilityRole="button" onPress={app.toggleFeedback} style={styles.sound}><Text style={s.caption}>Sound {preferences.feedbackEnabled ? 'on' : 'off'}</Text></Pressable>
         </View>
       </View>
     </KeyboardAvoidingView>
