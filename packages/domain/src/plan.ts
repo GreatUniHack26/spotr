@@ -201,6 +201,13 @@ export async function renameWorkout(store: WorkoutStore, events: readonly Workou
     ended_at, status }], source), events.length);
 }
 
+/** Discards the active workout: archived, so it can be restored, and no longer active. */
+export async function discardWorkout(store: WorkoutStore, events: readonly WorkoutEvent[], source: Source) {
+  const state = currentWorkout(events);
+  if (!state) throw new Error('There is no active workout to discard.');
+  return store.append(state.streamId, command([{ op: 'stream.archive' }], source), events.length);
+}
+
 const focusWords = /\b(full body|upper body|lower body|push|pull|legs?|upper|lower|chest|back|arms?|shoulders?|glutes?|core|abs|cardio)\b/;
 
 /** The training focus in a free reply like "we're doing push please" → "Push", or null. */

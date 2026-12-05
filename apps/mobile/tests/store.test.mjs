@@ -795,3 +795,23 @@ test('a free answer to the greeting names the workout by its focus', async () =>
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('"remove this workout" archives it so a fresh one can start', async () => {
+  const { discardWorkout } = await import('@spotr/domain');
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-discard-'));
+  const db = connect(join(directory, 'workout.db'));
+  try {
+    const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, clock);
+    const events = await commitCommand(store, commands, { kind: 'start' }, 'manual', 'unreviewed');
+    const first = commands.project(events).streamId;
+    await discardWorkout(store, events, 'voice');
+    assert.equal(commands.project(await store.listEvents())?.archived ?? true, true);
+    const fresh = await commitCommand(store, commands, { kind: 'start' }, 'voice', 'unreviewed');
+    assert.notEqual(commands.project(fresh).streamId, first);
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -1,6 +1,6 @@
 import {
   defaultExerciseCatalogue, lastSet, makeWorkoutCommands, parseCommandResult,
-  finishWorkout, nextPlanDay, planDayChoice, renameWorkout, trainingFocus, savedPlans, savePlan, startPlanDay, restPrompt, routineConversation, routineRemovalReply,
+  finishWorkout, discardWorkout, nextPlanDay, planDayChoice, renameWorkout, trainingFocus, savedPlans, savePlan, startPlanDay, restPrompt, routineConversation, routineRemovalReply,
   buildCoachHistory, coachTargetText, parseWorkingWeight, workingWeightText, workingWeightTooHigh,
   type CloudVoiceId, type Exercise, type Intent, type Parsed, type PlanDraft, type Projection, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore, type WorkingWeight, type RoutineRemoval, type WorkoutPlan,
 } from '@spotr/domain';
@@ -61,6 +61,9 @@ function describe(intent: Intent) {
     weight ? `${weight.value} ${weight.unit}` : '',
     intent.kind === 'log' && intent.exercise ? `for ${intent.exercise.name}` : ''].filter(Boolean).join(' ');
 }
+
+/** An active workout untouched this long is finished when a new one is started. */
+const staleWorkoutMs = 3 * 60 * 60 * 1000;
 
 /** What Spotr says most; cached on disk per voice so it plays without a network round trip. */
 const fixedPhrases: ReadonlySet<string> = new Set([
@@ -1079,6 +1082,21 @@ export function useWorkoutController(openVoice?: () => void) {
         playFeedback(voiceFeedback.beep);
         return true;
       }
+      if (action.type === 'discard' || action.type === 'new_workout') {
+        // "Remove this workout" archives it (restorable); "start a new one" finishes it.
+        // Either way a fresh workout starts, listening carries on, and Spotr asks the day.
+        const saved = await workout.store.listEvents();
+        const active = workout.commands.project(saved);
+        if (active && active.workout.status === 'active' && !active.archived) {
+          if (action.type === 'discard') await discardWorkout(workout.store, saved, 'voice');
+          else await finishWorkout(workout.store, saved, new Date().toISOString(), 'voice', active.streamId);
+        }
+        if (actions.some(next => next.type === 'new_workout') && action.type === 'discard') continue;
+        const fresh = await saveIntent({ kind: 'start' }, 'voice', 'unreviewed', false);
+        setStatus(action.type === 'discard' ? 'Workout removed. New workout started.' : 'New workout started.');
+        greet(fresh?.projection ?? null);
+        return true;
+      }
       if (action.type === 'focus') {
         if (action.exercise) {
           const saved = await workout.store.listEvents();
@@ -1176,7 +1194,12 @@ export function useWorkoutController(openVoice?: () => void) {
     if (!workout) return null;
     const saved = await workout.store.listEvents();
     const latest = workout.commands.project(saved);
-    if (latest && latest.workout.status === 'active' && !latest.archived) return latest;
+    if (latest && latest.workout.status === 'active' && !latest.archived) {
+      // A workout left open for hours (yesterday's, a forgotten test) is finished, not continued.
+      const lastAt = Math.max(...saved.filter(event => event.stream_id === latest.streamId).map(event => Date.parse(event.occurred_at)));
+      if (Date.now() - lastAt < staleWorkoutMs) return latest;
+      await finishWorkout(workout.store, saved, new Date().toISOString(), 'manual', latest.streamId);
+    }
     return (await saveIntent({ kind: 'start' }, 'manual', 'unreviewed', false))?.projection ?? null;
   }
 
