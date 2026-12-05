@@ -27,7 +27,7 @@ test('recognizes the core commands and ignores confidence on non-numeric words',
 });
 
 test('gates threshold boundaries, unknown confidence, and implausible changes', () => {
-  const scored = score => parse('100 kg for 8', [score, 1, 1, 99]);
+  const scored = score => parse('100 kg for 8', [score, 99, 1, 99]);
   for (const [score, decision] of [[69, 'reask'], [70, 'reask'], [79, 'reask'], [80, 'confirm'],
     [89, 'confirm'], [90, 'check_me'], [95, 'check_me'], [96, 'beep']]) {
     assert.equal(decide(scored(score)), decision);
@@ -81,6 +81,45 @@ test('uses the first exact exercise name and returns options for genuinely ambig
   const ambiguous = { text: 'start bench press' };
   assert.deepEqual(parseCommandResult(ambiguous, catalogue), { options: [alias, smith] });
   assert.equal(parseCommand(ambiguous, catalogue), null);
+});
+
+test('resolves equipment-qualified bench names with an optional medium-grip suffix', () => {
+  for (const name of ['Barbell Bench Press', 'Barbell Incline Bench Press']) {
+    const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === `${name} - Medium Grip`);
+    assert.ok(exercise);
+    for (const spokenName of [name, exercise.name]) {
+      const text = `start ${spokenName}`;
+      const words = text.split(' ').map(text => ({ text, confidence: 99 }));
+      for (const transcript of [{ text }, { text, words }]) {
+        assert.deepEqual(parseCommandResult(transcript, defaultExerciseCatalogue)?.intent, { kind: 'start', exercise });
+      }
+    }
+    const log = parseCommandResult({ text: `eight reps at 60 kg on ${name}` }, defaultExerciseCatalogue);
+    assert.equal(log?.intent.exercise, exercise);
+    assert.equal(log?.exerciseNeedsConfirmation, undefined);
+  }
+  const text = 'start barbell bench press';
+  assert.equal(parseCommandResult({ text }, defaultExerciseCatalogue)?.intent.exercise,
+    parseCommandResult({ text: 'start bench press' }, defaultExerciseCatalogue)?.intent.exercise);
+  assert.equal(parseCommandResult({ text }, [...defaultExerciseCatalogue, bench])?.intent.exercise, bench);
+  assert.equal(parseCommandResult({ text: 'start barbell bench press with bands' }, defaultExerciseCatalogue), null);
+});
+
+test('starts an equipment-qualified exercise in either word order without guessing between matches', () => {
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Barbell Incline Bench Press - Medium Grip');
+  assert.ok(exercise);
+  for (const text of ['start incline barbell bench press', 'start barbell incline bench press']) {
+    const words = text.split(' ').map(text => ({ text, confidence: 98 }));
+    for (const transcript of [{ text }, { text, words }]) {
+      assert.deepEqual(parseCommandResult(transcript, defaultExerciseCatalogue)?.intent, { kind: 'start', exercise });
+    }
+  }
+  const transcript = { text: 'start incline barbell bench press' };
+  const reordered = { ...exercise, id: 'reordered', name: 'Incline Bench Press Barbell', aliases: [] };
+  assert.deepEqual(parseCommandResult(transcript, [exercise, reordered]), { options: [exercise, reordered] });
+  const exact = { ...exercise, id: 'exact', name: 'Incline Barbell Bench Press', aliases: [] };
+  assert.deepEqual(parseCommandResult(transcript, [exercise, reordered, exact])?.intent, { kind: 'start', exercise: exact });
+  assert.equal(parseCommandResult({ text: 'start incline barbell press' }, [exercise]), null);
 });
 
 test('finds command intent and numeric confidence within natural sentences', () => {
@@ -321,6 +360,27 @@ test('a more specific exercise wins, but an unmatched qualifier requires confirm
   assert.equal(partial.intent.exercise.id, flat.id);
   assert.equal(decide(partial), 'confirm');
   assert.equal(decide({ ...partial, confidence: { weight: 65, reps: 99 } }), 'reask');
+});
+
+test('typed and spoken logs honor explicit grips without silently choosing medium grip', () => {
+  for (const [text, expectedExercise, confirmation] of [
+    ['eight reps at 60 kg on barbell incline bench press with a close grip', 'Barbell Incline Bench Press - Medium Grip', true],
+    ['eight reps at 60 kg on barbell bench press with a close grip', 'Close-Grip Barbell Bench Press', false],
+    ['close-grip barbell bench press, 60 kg for eight', 'Close-Grip Barbell Bench Press', false],
+    ['using a wide grip, I did eight reps at 60 kg on barbell bench press', 'Wide-Grip Barbell Bench Press', false],
+    ['close-grip barbell bench press, eight reps at 60 kg, with a wide grip', 'Close-Grip Barbell Bench Press', true],
+    ['eight reps at 60 kg on barbell bench press, using a decline setup', 'Barbell Bench Press - Medium Grip', true],
+  ]) {
+    const voice = { text, recognition: 'on_device', words: text.split(' ').map(text => ({ text, confidence: 99 })) };
+    for (const transcript of [{ text }, voice]) {
+      const result = parseCommandResult(transcript, defaultExerciseCatalogue);
+      assert.equal(result?.intent.exercise?.name, expectedExercise, text);
+      assert.equal(result.exerciseNeedsConfirmation, confirmation ? true : undefined, text);
+      if (transcript === voice || confirmation) {
+        assert.equal(decideTranscript(result, transcript), confirmation ? 'confirm' : 'beep', text);
+      }
+    }
+  }
 });
 
 test('an explicit rep label before the number takes precedence over weight plausibility', () => {

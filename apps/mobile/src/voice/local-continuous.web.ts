@@ -4,7 +4,7 @@ import type { Capture, SpeechRecognizer } from './recognizer.ts';
 import { afterWakePhrase, defaultWakePhrase } from './wake.ts';
 
 export function createLocalContinuousRecognizer({
-  wakePhrase = defaultWakePhrase, signal, onCommand,
+  wakePhrase = defaultWakePhrase, signal, isFeedbackPlaying, onCommand,
 }: LocalContinuousOptions): SpeechRecognizer {
   return {
     async start({ onTranscript, onEnd }) {
@@ -83,6 +83,7 @@ export function createLocalContinuousRecognizer({
       };
       recognition.onresult = ({ results, resultIndex }) => {
         if (closed) return;
+        if (isFeedbackPlaying?.()) { armedUntil = 0; return; }
         for (let i = resultIndex; i < results.length; i++) {
           const result = results[i];
           if (!result.isFinal) continue;

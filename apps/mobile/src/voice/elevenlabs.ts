@@ -2,8 +2,8 @@ import type { Transcript } from '@spotr/domain';
 import { fetch as expoFetch } from 'expo/fetch';
 import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
+import { elevenLabsTranscript } from './confidence';
 import type { ProxyStatus } from './presentation';
-import { normalizeConfidence } from './recognizer';
 
 export type CloudSettings = { endpoint: string; token: string };
 const streams = new Map<string, ReadableStreamDefaultReader<Uint8Array>>();
@@ -70,12 +70,7 @@ export async function transcribeAudio(settings: CloudSettings, uri: string): Pro
   if (response.status === 429) throw new Error('ElevenLabs has reached the tester request limit. Try again later or type a command.');
   if (!response.ok) throw new Error('ElevenLabs transcription failed. Check the voice service settings and try again.');
   const payload: { text: string; words?: { text: string; type: string; logprob?: number }[] } = await response.json();
-  return {
-    text: payload.text,
-    words: payload.words?.filter(word => word.type === 'word').map(word => ({
-      text: word.text, confidence: normalizeConfidence(Math.exp(word.logprob ?? NaN)),
-    })),
-  };
+  return elevenLabsTranscript(payload.text, payload.words);
 }
 
 export async function synthesize(settings: CloudSettings, text: string) {
