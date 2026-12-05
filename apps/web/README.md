@@ -14,6 +14,7 @@ pnpm --filter @spotr/web test    # waitlist validation tests
 - **TestFlight:** Optionally set `NEXT_PUBLIC_TESTFLIGHT_URL` to the approved Apple invitation before
   building. The link lets testers install the app; their Spotr key unlocks iOS onboarding.
   `POST /api/activation/redeem` accepts JSON `{key, deviceId?}` and consumes a valid key once.
+  A retry with the same non-empty device ID succeeds; a different or omitted ID cannot reuse the key.
   The endpoint does not use browser credentials; the rate limit is per instance and trusts the hosting
   proxy to supply the client IP in `X-Forwarded-For`.
 - **Web workout demo:** Not linked from the landing page. Leave `NEXT_PUBLIC_DEMO_URL` unset.

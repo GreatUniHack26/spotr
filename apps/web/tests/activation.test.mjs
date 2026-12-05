@@ -44,6 +44,16 @@ test('local signup and redemption are single-use even across store instances', a
   assert.equal(activationKeys[0].redeemed_device_id, redeemed[0] ? 'a' : 'b');
   assert.ok(activationKeys[0].redeemed_at);
   assert.deepEqual(await b.listSignups('ios'), [{ email, platform: 'ios', created_at: waitlist[0].created_at }]);
+
+  const deviceId = redeemed[0] ? 'a' : 'b';
+  assert.equal(await createActivationStore({ developmentPath }).redeem(key, deviceId), true);
+  assert.equal(await a.redeem(key, redeemed[0] ? 'b' : 'a'), false);
+  assert.equal(await readFile(developmentPath, 'utf8'), saved);
+
+  const legacyKey = await a.signup({ email: 'legacy@example.com', platform: 'ios' }, null);
+  assert.equal(await a.redeem(legacyKey, null), true);
+  assert.equal(await b.redeem(legacyKey, null), false);
+  assert.equal(await b.redeem(legacyKey, deviceId), false);
 });
 
 test('Supabase signup and redeem use single RPCs that send only the key hash', async t => {

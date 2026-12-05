@@ -41,8 +41,9 @@ set search_path = ''
 as $$
   with redeemed as (
     update public.activation_keys
-    set redeemed_at = now(), redeemed_device_id = device_id
-    where key_hash = activation_hash and redeemed_at is null
+    set redeemed_at = coalesce(redeemed_at, now()), redeemed_device_id = device_id
+    where key_hash = activation_hash
+      and (redeemed_at is null or (device_id is not null and redeemed_device_id = device_id))
     returning 1
   )
   select exists (select 1 from redeemed);

@@ -51,13 +51,14 @@ async function lockLocal(path: string) {
   }
 }
 
-async function updateLocal(path: string, update: (data: LocalData) => boolean) {
+async function updateLocal(path: string, update: (data: LocalData) => 'write' | 'accept' | 'reject') {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const lockPath = `${path}.lock`;
   const lock = await lockLocal(lockPath);
   try {
     const data = await readLocal(path);
-    if (!update(data)) return false;
+    const result = update(data);
+    if (result !== 'write') return result === 'accept';
     const nextPath = `${path}.next`;
     await writeFile(nextPath, JSON.stringify(data), { mode: 0o600 });
     await rename(nextPath, path);
@@ -106,14 +107,14 @@ export function createActivationStore({ supabaseUrl, serviceRoleKey, development
         });
       } else if (developmentPath) {
         inserted = await updateLocal(developmentPath, (data) => {
-          if (data.activationKeys.some(row => row.email === email)) return false;
+          if (data.activationKeys.some(row => row.email === email)) return 'reject';
           if (data.activationKeys.some(row => row.key_hash === hash)) throw new Error('Duplicate activation hash.');
           const createdAt = new Date().toISOString();
           if (!data.waitlist.some(row => row.email === email)) {
             data.waitlist.push({ ...entry, email, source: 'landing', user_agent: agent, created_at: createdAt });
           }
           data.activationKeys.push({ email, key_hash: hash, created_at: createdAt, redeemed_at: null, redeemed_device_id: null });
-          return true;
+          return 'write';
         });
       } else {
         throw new Error('Waitlist storage is not configured.');
@@ -126,11 +127,14 @@ export function createActivationStore({ supabaseUrl, serviceRoleKey, development
       if (remote) return rpc('redeem_activation', { activation_hash: hash, device_id: deviceId });
       if (!developmentPath) throw new Error('Waitlist storage is not configured.');
       return updateLocal(developmentPath, (data) => {
-        const row = data.activationKeys.find(row => row.key_hash === hash && row.redeemed_at === null);
-        if (!row) return false;
+        const row = data.activationKeys.find(row => row.key_hash === hash);
+        if (!row) return 'reject';
+        if (row.redeemed_at !== null) {
+          return deviceId !== null && row.redeemed_device_id === deviceId ? 'accept' : 'reject';
+        }
         row.redeemed_at = new Date().toISOString();
         row.redeemed_device_id = deviceId;
-        return true;
+        return 'write';
       });
     },
     async listSignups(platform: string | null): Promise<WaitlistRow[] | null> {
