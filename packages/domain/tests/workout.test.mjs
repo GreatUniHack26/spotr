@@ -41,3 +41,39 @@ test('undoing the opening named set preserves its workout and later exercises', 
   assert.equal((await run('undo')).target_event_id, opening.id);
   assert.equal(commands.project(events), null);
 });
+
+test('undo reopens the latest finished workout without undoing a set or reopening archives', async () => {
+  const events = [];
+  const now = () => '2026-12-05T09:00:00.000Z';
+  const store = {
+    listEvents: async () => events,
+    async append(stream_id, body) {
+      const order = events.length + 1;
+      const event = { ...body, id: randomUUID(), stream_id, owner_id: 'owner', device_id: 'device',
+        schema_version: 1, occurred_at: now(), device_sequence: order, lamport: order };
+      events.push(event);
+      return event;
+    },
+  };
+  const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+  const run = text => commands.execute(parseCommand({ text }, defaultExerciseCatalogue).intent,
+    commands.project(events), 'manual', 'confirmed');
+  await run('bench press, 80 kg for 8');
+  const active = commands.project(events);
+  const finish = () => store.append(active.streamId, { event_type: 'command', target_event_id: null,
+    payload: { source: 'manual', operations: [{ op: 'workout.update', name: active.workout.name, notes: '',
+      started_at: active.workout.started_at, timezone: 'UTC', status: 'completed', ended_at: now() }] } });
+  const finished = await finish();
+  assert.equal(commands.project(events), null);
+  await assert.rejects(() => run('undo last set'), /no set to undo/);
+  assert.equal((await run('undo')).target_event_id, finished.id);
+  assert.equal(commands.project(events).streamId, active.streamId);
+  assert.equal(commands.project(events).sets.length, 1);
+  await finish();
+  const next = await run('start squat');
+  assert.notEqual(next.stream_id, active.streamId);
+  assert.equal((await run('undo')).target_event_id, next.id);
+  await store.append(active.streamId, { event_type: 'command', target_event_id: null,
+    payload: { source: 'manual', operations: [{ op: 'stream.archive' }] } });
+  await assert.rejects(() => run('undo'), /nothing to undo/);
+});
