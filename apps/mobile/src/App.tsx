@@ -239,7 +239,7 @@ function useWorkoutController() {
       else { setStatus('Command discarded.'); void speak('Discarded.'); }
       return;
     }
-    const outcome = parseCommandResult(result, exercises, undefined, prior);
+    const outcome = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
     if (outcome && 'options' in outcome) {
       setParsed(null);
       const prompt = `Which exercise? Try “start” followed by one of: ${outcome.options.map(exercise => exercise.name).join(', ')}.`;
@@ -472,7 +472,7 @@ function useWorkoutController() {
         },
         deleteAudio,
         result => {
-          const command = parseCommand(result, exercises, undefined, prior);
+          const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', prior);
           return !command || Object.values(command.confidence).some(score => score === null) ||
             decide(command, priorFor(command.intent)) === 'reask';
         },
