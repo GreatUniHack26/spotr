@@ -1,5 +1,5 @@
 import AppIntents
-import SpotrWorkout
+internal import SpotrWorkout
 
 @available(iOS 16.0, *)
 struct StartWorkoutIntent: AppIntent {
