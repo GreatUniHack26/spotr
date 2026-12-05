@@ -51,6 +51,23 @@ test('the bot suggests a complete routine; rest choices do not swallow workout l
   }
 });
 
+test('the spoken style and rest follow-ups update a suggested routine before saving', () => {
+  const turn = (text, preview = null) => routineConversation(text, [], catalogue, preview);
+  const suggestion = turn('Suggest an upper lower routine');
+  assert.match(suggestion.text, /two sets to failure/);
+  const failure = turn('Use two sets to failure', suggestion.plan);
+  assert.equal(failure.kind, 'preview');
+  assert.ok(failure.plan.days.every(day => day.exercises.every(item => item.failure && item.sets === 2)));
+  const range = turn('Make it three sets of eight to twelve reps', failure.plan);
+  assert.equal(range.kind, 'preview');
+  const save = turn('Rest for ninety seconds', range.plan);
+  assert.equal(save.kind, 'save');
+  assert.deepEqual(save.plan.days.map(day => day.exercises.map(item => item.exercise.id)),
+    suggestion.plan.days.map(day => day.exercises.map(item => item.exercise.id)));
+  assert.ok(save.plan.days.every(day => day.exercises.every(item =>
+    item.restSeconds === 90 && item.sets === 3 && item.reps === 8 && item.maxReps === 12 && !item.failure)));
+});
+
 test('creating a complete plan in chat accepts ranges and failure targets', () => {
   const result = planConversation('Make a one-day plan with bench press 3x8-12 and squat two sets to failure', null, catalogue);
   assert.equal(result.kind, 'save');
@@ -64,10 +81,11 @@ test('chat edits persist on the same routine streams and cover routine editor op
     uuid, 'manual');
   const [initial] = savedPlans(events);
   for (const command of [
-    'Rename my routine to Lifts', 'Swap bench for dumbbell press', 'Add deadlift 2x5', 'Remove squat',
+    'Rename my routine to Lifts', 'Swap bench for dumbbell press', 'Add deadlift two sets of five reps', 'Remove squat',
     'Add one set to dumbbell bench', 'Remove two sets from dumbbell bench', 'Change reps for dumbbell bench to eight to twelve',
-    'Change rest for dumbbell bench to 90 seconds', 'Move deadlift to position one',
-    'Add day Accessories with curl 2x10', 'Rename day two to Arms', 'Move day two to position one', 'Remove day one',
+    'Change rest for dumbbell bench to ninety seconds', 'Move deadlift to position one',
+    'Add day Accessories with curl 2x10', 'Add leg press two sets to failure on day two', 'Rename day two to Arms',
+    'Move day two to position one', 'Remove day one',
   ]) {
     const reply = routineConversation(command, savedPlans(events), catalogue, null);
     assert.equal(reply?.kind, 'save', command);

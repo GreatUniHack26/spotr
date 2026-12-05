@@ -68,6 +68,11 @@ export function parseCommand(
   return result && 'intent' in result ? result : null;
 }
 
+export function parseSpokenInteger(text: string): number | undefined {
+  const value = number(text.toLowerCase().trim().split(/\s+/));
+  return value !== null && Number.isSafeInteger(value) ? value : undefined;
+}
+
 const normalizeName = (name: string) => tokens(name).join(' ');
 const normalizeRequest = (text: string) => text
   .replace(/^(?:(?:okay|ok|well|um|uh|so|please|alright|can you|could you|let s|i want to) )+/, '')

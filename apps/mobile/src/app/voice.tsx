@@ -55,7 +55,9 @@ export default function VoiceSession() {
           <View style={styles.actions}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
         </Glass> : <View style={styles.response} accessibilityLiveRegion="polite">
           {!!app.transcript && <Text numberOfLines={2} style={styles.transcript}>{app.transcript}</Text>}
-          <Text numberOfLines={3} style={[s.caption, { textAlign: 'center' }]}>{app.status}</Text>
+          <ScrollView key={app.status} style={styles.reply}>
+            <Text style={[s.caption, { textAlign: 'center' }]}>{app.status === 'Ready.' ? 'Try saying “suggest a full-body workout”.' : app.status}</Text>
+          </ScrollView>
         </View>}
         <View style={styles.actions}>
           <Glass radius={999} style={styles.inputPill}>
@@ -89,6 +91,7 @@ const styles = StyleSheet.create({
   exerciseName: { color: colors.text, fontSize: 15, fontWeight: '500' },
   bottom: { paddingBottom: 8, gap: 12 },
   response: { gap: 6, paddingHorizontal: 4 },
+  reply: { flexGrow: 0, maxHeight: 128 },
   transcript: { color: colors.text, fontSize: 17, lineHeight: 23, textAlign: 'center' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   confirm: { padding: 16, gap: 12 },

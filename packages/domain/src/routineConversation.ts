@@ -1,6 +1,6 @@
 import { editablePlan, type PlanExercise, type SavedPlan, type WorkoutPlan } from './plan.ts';
-import { defaultRestSeconds, failureSafety, routinePreset, type RoutineSplit } from './routinePresets.ts';
-import { parseCommandResult, type Exercise } from './voice.ts';
+import { defaultRestSeconds, failureSafety, routinePreset, routineStyleTargets, type RoutineSplit } from './routinePresets.ts';
+import { parseCommandResult, parseSpokenInteger, type Exercise } from './voice.ts';
 
 type Reply = { kind: 'say'; text: string } | { kind: 'preview'; plan: WorkoutPlan; text: string } |
   { kind: 'save'; plan: WorkoutPlan; prior?: SavedPlan } | { kind: 'cancel' };
@@ -12,17 +12,20 @@ const normalizeNumbers = (text: string) =>
   text.replace(new RegExp(`\\b(${aliases.join('|')})\\b`, 'gi'), word => String(aliases.indexOf(word.toLowerCase())));
 
 export function restDuration(text: string) {
-  const duration = /^(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m)$/i.exec(normalizeNumbers(text.trim()));
-  return duration ? Number(duration[1]) * (/^m/i.test(duration[2]) ? 60 : 1) : undefined;
+  const duration = /^(?:rest\s+(?:for\s+)?)?(.+?)\s*(seconds?|secs?|s|minutes?|mins?|m)$/i.exec(text.trim());
+  if (!duration) return;
+  const value = parseSpokenInteger(duration[1]);
+  return value === undefined ? undefined : value * (/^m/i.test(duration[2]) ? 60 : 1);
 }
 
 export function routineTarget(text: string): Pick<PlanExercise, 'failure' | 'reps' | 'maxReps'> | undefined {
-  const target = normalizeNumbers(text.trim());
+  const target = text.trim();
   if (/^(?:to )?failure$/i.test(target)) return { failure: true, reps: undefined, maxReps: undefined };
-  const match = /^(\d+)(?:\s*(?:–|-|to)\s*(\d+))?(?:\s+reps?)?$/i.exec(target);
+  const match = /^(.+?)(?:\s*(?:–|-|\bto\b)\s*(.+?))?(?:\s+reps?)?$/i.exec(target);
   if (!match) return;
-  const reps = Number(match[1]), maxReps = match[2] ? Number(match[2]) : undefined;
-  if (reps < 1 || reps > 100 || (maxReps !== undefined && (maxReps < reps || maxReps > 100))) return;
+  const reps = parseSpokenInteger(match[1]), maxReps = match[2] ? parseSpokenInteger(match[2]) : undefined;
+  if (reps === undefined || reps < 1 || reps > 100 ||
+      (match[2] && (maxReps === undefined || maxReps < reps || maxReps > 100))) return;
   return { reps, maxReps, failure: false };
 }
 
@@ -41,6 +44,16 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
         ...day, exercises: day.exercises.map(item => ({ ...item, restSeconds: rest })),
       })) } };
     }
+    const style = /^(?:use |switch to |make it )?(?:2|two) sets to failure$/i.test(text) ? routineStyleTargets.Failure :
+      /^(?:use |switch to |make it )?(?:rep range|(?:3|three) sets of (?:8|eight)\s*(?:-|–|to)\s*(?:12|twelve)(?: reps)?)$/i.test(text) ?
+        routineStyleTargets['Rep range'] : undefined;
+    if (style) {
+      const plan = { ...preview, days: preview.days.map(day => ({
+        ...day, exercises: day.exercises.map(item => ({ ...item, ...style })),
+      })) };
+      const choice = style.failure ? `2 sets to failure per exercise. ${failureSafety}` : '3 sets of 8–12 reps per exercise.';
+      return { kind: 'preview', plan, text: `${choice} ${restPrompt}` };
+    }
   }
   if (/\b(?:don't|don’t|do not|not|never)\b/i.test(text)) return null;
   if (/\b(?:suggest|recommend)\b.*\b(?:workout|routine|plan)\b/i.test(text)) {
@@ -49,7 +62,9 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     const failure = /\bfailure\b/i.test(text);
     const plan = routinePreset(split, failure ? 'Failure' : 'Rep range');
     const exercises = plan.days.map(day => `${day.name}: ${day.exercises.map(item => item.exercise.name).join(', ')}`).join('. ');
-    return { kind: 'preview', plan, text: `${exercises}. ${failure ? `2 sets to failure per exercise. ${failureSafety}` : '3 sets of 8–12 reps per exercise.'} ${restPrompt}` };
+    const choice = failure ? `2 sets to failure per exercise. ${failureSafety}` :
+      '3 sets of 8–12 reps per exercise. You can also say “two sets to failure”.';
+    return { kind: 'preview', plan, text: `${exercises}. ${choice} ${restPrompt}` };
   }
   if (/^(?:please\s+)?move on\b/i.test(text)) return null;
 
@@ -61,7 +76,9 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   const daySuffix = /\s+on day (.+)$/i.exec(detail);
   if (daySuffix) { dayName = daySuffix[1]; detail = detail.slice(0, daySuffix.index); }
   const verb = text.slice(0, text.length - command[1].length).trim().replace(/^please\s+/i, '').toLowerCase();
-  const setChange = /^(?:(.+?) sets? (?:to|from) (.+)|(?:a |one )?set (?:to|from) (.+))$/i.exec(detail);
+  const setRequest = /^(?:(.+?) sets? (?:to|from) (.+)|(?:a |one )?set (?:to|from) (.+))$/i.exec(detail);
+  const setCount = setRequest?.[1] === undefined ? 1 : parseSpokenInteger(setRequest[1]);
+  const setChange = setCount === undefined ? null : setRequest;
   const dayChange = /^day\s+(.+)$/i.exec(detail);
   const resolve = (name: string) => {
     if (/^(?:dumbbell|db) press$/i.test(name)) name = 'dumbbell bench';
@@ -69,7 +86,7 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     return found && 'intent' in found && found.intent.kind === 'start' && found.intent.exercise?.repBased !== false ?
       found.intent.exercise : undefined;
   };
-  const addition = /^(.+?)(?:\s+(\d+)\s*[x×]\s*(\d+(?:\s*(?:-|–|to)\s*\d+)?|failure))?$/i;
+  const addition = /^(.+?)(?:\s+(\d+)\s*(?:[x×]|sets?(?:\s+of|\s*,)?)\s*(\d+(?:\s*(?:-|–|to)\s*\d+)?(?:\s+reps?)?|(?:to\s+)?failure))?$/i;
   if ((verb === 'add' || verb === 'remove') && !setChange && !dayChange && !requestedRoutine && !dayName &&
       !/^exercise\s+/i.test(detail) && (drafting || !plans.length || !resolve(addition.exec(normalizeNumbers(detail))?.[1] ?? detail))) {
     return null;
@@ -145,9 +162,8 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   if (!item) return say('No matching exercise on that day. Use its full name.');
   const index = day.exercises.indexOf(item);
   if (setChange && (verb === 'add' || verb === 'remove')) {
-    const count = setChange[1] === undefined ? 1 : Number(normalizeNumbers(setChange[1]));
-    if (!Number.isInteger(count) || count < 1) return say('Specify how many sets to add or remove.');
-    item.sets += (verb === 'add' ? 1 : -1) * count;
+    if (!setCount) return say('Specify how many sets to add or remove.');
+    item.sets += (verb === 'add' ? 1 : -1) * setCount;
   } else if (verb === 'remove') {
     day.exercises.splice(index, 1);
   } else if (verb === 'swap') {
