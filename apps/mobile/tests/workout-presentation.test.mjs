@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
-import { exerciseSetRows, exerciseSetSummary, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
+import { compile, defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
+import { exerciseSetRows, exerciseSetSummary, historicalTargetWeight, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
 
 const block = (id, exercise_id, exercise_name) => ({ id, exercise_id, exercise_name });
 const set = (id, block_id, value, unit, reps = 8) => ({ record: { id, block_id, actual: [
@@ -57,6 +57,20 @@ test('selected-unit context also governs inferred weight corrections; explicit u
 test('zero-weight and rep-only sets stay valid when changing display units', () => {
   assert.deepEqual(metricsInUnit(set('zero', 'bench', 0, 'kg').record, 'lb').weight, { value: 0, unit: 'lb' });
   assert.deepEqual(metricsInUnit({ actual: [{ code: 'reps', value: 10, unit: 'rep' }] }, 'lb'), { reps: 10 });
+});
+
+test('custom exercises use the previous workout load even when categorized as other', () => {
+  const exercise = { id: 'custom', name: 'Orion Press', category: 'other', aliases: [] };
+  let id = 0;
+  const now = '2026-12-05T10:00:00.000Z';
+  const { streamId, body } = compile({
+    kind: 'log', exercise, metrics: { reps: 8, weight: { value: 40, unit: 'kg' } },
+  }, null, { uuid: () => `id-${++id}`, now, timezone: 'UTC', source: 'manual', review: 'confirmed' });
+  const events = [{ ...body, id: 'event', stream_id: streamId, occurred_at: now, lamport: 1,
+    schema_version: 1, owner_id: 'owner', device_id: 'device', device_sequence: 1 }];
+  assert.deepEqual(historicalTargetWeight(exercise.id, events, 'next-workout', 'kg'), { value: 40, unit: 'kg' });
+  assert.equal(weightText(historicalTargetWeight(exercise.id, events, 'next-workout', 'lb').value), '88.18');
+  assert.equal(historicalTargetWeight(exercise.id, events, streamId, 'kg'), undefined);
 });
 
 test('exercise summary keeps the latest completed metrics in the chosen unit when later sets are planned', () => {

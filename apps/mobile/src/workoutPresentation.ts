@@ -1,13 +1,32 @@
-import { metricsFor, type Projection, type SetRecord, type Weight } from '@spotr/domain';
+import { buildCoachHistory, coachTarget, defaultExerciseCatalogue, metricsFor,
+  type Projection, type SetRecord, type Weight, type WorkoutEvent } from '@spotr/domain';
 
 export type WeightUnit = 'kg' | 'lb';
+
+function weightInUnit(weight: Weight, unit: WeightUnit): Weight {
+  if (weight.unit === unit) return weight;
+  const kilograms = weight.value * (weight.unit === 'lb' ? 0.45359237 : 1);
+  return { value: unit === 'kg' ? kilograms : kilograms / 0.45359237, unit };
+}
 
 /** Convert only the view/parser context; event records retain their entered units. */
 export function metricsInUnit(record: SetRecord, unit: WeightUnit) {
   const metrics = metricsFor(record);
-  if (!metrics.weight || metrics.weight.unit === unit) return metrics;
-  const kilograms = metrics.weight.value * (metrics.weight.unit === 'lb' ? 0.45359237 : 1);
-  return { ...metrics, weight: { value: unit === 'kg' ? kilograms : kilograms / 0.45359237, unit } };
+  return metrics.weight ? { ...metrics, weight: weightInUnit(metrics.weight, unit) } : metrics;
+}
+
+export function historicalTargetWeight(
+  exerciseId: string, events: readonly WorkoutEvent[], streamId: string, unit: WeightUnit,
+): Weight | undefined {
+  const history = buildCoachHistory(events, streamId);
+  const exercise = defaultExerciseCatalogue.find(candidate => candidate.id === exerciseId);
+  if (exercise) return coachTarget(exercise, history, unit)?.weight;
+  for (const session of history.get(exerciseId) ?? []) {
+    for (let index = session.metrics.length - 1; index >= 0; index--) {
+      const weight = session.metrics[index].weight;
+      if (weight) return weightInUnit(weight, unit);
+    }
+  }
 }
 
 export function weightText(value: number) {

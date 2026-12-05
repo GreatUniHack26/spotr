@@ -1,4 +1,4 @@
-import { buildCoachHistory, coachTarget, defaultExerciseCatalogue, type Exercise, type Projection, type SetRecord } from '@spotr/domain';
+import { defaultExerciseCatalogue, type Exercise, type Projection, type SetRecord } from '@spotr/domain';
 import { exerciseNameKey, exerciseNameMatches, searchExercises } from '@spotr/domain/exerciseLookup';
 import type { CustomEquipment } from '@spotr/domain/loadGuidance';
 import { useEffect, useMemo, useState } from 'react';
@@ -7,7 +7,7 @@ import { useWorkout } from '../App';
 import { openStore } from '../data';
 import { Button, colors, s } from './components';
 import { EquipmentOptions, ExerciseLabel } from './ExerciseLabel';
-import { exerciseSetRows, metricsInUnit, nextPlannedWeight, weightText, type WeightUnit } from '../workoutPresentation';
+import { exerciseSetRows, historicalTargetWeight, metricsInUnit, nextPlannedWeight, weightText, type WeightUnit } from '../workoutPresentation';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
 export function CurrentExercise({ compact = false }: { compact?: boolean }) {
@@ -16,10 +16,10 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
   const streamId = app.state?.streamId;
   const unit = app.preferences?.weightUnit ?? 'kg';
   const planned = block && app.state ? nextPlannedWeight(app.state, new Set([block.id])) : undefined;
-  const exercise = defaultExerciseCatalogue.find(candidate => candidate.id === block?.exercise_id);
+  const exerciseId = block?.exercise_id;
   const explicitWeight = app.workingWeight ?? planned;
-  const targetWeight = useMemo(() => explicitWeight ?? (exercise &&
-    coachTarget(exercise, buildCoachHistory(app.events, streamId), unit)?.weight), [app.events, exercise, explicitWeight, streamId, unit]);
+  const targetWeight = useMemo(() => explicitWeight ?? (exerciseId && streamId ?
+    historicalTargetWeight(exerciseId, app.events, streamId, unit) : undefined), [app.events, exerciseId, explicitWeight, streamId, unit]);
   if (!block || !app.state) return null;
   return <View style={styles.exercise} accessibilityLiveRegion="polite">
     <View style={{ gap: 4 }}>
