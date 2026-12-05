@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide, parseCommand } from '@spotr/domain';
+import { decide, decideTranscript, parseCommand } from '@spotr/domain';
 import { createLocalContinuousRecognizer } from '../src/voice/local-continuous.web.ts';
+import { localSpeechTranscript } from '../src/voice/local.web.ts';
+import { afterWakePhrase } from '../src/voice/wake.ts';
 
 test('web hands-free asks for local recognition and only dispatches finalized wake-gated commands', async t => {
   let instance;
@@ -52,6 +54,25 @@ test('web hands-free does not start browser-managed cloud speech when a local mo
   t.after(() => { delete globalThis.SpeechRecognition; });
   const adapter = createLocalContinuousRecognizer({ onCommand() {} });
   assert.equal(await adapter.start({ saveAudio: false, onTranscript() {} }), null);
+});
+
+test('browser confidence placeholders use parser-only logging without bypassing ambiguity checks', () => {
+  function result(text, confidence) {
+    const event = Object.assign([{ transcript: 'hey spotr ' + text, confidence }], { isFinal: true });
+    return afterWakePhrase(localSpeechTranscript(event), 'hey spotr');
+  }
+  for (const placeholder of [0, 1, undefined]) {
+    const clear = result('log 6 reps', placeholder);
+    const risky = result('log 61 kg for 8', placeholder);
+    const undo = result('undo', placeholder);
+    assert.equal(clear.words[1].confidence, null);
+    assert.equal(decideTranscript(parseCommand(clear, []), clear), 'beep');
+    assert.equal(decideTranscript(parseCommand(clear, []), clear, { reps: 20 }), 'confirm');
+    assert.equal(decideTranscript(parseCommand(risky, []), risky), 'confirm');
+    assert.equal(decideTranscript(parseCommand(undo, []), undo), 'confirm');
+  }
+  const low = result('log 6 reps', 0.79);
+  assert.equal(decideTranscript(parseCommand(low, []), low), 'reask');
 });
 
 test('quiet browser ends never exhaust retries, but repeated audio-capture errors do', async t => {

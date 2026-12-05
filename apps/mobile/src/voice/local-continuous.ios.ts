@@ -3,7 +3,7 @@ import { requireOptionalNativeModule } from 'expo';
 import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import type { LocalContinuousOptions } from './local-continuous.ts';
 import { allowRecordingHaptics } from './recordingHaptics';
-import { normalizeConfidence, type Capture, type SpeechRecognizer } from './recognizer';
+import { normalizeLocalConfidence, type Capture, type SpeechRecognizer } from './recognizer';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './wake';
 
 const stopTimeoutMs = 2500;
@@ -129,8 +129,8 @@ export function createLocalContinuousRecognizer({
             lastFinal = start === undefined ? undefined : { text, start };
             retries = 0;
             const transcript: Transcript = {
-              text, words: result.segments.map(word => ({
-                text: word.segment, confidence: normalizeConfidence(word.confidence),
+              text, recognition: 'on_device', words: result.segments.map(word => ({
+                text: word.segment, confidence: normalizeLocalConfidence(word.confidence),
               })),
             };
             const activated = afterWakePhrase(transcript, phrase);

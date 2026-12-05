@@ -15,7 +15,7 @@ export type Intent =
   | { kind: 'same' }
   | { kind: 'undo'; target?: 'set' };
 export type Word = { text: string; confidence: number | null };
-export type Transcript = { text: string; words?: readonly Word[] };
+export type Transcript = { text: string; words?: readonly Word[]; recognition?: 'on_device' };
 export type Parsed = {
   intent: Intent;
   confidence: { reps?: number | null; weight?: number | null; command?: number };
@@ -256,14 +256,25 @@ export function decide(parsed: Parsed, previous?: Metrics, config = defaultConfi
   const known = scores.filter((value): value is number => value !== null);
   const score = Math.min(...known);
   if (score < config.confirmAt) return 'reask';
-  if (parsed.inferredCorrection || parsed.exerciseNeedsConfirmation || known.length !== scores.length) return 'confirm';
+  if (known.length !== scores.length || needsReview(parsed, previous, config)) return 'confirm';
+  return score < config.checkAt ? 'confirm' : score <= config.beepAbove ? 'check_me' : 'beep';
+}
+
+export function decideTranscript(parsed: Parsed, transcript: Transcript, previous?: Metrics): Decision {
+  if (transcript.recognition !== 'on_device' || transcript.words?.some(word => word.confidence !== null)) {
+    return decide(parsed, previous);
+  }
+  return parsed.intent.kind === 'log' && !needsReview(parsed, previous, defaultConfidence) ? 'beep' : 'confirm';
+}
+
+function needsReview(parsed: Parsed, previous: Metrics | undefined, config: ConfidenceConfig): boolean {
+  if (parsed.inferredCorrection || parsed.exerciseNeedsConfirmation) return true;
   const metrics = 'metrics' in parsed.intent ? parsed.intent.metrics : {};
   const kg = (weight: Weight) => weight.value * (weight.unit === 'lb' ? 0.45359237 : 1);
   if (metrics.weight) {
     const plates = metrics.weight.value / (metrics.weight.unit === 'kg' ? config.kgIncrement : config.lbIncrement);
     if (Math.abs(plates - Math.round(plates)) > 1e-6 ||
-      (previous?.weight && Math.abs(kg(metrics.weight) - kg(previous.weight)) > config.weightJumpKg)) return 'confirm';
+      (previous?.weight && Math.abs(kg(metrics.weight) - kg(previous.weight)) > config.weightJumpKg)) return true;
   }
-  if (metrics.reps !== undefined && previous && Math.abs(metrics.reps - previous.reps) > config.repJump) return 'confirm';
-  return score < config.checkAt ? 'confirm' : score <= config.beepAbove ? 'check_me' : 'beep';
+  return metrics.reps !== undefined && !!previous && Math.abs(metrics.reps - previous.reps) > config.repJump;
 }

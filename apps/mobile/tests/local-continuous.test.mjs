@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { decideTranscript, parseCommand } from '@spotr/domain';
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -23,8 +24,8 @@ registerHooks({
 
 const listeners = new Map();
 const emit = (event, data) => listeners.get(event)?.(data);
-const say = (transcript, isFinal = true, startTimeMillis = 0) => emit('result', { isFinal, results: [{
-  transcript, segments: transcript.split(' ').map(segment => ({ segment, startTimeMillis, confidence: 0.95 })),
+const say = (transcript, isFinal = true, startTimeMillis = 0, confidence = 0.95) => emit('result', { isFinal, results: [{
+  transcript, segments: transcript.split(' ').map(segment => ({ segment, startTimeMillis, confidence })),
 }] });
 const calls = { started: [], stopped: 0, aborted: 0 };
 globalThis.__localSpeechTest = {
@@ -82,6 +83,16 @@ test('a configurable wake-only utterance arms only the next command and expires'
   t.mock.timers.tick(5001);
   say('squat seven', true, 400);
   assert.deepEqual(commands, ['squat five']);
+});
+
+test('iOS local confidence endpoints are unknown, while meaningful segment confidence is preserved', async t => {
+  const results = [];
+  await start(t, { onCommand: result => results.push(result) });
+  say('hey spotr log 6 reps', true, 100, 1);
+  say('hey spotr log 61 kg for 8', true, 200, 0);
+  say('hey spotr log 7 reps', true, 300, 0.99);
+  assert.deepEqual(results.map(result => result.words[1].confidence), [null, null, 99]);
+  assert.deepEqual(results.map(result => decideTranscript(parseCommand(result, []), result)), ['beep', 'confirm', 'beep']);
 });
 
 test('silence finalizes the current utterance and end restarts without closing the session', async t => {

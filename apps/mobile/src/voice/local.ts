@@ -2,7 +2,7 @@ import type { Transcript } from '@spotr/domain';
 import { requireOptionalNativeModule } from 'expo';
 import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { allowRecordingHaptics } from './recordingHaptics';
-import { normalizeConfidence, type Capture, type SpeechRecognizer } from './recognizer';
+import { normalizeLocalConfidence, type Capture, type SpeechRecognizer } from './recognizer';
 
 export async function loadNative(): Promise<typeof ExpoSpeechRecognitionModule | null> {
   if (!requireOptionalNativeModule('ExpoSpeechRecognition')) return null;
@@ -36,9 +36,9 @@ export const localRecognizer: SpeechRecognizer = {
         const result = event.results[0];
         if (!result?.transcript) return;
         const words = event.isFinal ? result.segments.map(segment => ({
-          text: segment.segment, confidence: normalizeConfidence(segment.confidence),
+          text: segment.segment, confidence: normalizeLocalConfidence(segment.confidence),
         })) : undefined;
-        transcript = { text: result.transcript, words };
+        transcript = { text: result.transcript, words, recognition: 'on_device' };
         onTranscript(result.transcript);
       }),
       native.addListener('audioend', event => { uri = event.uri; }),

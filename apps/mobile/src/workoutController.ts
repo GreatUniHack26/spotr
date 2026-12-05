@@ -1,5 +1,5 @@
 import {
-  decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
+  decideTranscript, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
   type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
@@ -240,7 +240,7 @@ export function useWorkoutController(openVoice?: () => void) {
     if (source === 'manual' && !command.inferredCorrection && !command.exerciseNeedsConfirmation) {
       return playSavedFeedback(() => commit(command, source, 'confirmed'), playFeedback, 'confirmed');
     }
-    const decision = decide(command, priorFor(command.intent));
+    const decision = decideTranscript(command, result, priorFor(command.intent));
     if (decision === 'reask') {
       setStatus('I’m not sure about the numbers. Please say the command again.');
       if (source === 'voice') playFeedback(voiceFeedback.reask);
@@ -484,7 +484,7 @@ export function useWorkoutController(openVoice?: () => void) {
         deleteAudio,
         result => {
           const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', prior);
-          return !!command && decide(command, priorFor(command.intent)) === 'reask';
+          return !!command && decideTranscript(command, result, priorFor(command.intent)) === 'reask';
         },
         false,
       );

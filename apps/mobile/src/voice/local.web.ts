@@ -1,12 +1,12 @@
 import type { Transcript } from '@spotr/domain';
-import { normalizeConfidence, type SpeechRecognizer } from './recognizer.ts';
+import { normalizeLocalConfidence, type SpeechRecognizer } from './recognizer.ts';
 
 type LocalSpeechResult = ArrayLike<{ transcript: string; confidence: number }> & { isFinal: boolean };
 
 export function localSpeechTranscript(result: LocalSpeechResult): Transcript {
   const text = result[0]?.transcript.trim() ?? '';
-  const confidence = result.isFinal && result[0] ? normalizeConfidence(result[0].confidence) : null;
-  return { text, words: text.split(/\s+/).filter(Boolean).map(text => ({ text, confidence })) };
+  const confidence = result.isFinal ? normalizeLocalConfidence(result[0]?.confidence) : null;
+  return { text, words: text.split(/\s+/).filter(Boolean).map(text => ({ text, confidence })), recognition: 'on_device' };
 }
 
 type LocalSpeech = {
@@ -53,7 +53,7 @@ export const localRecognizer: SpeechRecognizer = {
       const results = Array.from(event.results, localSpeechTranscript);
       const text = results.map(result => result.text).filter(Boolean).join(' ');
       if (text) {
-        transcript = { text, words: results.flatMap(result => result.words ?? []) };
+        transcript = { text, words: results.flatMap(result => result.words ?? []), recognition: 'on_device' };
         onTranscript(text);
       }
     };
