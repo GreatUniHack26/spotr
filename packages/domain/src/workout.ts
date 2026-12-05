@@ -91,6 +91,7 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
   const timers = new Map<string, Timer>();
   let workout: Projection['workout'] | undefined;
   let routineId: string | undefined;
+  let routineBlockIds = new Set<string>();
   let archived = false;
   let activeBlockId: string | undefined;
   let lastCommandId: string | undefined;
@@ -106,7 +107,8 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
         workout = { ...operation, status: 'active', ended_at: null };
         const snapshot = operation.routine_snapshot;
         routineId = snapshot?.routine_id;
-        if (!operations.some(op => op.op === 'block.put')) {
+        const sessionBlocks = operations.flatMap(op => op.op === 'block.put' ? [op.block] : []);
+        if (!sessionBlocks.length) {
           for (const group of snapshot?.groups ?? []) groups.set(group.id, group);
           for (const block of snapshot?.blocks ?? []) blocks.set(block.id, block);
           for (const record of snapshot?.sets ?? []) {
@@ -115,8 +117,9 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
             if (record.status === 'planned') plannedAtStart.set(record.id, projected);
           }
         }
-        const sessionBlocks = operations.flatMap(op => op.op === 'block.put' ? [op.block] : []);
-        activeBlockId = snapshot ? (sessionBlocks.length ? sessionBlocks : [...snapshot.blocks]).sort(positionOrder)[0]?.id : undefined;
+        const routineBlocks = snapshot ? (sessionBlocks.length ? sessionBlocks : [...snapshot.blocks]) : [];
+        routineBlockIds = new Set(routineBlocks.map(block => block.id));
+        activeBlockId = routineBlocks.sort(positionOrder)[0]?.id;
       }
       if (!workout) continue;
       if (!isSetUndo) lastCommandId = event.id;
@@ -171,6 +174,7 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
     activeSets.some(({ record }) => record.status === 'completed' && plannedAtStart.has(record.id)) &&
     !activeSets.some(({ record }) => record.status === 'planned')
     ? visibleBlocks.slice(visibleBlocks.indexOf(activeBlock) + 1).find(block => {
+      if (!routineBlockIds.has(block.id)) return false;
       const sets = setsByBlock.get(block.id);
       return !sets || sets.some(({ record }) => record.status === 'planned');
     })

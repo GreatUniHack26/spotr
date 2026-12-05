@@ -50,6 +50,10 @@ test('the planned-set prompt follows exercise positions, skips finished blocks, 
   await log('manual', row);
   assert.equal(state().activeBlock.position, 2);
   assert.equal(state().nextExercise, undefined);
+  const offPlan = { id: randomUUID(), name: 'Off-plan exercise', category: 'strength', aliases: [] };
+  await commands.execute({ kind: 'start', exercise: offPlan }, state(), 'manual', 'confirmed');
+  assert.equal(state().activeBlock.exercise_id, offPlan.id);
+  assert.equal(state().sets.some(({ record }) => record.block_id === state().activeBlock.id), false);
   await log('manual', deadlift);
   assert.equal(state().nextExercise, undefined);
 });
