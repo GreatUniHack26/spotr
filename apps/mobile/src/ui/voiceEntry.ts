@@ -15,10 +15,16 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   if (/^(?:hey|hello|hi|yo|ok|okay)\s+/i.test(wakePhrase.trim())) return stripped;
   const bare = parse(result);
   const prefixed = parse(stripped);
-  // Numeric syntax still matters when zero/fractions are invalid standalone reps.
-  // Completing a fragment with "one" recognizes "zero point"/"one hundred and" using the same grammar.
-  const prefixHasMeaning = Boolean(parse({ text: wakePhrase }) || parseWeightQuantity(wakePhrase, 'kg') ||
-    parseWeightQuantity(`${wakePhrase} one`, 'kg') || parseSpokenInteger(wakePhrase) !== undefined);
+  const prefix = parse({ text: wakePhrase });
+  const quantityText = wakePhrase.trim().replace(/[\s-]*(?:reps?|repetitions?)$/i, '');
+  // Whole numeric syntax matters, including zero/fractions and incomplete decimal/and fragments.
+  // A loose fallback log can also parse a number inside "Coach Eight Reps"; that is not prefix meaning.
+  const prefixIsNumeric = Boolean(parseWeightQuantity(quantityText, 'kg') ||
+    parseWeightQuantity(`${quantityText} one`, 'kg') || parseSpokenInteger(quantityText) !== undefined);
+  const prefixHasStrongMeaning = Boolean(prefix && (!('intent' in prefix) ||
+    ('exercise' in prefix.intent && prefix.intent.exercise) ||
+    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection)));
+  const prefixHasMeaning = prefixIsNumeric || prefixHasStrongMeaning;
   // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
   if (bare && 'multipleSets' in bare) {
     if (prefixHasMeaning) return result;

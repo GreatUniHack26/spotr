@@ -226,3 +226,20 @@ test('an inert assistant name does not prevent an anchored explicit single-set c
     }
   }
 });
+
+test('a fallback rep count inside an assistant name is not a standalone set prefix', () => {
+  const body = 'log bench press ten reps';
+  for (const wake of ['Coach Eight Reps', 'Orion Eight Reps']) {
+    for (const separator of [', ', ' ']) {
+      const text = `${wake}${separator}${body}`;
+      const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+      const prepared = prepare(spoken, wake);
+      assert.equal(prepared.text, body);
+      assert.deepEqual(prepared.words, spoken.words.slice(3));
+      const parsed = parseCommandResult(prepared, defaultExerciseCatalogue);
+      assert.equal(parsed.intent.kind, 'log');
+      assert.equal(parsed.intent.metrics.reps, 10);
+      assert.match(parsed.intent.exercise.name, /Bench/);
+    }
+  }
+});
