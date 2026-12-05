@@ -1,12 +1,13 @@
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { AppState, Platform, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { redeemActivationKey } from '../ui/activation';
 import { Button, colors, s } from '../ui/components';
 import { feedback } from '../ui/haptics';
 import { LoggingTutorial } from '../ui/LoggingTutorial';
+import { RadioChoice } from '../ui/RadioChoice';
 import { MotionPressable as Pressable } from '../ui/motion';
 import { OnboardingFrame, onboardingStyles as o } from '../ui/OnboardingFrame';
 import { VoiceCheckStep } from '../ui/VoiceCheckStep';
@@ -23,6 +24,7 @@ const silence = () => 0;
 export default function Onboarding() {
   const { step: parameter } = useLocalSearchParams<{ step?: string }>();
   const app = useWorkout();
+  const unitGroup = useId();
   const { preferences, updatePreferences, onboardingSound: sound, setOnboardingSound: setSound, setOnboardingPermissions: remember } = app;
   const { step: position, lastStep, setupStep: step, activationStep } = resolveOnboardingStep(parameter, preferences, app.activationRequired);
   const [key, setKey] = useState('');
@@ -47,16 +49,24 @@ export default function Onboarding() {
   useEffect(() => {
     if (step < 4) return;
     let active = true;
-    void Promise.all([readVoicePermission('microphone').catch(() => initial), readVoicePermission('speech').catch(() => initial)]).then(results => {
+    let generation = 0;
+    function refresh() {
       if (!active) return;
-      (['microphone', 'speech'] as const).forEach((kind, index) => {
-        const result = results[index];
-        const previous = cache.current[kind];
-        savePermission(kind, result.status === 'undetermined' && previous?.status === 'unavailable' ? previous : result);
+      const current = ++generation;
+      setChecked(0);
+      void Promise.all([readVoicePermission('microphone').catch(() => initial), readVoicePermission('speech').catch(() => initial)]).then(results => {
+        if (!active || current !== generation) return;
+        (['microphone', 'speech'] as const).forEach((kind, index) => {
+          const result = results[index];
+          const previous = cache.current[kind];
+          savePermission(kind, result.status === 'undetermined' && previous?.status === 'unavailable' ? previous : result);
+        });
+        setChecked(step);
       });
-      setChecked(step);
-    });
-    return () => { active = false; };
+    }
+    refresh();
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+    return () => { active = false; subscription.remove(); };
   }, [savePermission, step]);
   function next() { setNotice(''); router.replace({ pathname: '/onboarding', params: { step: String(position + 1) } }); }
   function back() {
@@ -129,7 +139,7 @@ export default function Onboarding() {
       <Text style={s.title} accessibilityRole="header">Try logging</Text><LoggingTutorial />
     </> : step === 3 ? <>
       <Text style={s.title} accessibilityRole="header">Weight units</Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Weight units" style={{ flexDirection: 'row', gap: 12 }}>{(['kg', 'lb'] as const).map(value => <Pressable key={value} accessibilityRole="radio" aria-checked={unit === value} accessibilityState={{ checked: unit === value }} onPress={() => { void updatePreferences({ weightUnit: value }); }} style={[styles.unit, unit === value && styles.selected]}><Text style={[s.title, unit === value && s.accent]}>{value}</Text></Pressable>)}</View>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Weight units" style={{ flexDirection: 'row', gap: 12 }}>{(['kg', 'lb'] as const).map(value => <RadioChoice key={value} group={unitGroup} checked={unit === value} onSelect={() => { void updatePreferences({ weightUnit: value }); }} style={[styles.unit, unit === value && styles.selected]}><Text style={[s.title, unit === value && s.accent]}>{value}</Text></RadioChoice>)}</View>
       <Text style={s.muted}>You can change this during a workout.</Text>
     </> : step === 4 || step === 5 ? <>
       <PermissionPreview speech={step === 5} />

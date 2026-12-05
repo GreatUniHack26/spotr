@@ -1,14 +1,16 @@
 import * as Speech from 'expo-speech';
 import { setAudioModeAsync } from 'expo-audio';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, s } from './components';
 import { MotionPressable as Pressable } from './motion';
 import { VoicePreview } from '../voice/preview';
+import { RadioChoice } from './RadioChoice';
 
 export function VoicePicker({ compact = false, disabled = false }: { compact?: boolean; disabled?: boolean }) {
   const app = useWorkout();
+  const voiceGroup = useId();
   const [voices, setVoices] = useState<Speech.Voice[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -40,14 +42,15 @@ export function VoicePicker({ compact = false, disabled = false }: { compact?: b
   async function choose(identifier: string | null) { setSaving(true); stop(); await app.updatePreferences({ deviceVoiceIdentifier: identifier }); setSaving(false); }
   const selectedVoice = voices.find(value => value.identifier === selected);
   const listed = expanded ? voices : voices.filter((voice, index) => index < 4 || voice.identifier === selected);
-  const content = <View style={s.gap}>
+  const content = <View style={s.gap} accessibilityRole="radiogroup" accessibilityLabel="On-device voice">
     <Text style={s.muted}>On-device voice</Text>
     {loading ? <Text style={s.muted}>Loading voices…</Text> : [{ identifier: null, name: 'System default', language: '' }, ...listed].map(voice => <View key={voice.identifier ?? 'system'} style={[styles.option, selected === voice.identifier && styles.selected]}>
-      <Pressable accessibilityRole="radio" accessibilityLabel={voice.name} aria-checked={selected === voice.identifier} accessibilityState={{ checked: selected === voice.identifier, disabled: disabled || saving }} disabled={disabled || saving}
-        onPress={() => { void choose(voice.identifier); }} style={styles.select}>
+      <RadioChoice group={voiceGroup} accessibilityLabel={voice.name} checked={selected === voice.identifier}
+        tabStop={selected === voice.identifier || (voice.identifier === null && !listed.some(value => value.identifier === selected))} disabled={disabled || saving}
+        onSelect={() => { void choose(voice.identifier); }} style={styles.select}>
         <View style={[styles.radio, selected === voice.identifier && styles.radioSelected]}><Text style={styles.tick}>{selected === voice.identifier ? '✓' : ''}</Text></View>
         <View style={{ flex: 1 }}><Text style={s.body}>{voice.name}</Text>{!!voice.language && <Text style={s.caption}>{voice.language}</Text>}</View>
-      </Pressable>
+      </RadioChoice>
       <Pressable accessibilityRole="button" accessibilityLabel={`${playing === (voice.identifier ?? 'system') ? 'Stop' : 'Preview'} ${voice.name}`} disabled={disabled || saving || !voices.length}
         onPress={() => { void playback.play(voice.identifier); }} style={styles.preview}><Text style={[s.body, { color: !voices.length ? colors.quiet : colors.lime }]}>{playing === (voice.identifier ?? 'system') ? 'Stop' : 'Play'}</Text></Pressable>
     </View>)}
