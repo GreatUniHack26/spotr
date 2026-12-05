@@ -24,7 +24,8 @@ pnpm --filter @spotr/web test    # waitlist validation tests
 - **Pilot export:** `GET /api/waitlist/export?platform=ios|android|both&format=csv|json` with
   `Authorization: Bearer $WAITLIST_EXPORT_TOKEN`. CSV cells are quoted and formula-escaped.
 - **Photoreal still:** `public/render/bubble.png` (final call to action) comes from
-  `blender --background --python apps/web/blender/render_bubble.py` (Cycles, thin-shell glass).
+  `blender --background --python apps/web/blender/render_bubble.py` (Cycles, thin-shell glass),
+  then cropped to the bubble: `sips -c 860 860 --cropOffset 270 290 public/render/bubble.png`.
 - **Share image:** `src/app/opengraph-image.tsx` builds the link preview at build time.
 - **Playground sound:** logged sets play the app's own `command-beep.wav` (from the voice
   pipeline PR); questions and corrections are spoken with the browser's speech synthesis.

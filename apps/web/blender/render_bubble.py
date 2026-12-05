@@ -15,7 +15,7 @@ import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "public", "render", "bubble.png")
-SIZE = 1400
+SIZE = 1400  # cropped to 860x860 around the bubble afterwards (see README)
 
 spec = importlib.util.spec_from_file_location("build_models", os.path.join(HERE, "build_models.py"))
 bm = importlib.util.module_from_spec(spec)

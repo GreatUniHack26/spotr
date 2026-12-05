@@ -16,7 +16,7 @@ export default function FloatingBubble() {
   const y = useTransform(scrollYProgress, [0, 1], [40, -40]);
 
   return (
-    <motion.div ref={ref} style={reduced ? undefined : { rotate, y }} className="mx-auto mb-6 w-[min(56vw,300px)]">
+    <motion.div ref={ref} style={reduced ? undefined : { rotate, y }} className="mx-auto mb-10 w-[min(52vw,260px)]">
       <motion.div
         animate={reduced ? undefined : { y: [0, -10, 0] }}
         transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
@@ -24,10 +24,10 @@ export default function FloatingBubble() {
         <Image
           src="/render/bubble.png"
           alt=""
-          width={1400}
-          height={1400}
-          sizes="300px"
-          className="h-auto w-full scale-[1.9] mix-blend-screen"
+          width={860}
+          height={860}
+          sizes="260px"
+          className="h-auto w-full mix-blend-screen"
         />
       </motion.div>
     </motion.div>
