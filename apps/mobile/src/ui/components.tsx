@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -30,9 +30,9 @@ export function Button({ label, onPress, disabled = false, secondary = false }: 
 }
 
 export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' | '/onboarding'; label?: string }) {
-  return <Link href={href} asChild><Pressable accessibilityRole="button" style={s.back}>
+  return <Pressable accessibilityRole="button" style={s.back} onPress={() => router.dismissTo(href)}>
     <Text style={s.body}>‹  {label}</Text>
-  </Pressable></Link>;
+  </Pressable>;
 }
 
 export function Tabs({ active }: { active: 'workout' | 'activity' | 'settings' }) {
