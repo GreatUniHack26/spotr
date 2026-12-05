@@ -1,5 +1,25 @@
-export type Preferences = { onboarded: boolean; feedbackEnabled: boolean; weightUnit: 'kg' | 'lb' };
-export const defaultPreferences: Preferences = { onboarded: false, feedbackEnabled: true, weightUnit: 'kg' };
+export type Preferences = { onboarded: boolean; feedbackEnabled: boolean; weightUnit: 'kg' | 'lb'; activated: boolean };
+export const defaultPreferences: Preferences = { onboarded: false, feedbackEnabled: true, weightUnit: 'kg', activated: false };
+
+export function canFinishOnboarding(preferences: Preferences | null, activationRequired: boolean) {
+  return !!preferences && (!activationRequired || preferences.activated);
+}
+
+export function canOpenWorkout(preferences: Preferences | null, activationRequired: boolean) {
+  return !!preferences?.onboarded && canFinishOnboarding(preferences, activationRequired);
+}
+
+export function resolveOnboardingStep(parameter: string | undefined, preferences: Preferences | null, activationRequired: boolean) {
+  const lastStep = activationRequired ? 7 : 6;
+  const number = Number(parameter);
+  const requested = Number.isInteger(number) && number >= 1 && number <= lastStep ? number : 1;
+  const step = activationRequired && !preferences?.activated ? Math.min(requested, 2) : requested;
+  return {
+    step, lastStep,
+    setupStep: activationRequired && step > 2 ? step - 1 : step,
+    activationStep: activationRequired && step === 2,
+  };
+}
 
 export function parsePreferences(value: string | null): Preferences {
   try {
@@ -9,6 +29,7 @@ export function parsePreferences(value: string | null): Preferences {
       onboarded: 'onboarded' in saved && saved.onboarded === true,
       feedbackEnabled: !('feedbackEnabled' in saved) || saved.feedbackEnabled !== false,
       weightUnit: 'weightUnit' in saved && saved.weightUnit === 'lb' ? 'lb' : 'kg',
+      activated: 'activated' in saved && saved.activated === true,
     };
   } catch {
     return { ...defaultPreferences };

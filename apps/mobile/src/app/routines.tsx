@@ -7,6 +7,7 @@ import { openStore } from '../data';
 import { fetchHevyRoutines } from '../data/hevyRoutines';
 import { pickWorkoutCsv } from '../data/pickWorkoutCsv';
 import { Back, Button, colors, Screen, s } from '../ui/components';
+import { canOpenWorkout } from '../ui/preferences';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Could not load routines.';
 const switchColors = { false: '#353538', true: colors.lime };
@@ -14,7 +15,7 @@ const switchColors = { false: '#353538', true: colors.lime };
 export default function RoutinesScreen() {
   const app = useWorkout();
   if (!app.preferences) return <Screen><Text style={s.muted}>Loading routines…</Text></Screen>;
-  if (!app.preferences.onboarded) return <Redirect href="/onboarding" />;
+  if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
   return <Routines preferredUnit={app.preferences.weightUnit} />;
 }
 
