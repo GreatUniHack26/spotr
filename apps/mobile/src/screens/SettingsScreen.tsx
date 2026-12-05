@@ -6,6 +6,7 @@ import { BackgroundListeningSettings } from '../native/BackgroundListeningSettin
 import { restDurations } from '../restTimer';
 import { Button, colors, Screen, s, Tabs } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
+import { surfaces } from '../ui/surfaces';
 
 export default function SettingsScreen() {
   const app = useWorkout();
@@ -123,16 +124,16 @@ function Choice({ label, accessibilityLabel = label, selected, onPress }: { labe
 const styles = StyleSheet.create({
   section: { gap: 10 },
   sectionTitle: { color: colors.muted, fontSize: 14, lineHeight: 20, fontWeight: '600', paddingLeft: 4 },
-  card: { borderRadius: 24, backgroundColor: '#121214', borderWidth: 1, borderColor: '#2A2A2E', padding: 18, gap: 18 },
+  card: { ...surfaces.card, borderRadius: 24, padding: 18, gap: 18 },
   field: { gap: 8 },
   label: { color: colors.text, fontSize: 16, lineHeight: 23, fontWeight: '600' },
   detail: { color: colors.muted, fontSize: 13, lineHeight: 20 },
   toggle: { flexDirection: 'row', gap: 16, alignItems: 'center' },
   toggleCopy: { flex: 1, gap: 5 },
   divider: { height: 1, backgroundColor: '#2A2A2E' },
-  segments: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: 16, padding: 4, gap: 4, backgroundColor: '#060607' },
+  segments: { ...surfaces.inset, flexDirection: 'row', flexWrap: 'wrap', borderRadius: 16, padding: 4, gap: 4 },
   choice: { flexGrow: 1, flexBasis: 56, minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', padding: 10 },
-  selected: { backgroundColor: '#E8E9ED' },
+  selected: { backgroundColor: '#E8E9ED', boxShadow: 'inset 0 1px 0 #FFFFFF, 0 3px 7px rgba(0,0,0,0.4)' },
   choiceText: { color: colors.muted, fontSize: 15, lineHeight: 20, fontWeight: '600', textAlign: 'center' },
   selectedText: { color: '#101012' },
   link: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },

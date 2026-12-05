@@ -4,6 +4,7 @@ import { AccessibilityInfo, Animated, FlatList, Modal, Pressable, StyleSheet, Te
 import { useWorkout } from '../App';
 import { Button, colors, s } from './components';
 import { exerciseSetRows, metricsInUnit, weightText, type WeightUnit } from '../workoutPresentation';
+import { surfaces } from './surfaces';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
 export function CurrentExercise({ compact = false }: { compact?: boolean }) {
@@ -22,7 +23,7 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
 export function SetTable({ state, exerciseId, unit, compact = false }: { state: Projection; exerciseId: string; unit: WeightUnit; compact?: boolean }) {
   const all = exerciseSetRows(state, exerciseId);
   const visible = compact ? all.slice(-2) : all;
-  return <View style={{ gap: 6 }}>
+  return <View style={styles.table}>
     {!compact && <View style={styles.columns}><Text style={[s.caption, styles.setNumber]}>Set</Text><Text style={[s.caption, styles.previous]}>Previous</Text>
       <Text style={[s.caption, styles.metric]}>Weight ({unit})</Text><Text style={[s.caption, styles.metric]}>Reps</Text><Text style={styles.tickSpace} /></View>}
     {visible.map(({ record, previous }, index) => <SetLine key={`${record.id}-${JSON.stringify(record.actual)}-${record.review_state}`}
@@ -43,12 +44,15 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
     });
     return () => { mounted = false; entry.stopAnimation(); };
   }, [entry]);
-  return <Animated.View style={[styles.columns, styles.setRow, { opacity: entry, transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
+  return <Animated.View style={[styles.columns, styles.setRow, { opacity: entry, transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
+    { scale: entry.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.97, 1.01, 1], extrapolate: 'clamp' }) }] }]}>
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
     {!compact && <Text style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight ? `${weightText(prior.weight.value)} ${unit}` : '—'} × ${prior.reps ?? '—'}` : '—'}</Text>}
     <Text accessibilityLabel={weight ? `${weightText(weight.value)} ${unit}` : undefined} style={[s.body, s.numbers, styles.metric]}>{weight ? weightText(weight.value) : '—'}</Text>
     <Text style={[s.body, s.numbers, styles.metric]}>{reps ?? '—'}</Text>
-    <Text accessibilityLabel={record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{record.review_state === 'check_me' ? '?' : '✓'}</Text>
+    <View accessible accessibilityRole="image" accessibilityLabel={record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.status, record.review_state === 'check_me' && styles.reviewStatus]}>
+      {record.review_state === 'check_me' ? <><View style={styles.warningStroke} /><View style={styles.warningDot} /></> : <View style={styles.checkStroke} />}
+    </View>
   </Animated.View>;
 }
 
@@ -100,7 +104,14 @@ const styles = StyleSheet.create({
   previous: { width: 60, textAlign: 'center' },
   metric: { flex: 1, textAlign: 'center' },
   tickSpace: { width: 24, textAlign: 'center', fontSize: 16 },
-  setRow: { minHeight: 44, paddingVertical: 6, backgroundColor: 'rgba(180,242,46,0.10)', borderRadius: 8 },
+  table: { ...surfaces.inset, gap: 6, padding: 5, borderRadius: 18 },
+  setRow: { minHeight: 52, paddingVertical: 8, paddingHorizontal: 4, backgroundColor: '#1B2515', borderRadius: 12,
+    borderWidth: 1, borderColor: '#344426', borderTopColor: '#465A32', boxShadow: '0 2px 4px rgba(0,0,0,0.3)' },
+  status: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#B4F22E', alignItems: 'center', justifyContent: 'center' },
+  reviewStatus: { backgroundColor: '#F7BC73', gap: 2 },
+  checkStroke: { width: 10, height: 6, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: '#152100', transform: [{ rotate: '-45deg' }, { translateY: -1 }] },
+  warningStroke: { width: 2, height: 7, borderRadius: 1, backgroundColor: '#382209' },
+  warningDot: { width: 2, height: 2, borderRadius: 1, backgroundColor: '#382209' },
   draftRow: { minHeight: 48, paddingVertical: 4, backgroundColor: '#101012', borderRadius: 8 },
   empty: { paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line },
   numberInput: { textAlign: 'center', borderRadius: 6, fontVariant: ['tabular-nums'], minWidth: 0, minHeight: 38, color: colors.text, backgroundColor: '#242427', fontSize: 16, paddingHorizontal: 3 },

@@ -8,6 +8,8 @@ import { useMotion } from './MotionProvider';
 import { VoiceButton } from './VoiceButton';
 import { NativeTabScene } from './NativeTabScene';
 import { TabSceneInset } from './TabSceneInset';
+import { RaisedButton } from './RaisedButton';
+import { surfaces } from './surfaces';
 
 export { colors } from './colors';
 
@@ -39,10 +41,7 @@ export function Screen({ children, footer, voiceOverlay = false }: { children: R
 export function Button({ label, onPress, disabled = false, secondary = false }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [s.button, secondary && s.secondaryButton, pressed && s.pressed, disabled && s.disabled]}>
-    <Text style={[s.buttonText, secondary && s.secondaryButtonText]}>{label}</Text>
-  </Pressable>;
+  return <RaisedButton label={label} onPress={onPress} disabled={disabled} secondary={secondary} />;
 }
 
 export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' | '/onboarding' | '/profile'; label?: string }) {
@@ -147,7 +146,7 @@ export const s = StyleSheet.create({
   gap: { gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   spread: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  card: { padding: 24, gap: 20, borderRadius: 28, borderWidth: 1, borderColor: '#252528', backgroundColor: '#101012' },
+  card: { ...surfaces.card, padding: 24, gap: 20, borderRadius: 28 },
   divider: { height: 1, backgroundColor: colors.line },
   button: { minHeight: 56, paddingHorizontal: 22, paddingVertical: 16, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.lime },
   buttonText: { fontSize: 16, fontWeight: '600', color: '#000000', textAlign: 'center' },
@@ -156,12 +155,12 @@ export const s = StyleSheet.create({
   pressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
   disabled: { opacity: 0.4 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 16 },
-  input: { color: colors.text, fontSize: 16, lineHeight: 22, minHeight: 54, padding: 16, borderWidth: 1, borderColor: '#454549', borderRadius: 24, backgroundColor: '#101012' },
+  input: { ...surfaces.inset, color: colors.text, fontSize: 16, lineHeight: 22, minHeight: 54, padding: 16, borderColor: '#454951', borderRadius: 24 },
   numbers: { fontVariant: ['tabular-nums'] },
   badge: { color: colors.muted, fontSize: 12, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: '#353538', borderRadius: 999, overflow: 'hidden' },
   tabBar: { alignSelf: 'center', width: '90%', maxWidth: 480, padding: 5, marginBottom: Platform.OS === 'web' ? 16 : 8, backgroundColor: 'rgba(30,31,34,0.72)' },
   tabTrack: { flexDirection: 'row' },
-  tabIndicator: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 27, backgroundColor: 'rgba(240,242,246,0.92)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)' },
+  tabIndicator: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 27, backgroundColor: 'rgba(240,242,246,0.92)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)', boxShadow: 'inset 0 1px 0 #FFFFFF, 0 3px 8px rgba(0,0,0,0.3)' },
   tab: { flex: 1, minHeight: 60, borderRadius: 27, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4, paddingVertical: 9 },
   tabIcon: { width: 24, height: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
   tabText: { fontSize: 11, lineHeight: 15, fontWeight: '600', color: colors.muted, textAlign: 'center', flexShrink: 1, maxWidth: '100%' },
