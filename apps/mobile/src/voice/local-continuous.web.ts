@@ -19,6 +19,7 @@ export function createLocalContinuousRecognizer({
       let closed = false;
       let ready = false;
       let retries = 0;
+      let failed = false;
       let armedUntil = 0;
       let restart: ReturnType<typeof setTimeout> | undefined;
       let stopWait: (() => void) | undefined;
@@ -65,6 +66,7 @@ export function createLocalContinuousRecognizer({
 
       function begin() {
         if (closed) return;
+        failed = false;
         try {
           recognition.start();
           active = true;
@@ -102,13 +104,20 @@ export function createLocalContinuousRecognizer({
         }
       };
       recognition.onerror = ({ error }) => {
-        if (error !== 'no-speech') terminate();
+        if (closed || error === 'no-speech') return;
+        if (error === 'not-allowed' || error === 'service-not-allowed') {
+          terminate();
+          return;
+        }
+        failed = true;
+        armedUntil = 0;
       };
       recognition.onend = () => {
         active = false;
         if (closed) { stopWait?.(); return; }
-        if (retries++ >= 3) terminate();
-        else restart = setTimeout(begin, 250);
+        if (failed && retries >= 3) { terminate(); return; }
+        const delay = failed ? 250 * 2 ** retries++ : 250;
+        restart = setTimeout(begin, delay);
       };
       signal?.addEventListener('abort', cancel, { once: true });
       begin();

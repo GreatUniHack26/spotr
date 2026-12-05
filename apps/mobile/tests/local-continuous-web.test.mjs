@@ -47,3 +47,42 @@ test('web hands-free does not start browser-managed cloud speech when a local mo
   const adapter = createLocalContinuousRecognizer({ onCommand() {} });
   assert.equal(await adapter.start({ saveAudio: false, onTranscript() {} }), null);
 });
+
+test('quiet browser ends never exhaust retries, but repeated audio-capture errors do', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let instance;
+  let starts = 0;
+  let ended = 0;
+  class Recognition {
+    static async available() { return 'available'; }
+    processLocally = false;
+    constructor() { instance = this; }
+    start() { starts++; queueMicrotask(() => this.onstart()); }
+    abort() { this.onend(); }
+  }
+  Object.defineProperty(globalThis, 'SpeechRecognition', { value: Recognition, configurable: true });
+  t.after(() => { delete globalThis.SpeechRecognition; });
+  const adapter = createLocalContinuousRecognizer({ onCommand() {} });
+  const capture = await adapter.start({ saveAudio: false, onTranscript() {}, onEnd() { ended++; } });
+  assert.ok(capture);
+  for (let i = 0; i < 6; i++) {
+    if (i % 2) instance.onerror({ error: 'no-speech' });
+    instance.onend();
+    t.mock.timers.tick(250);
+    await Promise.resolve();
+  }
+  assert.equal(starts, 7);
+  assert.equal(ended, 0);
+  for (const delay of [250, 500, 1000]) {
+    instance.onerror({ error: 'audio-capture' });
+    instance.onend();
+    t.mock.timers.tick(delay);
+    await Promise.resolve();
+  }
+  instance.onerror({ error: 'audio-capture' });
+  instance.onend();
+  await Promise.resolve();
+  t.mock.timers.tick(4000);
+  assert.equal(starts, 10);
+  assert.equal(ended, 1);
+});
