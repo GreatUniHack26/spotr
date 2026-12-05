@@ -24,7 +24,7 @@ const groups: readonly (readonly GroupEntry[])[] = [
     ['Chest Press (Machine)', 'machine'], ['Barbell Bench Press - Medium Grip', 'barbell', 'bench'],
     ['Dumbbell Bench Press', 'dumbbell', 'bench'], ['Dumbbell Floor Press', 'dumbbell'],
     ['Pushups', 'bodyweight'], ['Cable Chest Press', 'cable'], ['Smith Machine Bench Press', 'machine', 'bench'],
-    ['Incline Dumbbell Press', 'dumbbell', 'bench'], ['Incline Cable Chest Press', 'cable'],
+    ['Incline Dumbbell Press', 'dumbbell', 'bench'], ['Incline Cable Chest Press', 'cable', 'bench'],
   ],
   [
     ['Wide-Grip Lat Pulldown', 'cable'], ['Close-Grip Front Lat Pulldown', 'cable'], ['V-Bar Pulldown', 'cable'],
@@ -200,6 +200,8 @@ export function coachRequest(
   const query = phrase(text);
   const equipment = (clause: string) => (Object.keys(equipmentTerms) as Equipment[])
     .filter(key => new RegExp(`\\b(?:${equipmentTerms[key]})\\b`).test(clause));
+  const excluded = (clause: string) => (Object.keys(equipmentTerms) as Equipment[]).filter(key =>
+    new RegExp(`\\b(?:no|without) (?:a |an |the |any )?(?:${equipmentTerms[key]})\\b`).test(clause));
   const clauses = text.toLowerCase()
     .split(/\b(?:but|however)\b|[.!?;]|,\s*(?=(?:i |we |only ))|\band\b(?=[^.?!;]*\b(?:is|are|were|i have|i've got|i can|we have)\b)/)
     .map(phrase).filter(Boolean);
@@ -207,9 +209,10 @@ export function coachRequest(
     (!specific || !onlyEquipment.test(name)) && ` ${clause} `.includes(` ${name} `))?.exercise;
   const busy = clauses.filter(clause => busyCue.test(clause) && !/\bnot (?:busy|taken|occupied|in use)\b/.test(clause));
   const open = clauses.filter(clause => !busyCue.test(clause) && availableCue.test(clause) &&
-    (equipment(clause).length || names(clause)));
-  if (!busy.length && !open.length && !alternativeCue.test(query)) return undefined;
-  if (!busy.length && !alternativeCue.test(query) && !open.some(clause => /\b(?:free|available|open)\b/.test(clause))) {
+    (equipment(clause).some(gear => !excluded(clause).includes(gear)) || names(clause)));
+  const unavailable = clauses.flatMap(excluded);
+  if (!busy.length && !open.length && !unavailable.length && !alternativeCue.test(query)) return undefined;
+  if (!busy.length && !unavailable.length && !alternativeCue.test(query) && !open.some(clause => /\b(?:free|available|open)\b/.test(clause))) {
     const command = parseCommandResult({ text }, defaultExerciseCatalogue, unit);
     if (command && ('options' in command || command.intent.kind === 'log')) return undefined;
   }
@@ -228,6 +231,7 @@ export function coachRequest(
     if (gear.includes('machine') && known?.includes('cable')) return [...gear, 'cable' as const];
     return gear.length ? gear : known ?? [];
   }));
+  for (const gear of unavailable) blocked.add(gear);
   const candidates = new Map<string, Exercise>();
   for (const group of movementGroups) {
     if (!group.some(entry => entry.exercise.id === focus.id)) continue;

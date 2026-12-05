@@ -206,3 +206,16 @@ test('accepts natural requests to adjust future loads even after a completed set
   assert.equal(parseWorkingWeight('Could you change the weight to 40 lbs?', 'kg', true), undefined);
   assert.equal(parseWorkingWeight("Could we switch to Landmine 180's?", 'kg', true), undefined);
 });
+
+test('equipment reports exclude a missing or occupied bench from alternatives', async () => {
+  const f = fixture();
+  await f.run('start chest press');
+  const active = currentWorkout(f.events).activeBlock;
+  const history = buildCoachHistory(f.events);
+  for (const text of ['I only have dumbbells, no bench.', 'I can use dumbbells without a bench', 'I have dumbbells and the bench is taken']) {
+    assert.equal(coachRequest(text, active, undefined, history, 'kg').reply,
+      'Instead of Chest Press (Machine), try Dumbbell Floor Press.');
+  }
+  assert.equal(coachRequest('I can use cables but no bench', active, undefined, history, 'kg').reply,
+    'Instead of Chest Press (Machine), try Cable Chest Press.');
+});
