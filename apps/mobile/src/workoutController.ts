@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, type Preferences } from './ui/preferences';
 import { loadPreferences, savePreferences } from './ui/storage';
+import { useRestTimer } from './ui/useRestTimer';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
@@ -64,6 +65,13 @@ export function useWorkoutController(openVoice?: () => void) {
   const [wakeInput, setWakeInput] = useState(defaultWakePhrase);
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
   const beep = useAudioPlayer(require('../assets/command-beep.wav'));
+  const restChime = useAudioPlayer(require('../assets/rest-chime.wav'), { keepAudioSessionActive: listeningSessionStarted });
+  const rest = useRestTimer(() => {
+    if (!feedbackEnabled.current) return;
+    void restChime.seekTo(0).then(() => {
+      if (feedbackEnabled.current) restChime.play();
+    }).catch(() => {});
+  });
   const spoken = useAudioPlayer(null);
   const feedbackVersion = useRef(0);
   const busy = useRef(false);
@@ -220,9 +228,18 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
+  async function saveIntent(intent: Intent, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
+    if (!workout) return;
+    const next = await commitCommand(workout.store, workout.commands, intent, source, review);
+    const projection = workout.commands.project(next);
+    setEvents(next);
+    rest.afterCommit(next[next.length - 1], projection, preferences?.restSeconds ?? defaultPreferences.restSeconds);
+    return projection;
+  }
+
   async function commit(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
     if (!workout) return;
-    setEvents(await commitCommand(workout.store, workout.commands, command.intent, source, review));
+    await saveIntent(command.intent, source, review);
     setStatus(review === 'check_me' ? 'Saved · check me' : 'Saved on this device.');
   }
 
@@ -546,9 +563,7 @@ export function useWorkoutController(openVoice?: () => void) {
     const saved = await workout.store.listEvents();
     const latest = workout.commands.project(saved);
     if (latest && latest.workout.status === 'active' && !latest.archived) return latest;
-    const next = await commitCommand(workout.store, workout.commands, { kind: 'start' }, 'manual', 'unreviewed');
-    setEvents(next);
-    return workout.commands.project(next);
+    return await saveIntent({ kind: 'start' }, 'manual', 'unreviewed') ?? null;
   }
 
   async function submit(text = input) {
@@ -575,7 +590,7 @@ export function useWorkoutController(openVoice?: () => void) {
     try {
       setTranscript(describe(intent));
       setParsed({ command: { intent, confidence: {} }, source: 'manual' });
-      setEvents(await commitCommand(workout.store, workout.commands, intent, 'manual', 'confirmed'));
+      await saveIntent(intent, 'manual', 'confirmed');
       setStatus('Saved on this device.');
       return true;
     } catch (error) { setStatus(message(error)); return false; }
@@ -632,6 +647,7 @@ export function useWorkoutController(openVoice?: () => void) {
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,
     activationRequired,
+    restTimer: rest.timer, adjustRest: rest.adjust, skipRest: rest.skip,
     disabled: !commands || phase !== 'idle' || !!pending,
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
     cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,
@@ -639,6 +655,7 @@ export function useWorkoutController(openVoice?: () => void) {
     toggleFeedback() {
       stopFeedback();
       beep.pause();
+      restChime.pause();
       const enabled = !feedbackEnabled.current;
       feedbackEnabled.current = enabled;
       void updatePreferences({ feedbackEnabled: enabled }).then(saved => {

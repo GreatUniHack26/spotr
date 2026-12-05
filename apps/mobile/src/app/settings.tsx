@@ -1,7 +1,8 @@
 import { Link, Redirect } from 'expo-router';
-import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { BackgroundListeningSettings } from '../native/BackgroundListeningSettings';
+import { restDurations } from '../restTimer';
 import { Back, Button, colors, Screen, s, Tabs } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
 
@@ -16,9 +17,24 @@ export default function Settings() {
     <Text style={s.title} accessibilityRole="header">Settings</Text>
     {app.phase === 'recording' && <Button label="Stop listening" onPress={() => { void app.stopVoice(); }} />}
     <View style={s.gap}>
-      <View style={s.spread}><View style={{ flex: 1, gap: 4 }}><Text style={s.heading}>Sound feedback</Text><Text style={s.muted}>Confirmations, questions and a logged-set beep.</Text></View>
+      <View style={s.spread}><View style={{ flex: 1, gap: 4 }}><Text style={s.heading}>Sound feedback</Text><Text style={s.muted}>Voice feedback and the rest timer chime.</Text></View>
         <Switch value={app.preferences.feedbackEnabled} onValueChange={app.toggleFeedback} accessibilityLabel="Sound feedback" trackColor={switchColors} thumbColor={colors.text} /></View>
       {!!app.preferenceError && <Text accessibilityLiveRegion="polite" style={s.muted}>{app.preferenceError}</Text>}
+    </View>
+    <View style={s.divider} />
+    <View style={s.gap}>
+      <Text style={s.heading}>Rest timer</Text>
+      <Text style={s.muted}>Default for exercises without their own rest time.</Text>
+      <View style={s.row}>
+        {restDurations.map(seconds => {
+          const selected = app.preferences?.restSeconds === seconds;
+          return <Pressable key={seconds} accessibilityRole="button" accessibilityLabel={`Default rest: ${seconds} seconds`}
+            accessibilityState={{ selected }} onPress={() => { void app.updatePreferences({ restSeconds: seconds }); }}
+            style={({ pressed }) => [s.button, styles.duration, !selected && s.secondaryButton, pressed && s.pressed]}>
+            <Text style={[s.buttonText, !selected && s.secondaryButtonText]}>{seconds}s</Text>
+          </Pressable>;
+        })}
+      </View>
     </View>
     <View style={s.divider} />
     <View style={s.gap}>
@@ -55,3 +71,7 @@ export default function Settings() {
     <Text style={s.caption}>spotr · Built around your workout.</Text>
   </Screen>;
 }
+
+const styles = StyleSheet.create({
+  duration: { flex: 1, minHeight: 44, paddingHorizontal: 8, paddingVertical: 10 },
+});

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Tabs, Wordmark } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
+import { RestCountdown } from '../ui/RestCountdown';
 import { CurrentExercise, ExercisePicker, SetTable } from '../ui/WorkoutLog';
 import { workoutExercises } from '../workoutPresentation';
 
@@ -20,6 +21,7 @@ export default function WorkoutScreen() {
       <Text style={s.title} accessibilityRole="header">Workout</Text>
       <Text style={[s.caption, s.numbers]}>{sets} saved {sets === 1 ? 'set' : 'sets'}</Text>
     </View>
+    <RestCountdown />
     <Button secondary label="Routines" onPress={() => router.push('/routines')} />
     {!state ? <View style={styles.empty}>
       <Text style={s.muted}>No exercises yet.</Text>

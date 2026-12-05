@@ -7,6 +7,7 @@ import { Button, colors, Screen, s, Wordmark } from '../ui/components';
 import { VoiceOrb } from '../ui/VoiceOrb';
 import { Glass } from '../ui/Glass';
 import { canOpenWorkout } from '../ui/preferences';
+import { RestCountdown } from '../ui/RestCountdown';
 import { CurrentExercise } from '../ui/WorkoutLog';
 import { exerciseSetRows, metricsInUnit, weightText } from '../workoutPresentation';
 
@@ -48,6 +49,7 @@ export default function VoiceSession() {
         </Pressable>}
       </View>
       <View style={styles.bottom}>
+        <RestCountdown />
         {details && <Glass style={{ padding: 16, maxHeight: 180 }}><View style={s.spread}><Text style={s.caption}>Exercise</Text><Pressable accessibilityRole="button" accessibilityLabel="Hide exercise details" onPress={() => setDetails(false)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text style={s.body}>Close</Text></Pressable></View><ScrollView><CurrentExercise compact /></ScrollView></Glass>}
         {!!app.pending ? <Glass style={styles.confirm}>
           <Text style={s.body}>{app.pending}</Text>
