@@ -39,7 +39,7 @@ import { afterWakePhrase, commandTranscript, defaultWakePhrase, normalizeWakePhr
 import { canFinishWhileListening, confirmationReply, nextExerciseCue, shouldAutoListen, voiceCaptureFallback } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
 import { customExercise, knownExercises, newExerciseName } from './voice/customExercise';
-import { draftCommand, draftMs, fillDraft, nextSlot, slotQuestions, weightWithoutReps, type SetDraft, type Slot } from './voice/missingSet';
+import { draftCommand, draftMs, exerciseNamed, fillDraft, nextSlot, slotQuestions, weightWithoutReps, type SetDraft, type Slot } from './voice/missingSet';
 import { commandDiscarded, greeting, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
 
@@ -895,10 +895,9 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  /** Asks which day to train when a workout starts empty and a plan is saved. */
+  /** Asks what we're training whenever a workout starts empty. */
   function greet(projection: Projection | null) {
     if (!workout || !projection || projection.blocks.length || projection.routineId) return;
-    if (!savedPlans(events).length) return;
     awaitingDay.current = Date.now();
     setStatus(greeting);
     void speak(greeting);
@@ -914,8 +913,14 @@ export function useWorkoutController(openVoice?: () => void) {
     const current = workout.commands.project(saved);
     if (current && (current.blocks.length || current.routineId)) return false;
     const plan = savedPlans(saved)[0];
-    const index = plan && planDayChoice(text, plan, saved);
-    if (!plan || index === null || index === undefined) return false;
+    const index = plan ? planDayChoice(text, plan, saved) : null;
+    if (!plan || index === null) {
+      // No routine day named: an exercise name ("bench press") starts that exercise.
+      const exercise = exerciseNamed(text.replace(/^\s*(?:let'?s do|let'?s start|start|doing)\s+/i, ''), exercises);
+      if (!exercise) return false;
+      await commitWithFeedback({ intent: { kind: 'start', exercise }, confidence: {} }, 'voice', 'unreviewed');
+      return true;
+    }
     const reply = await startSavedPlan(plan.id, index);
     setStatus(reply);
     replyQuietly(reply);
