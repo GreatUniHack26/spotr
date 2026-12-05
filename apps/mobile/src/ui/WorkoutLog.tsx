@@ -15,6 +15,7 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
   return <View style={styles.exercise} accessibilityLiveRegion="polite">
     <View style={s.spread}><View style={{ flex: 1, gap: 4 }}>
       <Text style={[s.heading, s.accent]}>{block.exercise_name}</Text>
+      {!!app.activeTarget && <Text style={s.caption}>{app.activeTarget}</Text>}
     </View></View>
     <SetTable state={app.state} exerciseId={block.exercise_id} unit={app.preferences?.weightUnit ?? 'kg'} compact={compact} />
     {!compact && <QuickSet key={block.id} />}
@@ -34,7 +35,8 @@ export function SetTable({ state, exerciseId, unit, compact = false }: { state: 
 
 function SetLine({ record, number, previous, compact, unit }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean; unit: WeightUnit }) {
   const { reps, weight } = displayMetricsFor(record, unit);
-  const prior = previous ? displayMetricsFor(previous, unit) : null;
+  const planned = record.status === 'planned';
+  const prior = previous?.status === 'completed' ? displayMetricsFor(previous, unit) : null;
   const [entry] = useState(() => new Animated.Value(1));
   useEffect(() => {
     let mounted = true;
@@ -49,8 +51,8 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
     {!compact && <Text style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight ? `${weightText(prior.weight.value)} ${unit}` : '—'} × ${prior.reps ?? '—'}` : '—'}</Text>}
     <Text accessibilityLabel={weight ? `${weightText(weight.value)} ${unit}` : undefined} style={[s.body, s.numbers, styles.metric]}>{weight ? weightText(weight.value) : '—'}</Text>
-    <Text style={[s.body, s.numbers, styles.metric]}>{reps ?? '—'}</Text>
-    <Text accessibilityLabel={record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{record.review_state === 'check_me' ? '?' : '✓'}</Text>
+    <Text style={[s.body, s.numbers, styles.metric]}>{planned ? record.targets.find(target => target.code === 'reps')?.value ?? '—' : reps}</Text>
+    <Text accessibilityLabel={planned ? 'Planned set' : record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{planned ? '○' : record.review_state === 'check_me' ? '?' : '✓'}</Text>
   </Animated.View>;
 }
 
@@ -74,8 +76,9 @@ function QuickSet() {
     </View></MotionEntry>}
     <Button secondary label={open ? 'Cancel new set' : '+ Add set'} disabled={app.disabled} onPress={() => {
       if (open) { setOpen(false); return; }
-      const last = app.state?.activeBlock && exerciseSetRows(app.state, app.state.activeBlock.exercise_id).at(-1);
-      setDraft(createSetDraft(last ? last.record : undefined, unit)); setOpen(true);
+      const rows = app.state?.activeBlock ? exerciseSetRows(app.state, app.state.activeBlock.exercise_id) : [];
+      const last = rows.filter(row => row.record.status === 'completed').at(-1) ?? rows.find(row => row.record.status === 'planned');
+      setDraft(createSetDraft(last?.record, unit, app.workingWeight ?? undefined)); setOpen(true);
     }} />
     <Pressable accessibilityRole="button" accessibilityLabel={`Weight unit ${unit}. Switch unit`} disabled={app.disabled} onPress={() => { void app.updatePreferences({ weightUnit: unit === 'kg' ? 'lb' : 'kg' }); }} style={styles.unit}><Text style={s.caption}>{unit} ⇅</Text></Pressable>
   </View>;

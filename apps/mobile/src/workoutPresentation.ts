@@ -50,3 +50,12 @@ export function exerciseSetRows(state: Projection, exerciseId: string) {
     return sets.map(({ record }, index) => ({ record, previous: previous[index]?.record }));
   });
 }
+
+export function exerciseSetSummary(state: Projection, exerciseId: string, unit: WeightUnit) {
+  const rows = exerciseSetRows(state, exerciseId);
+  const latest = rows.filter(({ record }) => record.status === 'completed').at(-1);
+  return {
+    latest: latest ? displayMetricsFor(latest.record, unit) : null,
+    planned: rows.filter(({ record }) => record.status === 'planned').length,
+  };
+}

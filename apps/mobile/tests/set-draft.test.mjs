@@ -3,6 +3,14 @@ import { test } from 'node:test';
 import { createSetDraft, presentSetDraft, setDraftMetrics } from '../src/ui/setDraft.ts';
 
 const previous = { actual: [{ code: 'weight', value: 57, unit: 'kg' }, { code: 'reps', value: 8, unit: 'rep' }] };
+test('a suggested working weight prefills a new draft without rounding its saved load', () => {
+  const working = { value: 62, unit: 'kg' };
+  const draft = createSetDraft(previous, 'lb', working);
+  assert.equal(draft.weight, '135');
+  assert.deepEqual(setDraftMetrics(draft), { weight: working, reps: 8 });
+  const planned = { status: 'planned', actual: [], targets: [{ code: 'reps', value: 10, unit: 'rep' }] };
+  assert.deepEqual(setDraftMetrics(createSetDraft(planned, 'kg', working)), { weight: working, reps: 10 });
+});
 test('accepting a rounded prefill or editing only its reps preserves the original load exactly', () => {
   const original = structuredClone(previous);
   const draft = createSetDraft(previous, 'lb');

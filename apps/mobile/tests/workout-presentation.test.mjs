@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decide, defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
-import { commandMetricContext, displayMetricsFor, exerciseSetRows, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
+import { commandMetricContext, displayMetricsFor, exerciseSetRows, exerciseSetSummary, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
 
 const block = (id, exercise_id, exercise_name) => ({ id, exercise_id, exercise_name });
 const set = (id, block_id, value, unit, reps = 8) => ({ record: { id, block_id, actual: [
@@ -78,4 +78,17 @@ test('a 20 kg increase stays at the confidence boundary when pounds are selected
   assert.equal(decide(parsed, canonical), 'beep');
   assert.deepEqual(canonical.weight, { value: 60, unit: 'kg' });
   assert.equal(preferred.weight.unit, 'lb');
+});
+
+test('exercise summary keeps the latest completed metrics in the chosen unit when later sets are planned', () => {
+  const logged = set('logged', bench1.id, 120, 'lb');
+  logged.record.status = 'completed';
+  const planned = { record: { id: 'planned', block_id: bench3.id, status: 'planned', actual: [] } };
+  const workout = { ...state, sets: [logged, planned] };
+  const summary = exerciseSetSummary(workout, 'bench', 'kg');
+  assert.equal(summary.planned, 1);
+  assert.equal(summary.latest.reps, 8);
+  assert.equal(summary.latest.weight.unit, 'kg');
+  assert.equal(weightText(summary.latest.weight.value), '55');
+  assert.deepEqual(exerciseSetSummary({ ...workout, sets: [planned] }, 'bench', 'kg'), { latest: null, planned: 1 });
 });

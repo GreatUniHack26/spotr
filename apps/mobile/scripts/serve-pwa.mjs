@@ -121,7 +121,8 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return response.writeHead(405).end();
-    const appRoutes = ['/', '/index.html', '/onboarding', '/activity', '/settings', '/voice'];
+    const appRoutes = ['/', '/index.html', '/onboarding', '/activity', '/settings', '/voice',
+      '/routines', '/workout', '/profile', '/workout-detail', '/ranking-info'];
     const name = decodeURIComponent(appRoutes.includes(url.pathname) ? '/index.html' : url.pathname);
     const path = resolve(root, `.${name}`);
     if (!path.startsWith(`${resolve(root)}${sep}`)) return response.writeHead(403).end();

@@ -11,11 +11,11 @@ function typedWeight(text: string, unit: WeightUnit): Weight | null {
 }
 
 /** Displayed conversions are approximate; an untouched prefill retains its exact load. */
-export function createSetDraft(record: SetRecord | undefined, unit: WeightUnit): SetDraft {
-  if (!record) return { unit, weight: '', reps: '', sourceWeight: null };
-  const metrics = metricsFor(record);
+export function createSetDraft(record: SetRecord | undefined, unit: WeightUnit, workingWeight?: Weight): SetDraft {
+  const metrics = { ...(record ? metricsFor(record) : { reps: 0 }), ...(workingWeight ? { weight: workingWeight } : {}) };
   const shown = displayMetrics(metrics, unit);
-  return { unit, weight: shown.weight ? weightText(shown.weight.value) : '', reps: metrics.reps === undefined ? '' : String(metrics.reps), sourceWeight: metrics.weight ? { ...metrics.weight } : null };
+  const reps = record?.status === 'planned' ? record.targets?.find(target => target.code === 'reps')?.value : record ? metrics.reps : undefined;
+  return { unit, weight: shown.weight ? weightText(shown.weight.value) : '', reps: reps === undefined ? '' : String(reps), sourceWeight: metrics.weight ? { ...metrics.weight } : null };
 }
 
 /** Derive the chosen-unit view without dropping edits or round-tripping their source. */

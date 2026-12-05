@@ -31,15 +31,15 @@ export function Button({ label, onPress, disabled = false, secondary = false }: 
   </Pressable>;
 }
 
-export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' | '/onboarding'; label?: string }) {
+export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' | '/onboarding' | '/profile'; label?: string }) {
   return <Pressable accessibilityRole="button" style={s.back} onPress={() => router.dismissTo(href)}>
     <Text style={s.body}>‹  {label}</Text>
   </Pressable>;
 }
 
-export function Tabs({ active }: { active: 'workout' | 'activity' | 'settings' }) {
+export function Tabs({ active }: { active: 'workout' | 'activity' | 'profile' | 'settings' }) {
   return <Glass radius={999} style={s.tabBar}>
-    {([{ key: 'workout', href: '/', label: 'Workout' }, { key: 'activity', href: '/activity', label: 'Activity' },
+    {([{ key: 'workout', href: '/', label: 'Workout' }, { key: 'profile', href: '/profile', label: 'Profile' },
       { key: 'settings', href: '/settings', label: 'Settings' }] as const).map(tab =>
       <Link key={tab.key} href={tab.href} replace asChild>
         <Pressable accessibilityRole="tab" accessibilityState={{ selected: active === tab.key }} style={StyleSheet.flatten([s.tab, active === tab.key && s.activeTab])}>
@@ -82,10 +82,10 @@ export const s = StyleSheet.create({
   input: { color: colors.text, fontSize: 16, lineHeight: 22, minHeight: 54, padding: 16, borderWidth: 1, borderColor: '#454549', borderRadius: 24, backgroundColor: '#101012' },
   numbers: { fontVariant: ['tabular-nums'] },
   badge: { color: colors.muted, fontSize: 12, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: '#353538', borderRadius: 999, overflow: 'hidden' },
-  tabBar: { alignSelf: 'center', width: '94%', maxWidth: 512, flexDirection: 'row', padding: 6, marginBottom: Platform.OS === 'web' ? 16 : 8 },
-  tab: { flex: 1, minHeight: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 12 },
+  tabBar: { alignSelf: 'center', width: '94%', maxWidth: 512, flexDirection: 'row', flexWrap: 'wrap', padding: 6, marginBottom: Platform.OS === 'web' ? 16 : 8 },
+  tab: { flexGrow: 1, flexBasis: 'auto', minWidth: 80, maxWidth: '100%', minHeight: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 12 },
   activeTab: { backgroundColor: '#F5F5F7' },
-  tabText: { fontSize: 14, fontWeight: '500', color: colors.muted },
+  tabText: { fontSize: 14, fontWeight: '500', color: colors.muted, textAlign: 'center', flexShrink: 1, maxWidth: '100%' },
   activeTabText: { color: '#000000' },
   wave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 44, gap: 4 },
 });

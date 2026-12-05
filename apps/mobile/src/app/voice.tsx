@@ -9,7 +9,7 @@ import { Glass } from '../ui/Glass';
 import { canOpenWorkout } from '../ui/preferences';
 import { RestCountdown } from '../ui/RestCountdown';
 import { CurrentExercise } from '../ui/WorkoutLog';
-import { displayMetricsFor, exerciseSetRows, weightText } from '../workoutPresentation';
+import { exerciseSetSummary, weightText } from '../workoutPresentation';
 import { MotionPressable as Pressable } from '../ui/motion';
 import { ControlIcon } from '../ui/ControlIcon';
 
@@ -35,8 +35,8 @@ function VoiceControls({ app, preferences }: {
   const starting = app.phase === 'starting';
   const processing = app.phase === 'busy';
   const block = app.state?.activeBlock;
-  const latest = app.state && block ? exerciseSetRows(app.state, block.exercise_id).at(-1) : undefined;
-  const metrics = latest ? displayMetricsFor(latest.record, preferences.weightUnit) : null;
+  const summary = app.state && block ? exerciseSetSummary(app.state, block.exercise_id, preferences.weightUnit) : null;
+  const metrics = summary?.latest;
   async function leave() {
     setLeaving(true);
     await app.endVoice();
@@ -58,7 +58,7 @@ function VoiceControls({ app, preferences }: {
         <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Pause voice agent' : 'Start voice agent'} disabled={leaving || app.voiceDisabled} onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={{ width: '100%' }}><VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} /></Pressable>
         {!!block && <Pressable accessibilityRole="button" accessibilityLabel="Show current exercise sets" onPress={() => setDetails(!details)} style={styles.exercise}>
           <Text numberOfLines={1} style={styles.exerciseName}>{block.exercise_name}</Text>
-          <Text style={[s.caption, s.numbers]}>{metrics ? `${metrics.weight ? `${weightText(metrics.weight.value)} ${metrics.weight.unit} · ` : ''}${metrics.reps} reps` : '0 sets'}  {details ? '⌃' : '⌄'}</Text>
+          <Text style={[s.caption, s.numbers]}>{metrics ? `${metrics.weight ? `${weightText(metrics.weight.value)} ${metrics.weight.unit} · ` : ''}${metrics.reps} reps` : summary?.planned ? `${summary.planned} planned` : '0 sets'}  {details ? '⌃' : '⌄'}</Text>
         </Pressable>}
         </>}
       </View>
@@ -80,7 +80,7 @@ function VoiceControls({ app, preferences }: {
             <TextInput accessibilityLabel="Message spotr" placeholder="Message spotr" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
               onFocus={() => { setTyping(true); setDetails(false); if (recording && !app.pending) void app.endVoice(); }} onBlur={() => setTyping(false)} editable={!starting && !processing}
               onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" allowFontScaling style={styles.input} />
-            {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send typed command" disabled={app.pending ? starting || processing : app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><ControlIcon name="send" color={colors.ink} /></Pressable>}
+            {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={app.pending ? starting || processing : app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><ControlIcon name="send" color={colors.ink} /></Pressable>}
           </Glass>
           <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Mute microphone' : 'Start listening'} accessibilityState={{ selected: recording, disabled: leaving || app.voiceDisabled }} disabled={leaving || app.voiceDisabled}
             onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={[styles.circle, styles.mic, recording && styles.activeMic]}>
