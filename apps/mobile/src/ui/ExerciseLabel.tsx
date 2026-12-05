@@ -84,7 +84,7 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
       <Text style={s.caption}>{image.source === 'wger'
         ? `${image.title ? `${image.title} · ` : ''}${image.author} · via wger`
         : 'Free Exercise DB · Original photographer not documented'}</Text>
-      <View style={s.row}>
+      <View style={styles.creditLinks}>
         <CreditLink label="Image source" url={image.sourceUrl} />
         <CreditLink label={image.source === 'wger' ? image.license : 'Repository license'} url={image.licenseUrl} />
       </View>
@@ -142,7 +142,8 @@ const styles = StyleSheet.create({
   },
   placeholder: { color: colors.quiet },
   image: { ...StyleSheet.absoluteFill, backgroundColor: '#fff' },
-  credit: { paddingTop: 4, paddingLeft: 60 },
+  credit: { paddingTop: 8, gap: 4 },
+  creditLinks: { gap: 4 },
   equipmentButton: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   editor: { gap: 8 },
   equipmentOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
