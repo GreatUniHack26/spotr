@@ -153,15 +153,28 @@ export function parseCommandResult(
   const words = tokens(transcript.text);
   const text = words.join(' ');
   const request = normalizeRequest(text);
-  const logClauses = transcript.text.split(/[.!?;,]\s+/);
+  const logClauses = transcript.text.split(/(?<=[.!?;,])\s+/);
   const logClause = logClauses.find(clause => /^log\b/.test(normalizeRequest(tokens(clause).join(' '))));
-  if (logClause && logClauses.some(clause => clause !== logClause &&
-    /\b(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))\b/i.test(clause))) {
+  const isEquipmentNote = (clause: string) => {
+    const note = /^(.+?)\s+(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))[.!;,]?$/i.exec(clause.trim());
+    return note && !/\b(?:log|cancel|undo|actually|reps?|sets?|not|never|dont|don t|didnt|didn t)\b/.test(tokens(note[1]).join(' '));
+  };
+  if (logClause && logClauses.some(isEquipmentNote)) {
     const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence })));
-    const from = tokens(transcript.text.slice(0, transcript.text.indexOf(logClause))).length;
-    const logWords = scored?.map(word => word.text).join(' ') === text
-      ? scored?.slice(from, from + tokens(logClause).length) : undefined;
-    return parseCommandResult({ ...transcript, text: logClause, words: logWords }, catalogue, defaultUnit, previous);
+    const aligned = scored?.map(word => word.text).join(' ') === text ? scored : undefined;
+    let from = 0;
+    const retained: string[] = [];
+    const retainedWords = [];
+    for (const clause of logClauses) {
+      const to = from + tokens(clause).length;
+      if (!isEquipmentNote(clause)) {
+        retained.push(clause);
+        if (aligned) retainedWords.push(...aligned.slice(from, to));
+      }
+      from = to;
+    }
+    return parseCommandResult({ ...transcript, text: retained.join(' '), words: aligned ? retainedWords : undefined },
+      catalogue, defaultUnit, previous);
   }
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];

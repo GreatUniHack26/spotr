@@ -55,6 +55,14 @@ test('relative clauses and equipment notes do not turn set commands into questio
   assert.equal(command.intent.metrics.reps, 21);
 });
 
+test('equipment notes do not hide a cancellation or second set', () => {
+  for (const note of ['', 'the cable station is busy, ']) {
+    assert.equal(parseCommandResult({ text: `Log 55 kg for 8 reps, ${note}actually cancel that` }, [bench]), null);
+    assert.deepEqual(parseCommandResult({ text: `Log 55 kg for 8 reps, ${note}log 50 kg for 10 reps` }, [bench]),
+      { multipleSets: true });
+  }
+});
+
 test('gates threshold boundaries, unknown confidence, and implausible changes', () => {
   const scored = score => parse('100 kg for 8', [score, 1, 1, 99]);
   for (const [score, decision] of [[69, 'reask'], [70, 'reask'], [79, 'reask'], [80, 'confirm'],
