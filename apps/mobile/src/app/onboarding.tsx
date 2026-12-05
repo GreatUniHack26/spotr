@@ -22,6 +22,11 @@ export default function Onboarding() {
     router.replace({ pathname: '/onboarding', params: { step: String(next) } });
   }
 
+  function leaveTour() {
+    setSound(preferences?.feedbackEnabled ?? true);
+    router.replace('/settings');
+  }
+
   async function activate() {
     if (!preferences || busy.current) return;
     if (preferences.activated) {
@@ -64,7 +69,7 @@ export default function Onboarding() {
       <Wordmark />
       {step > 1 || replaying ? <Pressable style={s.back} accessibilityRole="button" accessibilityLabel="Back"
         disabled={saving || (redeemed && !preferences?.activated)}
-        onPress={() => step > 1 ? goTo(step - 1) : router.replace('/settings')}>
+        onPress={() => step > 1 ? goTo(step - 1) : leaveTour()}>
         <Text style={s.muted}>‹  Back</Text>
       </Pressable> : <Text style={s.caption}>Made for the set.</Text>}
     </View>

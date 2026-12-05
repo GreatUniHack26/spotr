@@ -1,5 +1,5 @@
 import { Link, Redirect } from 'expo-router';
-import { Switch, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Back, Button, colors, Screen, s, Tabs } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
@@ -48,7 +48,7 @@ export default function Settings() {
     <View style={s.divider} />
     <View style={s.gap}><Text style={s.heading}>Local by default.</Text>
       <Text style={s.muted}>No account or sync is connected here. Your log persists on this device; clearing app data or browser storage removes it. Microphone and speech permissions can be changed in your device settings.</Text>
-      <Link href="/onboarding" style={[s.body, { paddingVertical: 14, minHeight: 44 }]}>See how spotr works  ↗</Link>
+      <Link href="/onboarding" style={StyleSheet.flatten([s.body, { paddingVertical: 14, minHeight: 44 }])}>See how spotr works  ↗</Link>
     </View>
     <Text style={s.caption}>spotr · Built around your workout.</Text>
   </Screen>;

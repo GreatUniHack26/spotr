@@ -13,6 +13,8 @@ type Callbacks = {
   continuous: boolean;
   silenceMs?: number;
   keyterms: readonly string[];
+  signal?: AbortSignal;
+  onLevel?(level: number): void;
   onPartial(text: string): void;
   onFinal(transcript: Transcript): void;
   onEnd(error?: Error): void;
@@ -38,6 +40,7 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
   function end(error?: Error) {
     if (finished) return;
     finished = true;
+    callbacks.signal?.removeEventListener('abort', cancel);
     clearTimeout(commitTimeout);
     clearTimeout(finalTimeout);
     stopMic?.();
@@ -46,6 +49,7 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
     if (running) onEnd(error);
     else startupError = error;
   }
+  function cancel() { end(new Error('Voice session closed.')); }
   function deliver(transcript: Transcript) {
     clearTimeout(finalTimeout);
     clearTimeout(commitTimeout);
@@ -73,6 +77,10 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
   }
   function push(samples: Float32Array) {
     if (finished) return;
+    if (samples.length && callbacks.onLevel) {
+      const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+      callbacks.onLevel(Math.min(1, rms * 7));
+    }
     if (!ready || !running) {
       if (buffer.length >= 30) buffer.shift();
       buffer.push(samples.slice());
@@ -111,7 +119,9 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
       end(new Error('ElevenLabs ended the realtime transcription session.'));
     }
   }
+  callbacks.signal?.addEventListener('abort', cancel, { once: true });
   try {
+    if (callbacks.signal?.aborted) throw new Error('Voice session closed.');
     stopMic = await microphone.start(push, end);
     if (finished) throw startupError ?? new Error('The microphone stopped.');
     const ticket = await realtimeTicket(settings);

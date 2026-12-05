@@ -10,8 +10,8 @@ the device. Onboarding can be revisited from Settings without deleting workouts.
 Adapted from Ali's `docs/design/README.md` and `apps/web` on `AMe_Hackathon`:
 black backgrounds, `#B4F22E` lime, system type, rounded floating controls, quiet
 hairline dividers. The bundled bubble render and wordmark come from that branch's
-`apps/web/public/` assets. Static artwork avoids continuous animation and respects
-reduced-motion preferences. Cards use a solid high-contrast fallback instead of
+`apps/web/public/` assets. The voice orb animates with microphone volume and uses
+a static fallback when Reduce Motion is enabled. Cards use a solid high-contrast fallback instead of
 claiming to provide native Liquid Glass.
 
 ## Screens
@@ -21,6 +21,8 @@ claiming to provide native Liquid Glass.
 - `/`: voice and typed commands, projected exercises/sets, uncertain-command
   confirmation, visible listening/stop controls, and sound control.
 - `/activity`: real recent event history, including corrections and undo.
+- `/voice`: full-screen voice agent with a microphone-reactive lime orb, live
+  transcript, command confirmation, explicit Listen/Stop, sound and typing controls.
 - `/settings`: sound, optional ElevenLabs connection, hands-free mode, configurable
   persisted wake phrase, and device-local data/privacy explanation.
 
@@ -28,6 +30,12 @@ Routing uses Expo Router. The workout/voice provider lives above navigation, so
 moving between screens does not reset a workout or start another microphone.
 Settings and Activity also expose Stop while recording. Existing parser, event
 replay, SQLite and recognition paths remain the source of truth.
+
+Opening Voice does not request microphone access until Listen is tapped. Closing
+the session cancels an unsaved utterance and stops capture, including a permission
+request that resolves after closing. On the web the orb uses a separate local-only
+Web Audio analyser while recording; it does not store or upload visualization audio.
+Native builds use recorder metering or levels from the existing realtime stream.
 
 ## Try on an iPhone
 
