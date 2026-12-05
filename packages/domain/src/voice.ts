@@ -75,9 +75,9 @@ export function parseCommandResult(
   const request = text.replace(/^(?:(?:okay|ok|well|um|uh|so|please|alright|can you|could you|let s|i want to) )+/, '')
     .replace(/ (?:please|thanks|thank you|now)$/, '');
   if (/\b(?:don t|do not|didn t|not|never)\b/.test(request)) return null;
-  if (/^(?:undo|scratch that|take that back|remove (?:that|the last set)|delete (?:that|the last set))(?: .*)?$/.test(request)) {
-    return { intent: { kind: 'undo', ...(/\bset\b/.test(request) && { target: 'set' as const }) }, confidence: {} };
-  }
+  if (request === 'undo' || request === 'scratch that') return { intent: { kind: 'undo' }, confidence: {} };
+  if (/^undo (?:last )?set$/.test(request)) return { intent: { kind: 'undo', target: 'set' }, confidence: {} };
+  if (/^(?:undo|scratch|take that back|remove|delete)\b/.test(request)) return null;
   if (/^(?:(?:do|log|repeat) (?:the )?)?same(?: set)? again$|^repeat (?:that|the last set)$/.test(request)) {
     return { intent: { kind: 'same' }, confidence: {} };
   }

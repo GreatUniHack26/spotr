@@ -102,3 +102,12 @@ test('re-asks rather than converting signed quantities to positive values', () =
     assert.equal(parse(text), null, text);
   }
 });
+
+test('rejects unsupported undo targets rather than dispatching a different command', () => {
+  assert.deepEqual(parse('please, scratch that').intent, { kind: 'undo' });
+  assert.deepEqual(parse('undo last set please').intent, { kind: 'undo', target: 'set' });
+  for (const text of ['undo last workout', 'undo exercise', 'undo the last set', 'undo set 3',
+    'scratch that workout', 'delete the last set', 'remove the exercise with 8 reps', 'take that back']) {
+    assert.equal(parse(text), null, text);
+  }
+});
