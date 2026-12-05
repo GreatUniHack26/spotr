@@ -1,4 +1,5 @@
 import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
+import { describesPlanForMe, mentionsCreation, planNoun, requestedPlanEnd } from './planIntent.ts';
 import { parseCommandResult, type Exercise } from './voice.ts';
 
 type Target = Pick<PlanExercise, 'sets' | 'reps' | 'maxReps' | 'failure'>;
@@ -9,20 +10,16 @@ const numbers = 'zero one two three four five six seven eight nine ten eleven tw
 const weekdays = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 const splits = 'push|pull|legs|upper body|lower body|full body';
 const dayPattern = () => new RegExp(`\\b(?:day\\s+(\\d+)|(?:(?:on|for)\\s+)?(${weekdays})|(${splits})\\s+day)\\b[:,]?\\s*`, 'gi');
-const dayPlanReference = /^of\s+(?:my|our|the|this|current)\s+(?:plan|routine)\b\s*(?:to be\s+)?/i;
+const dayPlanReference = new RegExp(`^of\\s+(?:my|our|the|this|current)\\s+${planNoun.source}\\s*(?:to be\\s+)?`, 'i');
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 const numeric = (text: string) => text.toLowerCase().replace(new RegExp(`\\b(${numbers.join('|')})\\b`, 'g'),
   word => String(numbers.indexOf(word)));
 const negated = (text: string) => /\b(?:don't|don’t|do not|not|never)\b/i.test(text);
-const planNoun = /\b(?:plan|routine|(?:weekly|\d+[- ]day) workout schedule)\b/i;
 const pastPerformance = /^(?:i|we)\s+(?:did|performed|completed|finished|logged)\b/i;
-const planObject = /^(?:i|we)\s+(?:did|performed|completed|finished|logged|made|built|created|designed)\s+(?:(?:writing|making|building|putting together)\s+)?(?:(?:a|the|my|our|this)\s+)?(?:workout\s+)?plan\b/i;
+const planObject = new RegExp(`^(?:i|we)\\s+(?:completed|finished|made|built|created|designed)\\s+(?:(?:writing|making|building|putting together)\\s+)?(?:(?:a|the|my|our|this)\\s+)?(?:workout\\s+)?${planNoun.source}`, 'i');
+const cancelPlan = new RegExp(`^(?:please\\s+)?(?:cancel|discard|forget|never mind|nevermind)(?:\\s+(?:(?:the|this|my)\\s+)?(?:${planNoun.source}|it|that)\\b)?[.!]?$`, 'i');
+const savedPlanReference = new RegExp(`\\b(?:today's (?:session|workout)|(?:the |my )?(?:next|saved|planned) (?:session|workout|day)|(?:my|the|today's) ${planNoun.source})\\b`, 'i');
 const afterWorkoutReport = /^(?:i|we)\s+(?:finished|completed)\s+(?:(?:my|our|the|this)\s+)?(?:workout|session)\s*[,;.!]\s*(?:and\s+)?(.+)$/i;
-const createVerb = 'create|make|build|design|set up|put together|plan out|save|give me|help me with';
-const addressedRequest = new RegExp(`^(?:please\\s+)?(?:(?:(?:can|could|would|will) you\\s+(?:please\\s+)?|let['’]s\\s+)?(?:${createVerb})|i (?:need|want|would like)|i['’]d like)\\b`, 'i');
-const planForMe = /^(?:(?:a|the)\s+)?(?:(?:workout|training)\s+)?(?:plan|routine)\s+for me\b/i;
-const mentionsCreation = new RegExp(`\\b(?:${createVerb}|created|made|built|designed|saved)\\b.*${planNoun.source}`, 'i');
-const requestsPlan = (text: string) => planNoun.test(text) && (addressedRequest.test(text) || planForMe.test(text));
 const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
 const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(?:(?:to\s+)?(failure)|(\d+)(?:\s*(?:-|–|to)\s*(\d+))?(?:\s*reps?)?)(?![\d.])\b/i;
 const getTarget = (text: string) => {
@@ -71,20 +68,21 @@ function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[
 
 export function planConversation(raw: string, previous: PlanDraft | null, catalogue: readonly Exercise[]): Reply | null {
   const nextRequest = afterWorkoutReport.exec(raw.trim())?.[1];
-  if (nextRequest && requestsPlan(nextRequest)) {
+  if (nextRequest && requestedPlanEnd(nextRequest) !== undefined) {
     return planConversation(nextRequest, previous, catalogue);
   }
   const text = numeric(raw).trim();
   const isPlanTarget = targetPattern.test(text);
   const describedPlan = planObject.exec(text);
   if (!describedPlan && pastPerformance.test(text)) return null;
-  const requested = requestsPlan(text);
-  if (!describedPlan && !requested && mentionsCreation.test(text)) return null;
+  const requestEnd = requestedPlanEnd(text);
+  const requested = requestEnd !== undefined;
+  if (!describedPlan && !requested && (mentionsCreation.test(text) || describesPlanForMe.test(text))) return null;
   const matches = [...text.matchAll(dayPattern())].filter(match => !match[1] || Number(match[1]) >= 1 && Number(match[1]) <= 7);
   const referringToDraftDay = previous && matches.some(match => dayPlanReference.test(text.slice(match.index + match[0].length)));
   const creating = !referringToDraftDay && !negated(raw) && requested;
   if (!creating && !previous) return null;
-  if (previous && /^(?:please\s+)?(?:cancel|discard|forget|never mind|nevermind)(?:\s+(?:(?:the|this|my)\s+)?(?:plan|routine|it|that))?[.!]?$/i.test(raw.trim())) {
+  if (previous && cancelPlan.test(raw.trim())) {
     return { kind: 'cancel' };
   }
   if (negated(raw) || (!creating && /^(?:start|begin|switch to|move on to|log|undo|same again|that was)\b/i.test(raw.trim()))) return null;
@@ -128,9 +126,9 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
         .replace(/[\s,;]+(?:and\s*)?$/, ''), catalogue);
     });
   } else {
-    const boundary = describedPlan ?? (creating ? /\b(?:plan|routine)\b/.exec(text) : null);
-    let content = boundary ? text.slice(boundary.index + boundary[0].length) : text;
-    if (creating && planForMe.test(text)) content = content.replace(/^\s+for me\b/i, '');
+    const boundary = describedPlan ? describedPlan.index + describedPlan[0].length : creating ? requestEnd : undefined;
+    let content = text.slice(boundary ?? 0);
+    if (creating) content = content.replace(/^\s+for me\b/i, '');
     if (name) content = content.replace(planName, '');
     if (count) {
       const prefix = /^\s*(?:i\s+(?:(?:can|want to|would like to)\s+)?(?:train|work out|do)|(?:let'?s\s+)?do|i have|probably|about)\s*/i;
@@ -165,6 +163,6 @@ export function planAction(raw: string) {
   if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
   const day = /\bday\s+(\d+)\b/.exec(text);
   const label = new RegExp(`\\b(${weekdays}|${splits})\\s+(?:day|session|workout)\\b`).exec(text)?.[1];
-  if (!day && !label && !/\b(?:today's (?:session|workout)|(?:the |my )?(?:next|saved|planned) (?:session|workout|day)|(?:my|the|today's) (?:plan|routine))\b/.test(text)) return null;
+  if (!day && !label && !savedPlanReference.test(text)) return null;
   return { kind: 'start', index: day ? Number(day[1]) - 1 : undefined, label } as const;
 }
