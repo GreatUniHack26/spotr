@@ -73,7 +73,9 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
     const isDayCount = !previous?.count && /^\d+[.!]?$/.test(text);
     const isPlanTarget = targetPattern.test(text);
     if (action && !(action.kind === 'start' && matches.length && isPlanTarget)) return null;
-    if (isPlanTarget && /^(?:i|we)\s+(?:did|completed|performed|finished|logged)\b/i.test(text)) {
+    const report = /^(?:i|we)\s+(?:did|completed|performed|finished|logged)\b\s*/i.exec(text);
+    const reportsPlan = report && matches.length > 0 && /^(?:(?:the|my|our|this)\s+)?(?:plan|routine)\b/i.test(text.slice(report[0].length));
+    if (isPlanTarget && report && !reportsPlan) {
       const result = parseCommandResult({ text: raw }, catalogue);
       if (result && 'intent' in result && result.intent.kind === 'log') return null;
     }

@@ -112,6 +112,17 @@ test('a past-tense set report goes to workout logging during a draft', () => {
   assert.equal(turn('3 sets, 8 reps', initial.draft)?.kind, 'save');
 });
 
+test('finishing a plan for a named day fills the draft instead of logging a set', () => {
+  const initial = turn('Make a one day plan called Strength');
+  const text = 'I finished the plan for Monday: bench press 3 sets of 8 reps';
+  const reply = turn(text, initial.draft);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.name, 'Strength');
+  const [day] = reply.plan.days;
+  assert.equal(day.name, 'Monday');
+  assert.deepEqual(day.exercises.map(({ exercise, sets, reps }) => [exercise.name, sets, reps]), [['Barbell Bench Press - Medium Grip', 3, 8]]);
+});
+
 test('referencing my plan when answering for a day preserves the existing draft', () => {
   const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
   assert.match(initial.prompt, /Which exercises.*Day 2/);
