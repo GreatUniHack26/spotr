@@ -255,7 +255,7 @@ export async function createStore(db: Database, migration: string, uuid: () => s
       notifyLocalWrite();
       return events;
     }),
-    appendBatch: entries => appendBatch(entries),
+    appendBatch,
     async append(streamId, body, expectedEventCount) {
       return (await appendBatch([{ streamId, body }], expectedEventCount))[0];
     },

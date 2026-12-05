@@ -23,6 +23,7 @@ export default function WorkoutScreen() {
       <Text style={[s.caption, s.numbers]}>{sets} saved {sets === 1 ? 'set' : 'sets'}</Text>
     </View>
     <RestCountdown />
+    {state?.nextExercise && <Text style={[s.body, s.accent]} accessibilityLiveRegion="polite">Next: {state.nextExercise.exercise_name}</Text>}
     <Back label="Routines" />
     {!state ? <View style={styles.empty}>
       {app.plans.length ? app.plans.map(plan => <View key={plan.id} style={s.gap}>

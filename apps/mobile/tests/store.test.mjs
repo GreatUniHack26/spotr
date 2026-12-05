@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { defaultExerciseCatalogue, finishWorkout, makeWorkoutCommands, metricsFor, nextPlanDay, parseCommand, parseHevyRoutinePage,
-  planConversation, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
-import { commitCommand } from '../src/data/commands.ts';
+import { defaultExerciseCatalogue, editablePlan, finishWorkout, makeWorkoutCommands, metricsFor, nextPlanDay, parseCommand, parseHevyRoutinePage,
+  plannedReps, planConversation, routineConversation, routinePreset, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
+import { commitCommand, setActiveExerciseRest } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
 import { activityRows } from '../src/ui/activity.ts';
 import { parseSavedWorkingWeights, recordWorkingWeight, replaceWorkingWeight, workingWeightFor } from '../src/ui/workingWeight.ts';
@@ -306,6 +306,179 @@ test('exercise preferences override per owner and stale sync acknowledgments kee
   } finally { db.close(); }
 });
 
+test('editing a saved routine changes future starts without rewriting completed sessions', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Full body', 'Failure'), randomUUID, 'manual');
+    const [original] = savedPlans(await store.listEvents());
+    const clock = { uuid: randomUUID, now: now(), timezone: 'UTC' };
+    await startPlanDay(store, await store.listEvents(), original.days[0], clock);
+    const commands = makeWorkoutCommands(store, { ...clock, now, timezone: () => 'UTC' });
+    const logged = await commitCommand(store, commands, { kind: 'log', metrics: { reps: 10 } }, 'manual', 'confirmed');
+    assert.equal(commands.project(logged).sets[0].record.set_type, 'failure');
+    await finishWorkout(store, logged, now(), 'manual');
+    const changed = editablePlan(original, defaultExerciseCatalogue);
+    changed.name = 'New routine name';
+    changed.days[0].exercises[0] = { ...changed.days[0].exercises[0], sets: 3, failure: false, reps: 8, maxReps: 12, restSeconds: 75 };
+    await savePlan(store, changed, randomUUID, 'manual', original);
+    const events = await store.listEvents();
+    const plans = savedPlans(events);
+    assert.equal(plans.length, 1);
+    const [updated] = plans;
+    assert.equal(updated.name, 'New routine name');
+    assert.equal(updated.days[0].routine_id, original.days[0].routine_id);
+    const oldStart = events.find(event => event.payload.operations?.some(op => op.op === 'workout.create'));
+    assert.equal(oldStart.payload.operations[0].routine_snapshot.blocks[0].restSeconds, undefined);
+    assert.equal(plannedReps(oldStart.payload.operations[0].routine_snapshot.sets[0]), 'Failure');
+    await startPlanDay(store, events, updated.days[0], clock);
+    const projected = commands.project(await store.listEvents());
+    assert.equal(projected.activeBlock.restSeconds, 75);
+    assert.equal(plannedReps(projected.sets[0].record), '8–12');
+  } finally {
+    db.close();
+  }
+});
+
+test('a rep correction after a log updates the set rather than a routine target', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Full body', 'Rep range'), randomUUID, 'manual');
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const text = 'Change reps to 10';
+    const logged = await commitCommand(store, commands, parseCommand({ text: 'bench press 8 reps' }, defaultExerciseCatalogue).intent,
+      'manual', 'confirmed');
+    assert.equal(routineConversation(text, savedPlans(logged), defaultExerciseCatalogue, null), null);
+    const result = await commitCommand(store, commands, parseCommand({ text }, defaultExerciseCatalogue).intent, 'manual', 'confirmed');
+    assert.equal(commands.project(result).sets.length, 1);
+    assert.equal(metricsFor(commands.project(result).sets[0].record).reps, 10);
+    assert.deepEqual(savedPlans(result), savedPlans(logged));
+  } finally { db.close(); }
+});
+
+test('active workout rest changes the current block without changing its routine or sets', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Full body', 'Failure'), randomUUID, 'manual');
+    const events = await store.listEvents();
+    const [routine] = savedPlans(events);
+    await startPlanDay(store, events, routine.days[0], { uuid: randomUUID, now: now(), timezone: 'UTC' });
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const state = commands.project(await store.listEvents());
+    const id = state.activeBlock.id;
+    const withRest = await setActiveExerciseRest(store, id, 90);
+    assert.deepEqual(commands.project(withRest).activeBlock, { ...state.activeBlock, restSeconds: 90 });
+    assert.deepEqual(commands.project(withRest).sets, state.sets);
+    assert.equal(activityRows(withRest)[0].restUpdated, true);
+    assert.equal((await setActiveExerciseRest(store, id, 90)).length, withRest.length);
+    assert.equal(savedPlans(withRest)[0].days[0].blocks[0].restSeconds, undefined);
+    await assert.rejects(setActiveExerciseRest(store, state.blocks[1].id, 60), /active exercise changed/);
+    await setActiveExerciseRest(store, id, undefined);
+    assert.equal(commands.project(await store.listEvents()).activeBlock.restSeconds, undefined);
+  } finally {
+    db.close();
+  }
+});
+
+test('new exercise visits inherit the latest workout rest, including Off, before routine rest', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const plan = routinePreset('Full body', 'Rep range');
+    const [first, second] = plan.days[0].exercises;
+    await savePlan(store, { ...plan, days: [{ name: 'Day 1', exercises: [
+      { ...first, sets: 1, restSeconds: 120 }, { ...second, sets: 1 },
+    ] }] }, randomUUID, 'manual');
+    const events = await store.listEvents();
+    const [routine] = savedPlans(events);
+    await startPlanDay(store, events, routine.days[0], { uuid: randomUUID, now: now(), timezone: 'UTC' });
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = async intent => commands.project(await commitCommand(store, commands, intent, 'manual', 'confirmed'));
+    const state = await run({ kind: 'log', metrics: { reps: 8 } });
+    await setActiveExerciseRest(store, state.activeBlock.id, 90);
+    assert.equal((await run({ kind: 'start', exercise: second.exercise })).activeBlock.restSeconds, undefined);
+    const returned = await run({ kind: 'log', exercise: first.exercise, metrics: { reps: 8 } });
+    assert.notEqual(returned.activeBlock.id, state.activeBlock.id);
+    assert.equal(returned.activeBlock.restSeconds, 90);
+    assert.equal(returned.sets.at(-1).record.block_id, returned.activeBlock.id);
+
+    await setActiveExerciseRest(store, returned.activeBlock.id, undefined);
+    await run({ kind: 'start', exercise: second.exercise });
+    const off = await run({ kind: 'start', exercise: first.exercise });
+    assert.equal(off.activeBlock.restSeconds, undefined);
+
+    await store.append(off.streamId, { event_type: 'command', target_event_id: null, payload: {
+      source: 'manual', operations: off.blocks.filter(block => block.exercise_id === first.exercise.id)
+        .map(block => ({ op: 'entity.remove', entity_type: 'block', entity_id: block.id })),
+    } });
+    assert.equal((await run({ kind: 'start', exercise: first.exercise })).activeBlock.restSeconds, 120);
+  } finally {
+    db.close();
+  }
+});
+
+test('a rest write based on a stale workout cannot undo a concurrent exercise switch', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = text => commitCommand(store, commands, parseCommand({ text }, defaultExerciseCatalogue).intent, 'manual', 'confirmed');
+    const original = commands.project(await run('start bench press')).activeBlock;
+    let switched;
+    const racingStore = { ...store, async append(streamId, body, expectedCount) {
+      switched = commands.project(await run('start squat')).activeBlock;
+      return store.append(streamId, body, expectedCount);
+    } };
+    await assert.rejects(setActiveExerciseRest(racingStore, original.id, 90), /data changed/);
+    const state = commands.project(await store.listEvents());
+    assert.equal(state.activeBlock.id, switched.id);
+    assert.equal(state.blocks.find(block => block.id === original.id).restSeconds, undefined);
+  } finally { db.close(); }
+});
+
+test('a reopened earlier block supersedes a later-positioned visit in event order', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const [first, second] = routinePreset('Full body', 'Rep range').days[0].exercises;
+    await savePlan(store, { name: 'Rest order', days: [{ name: 'Day 1', exercises: [
+      { ...first, sets: 1, restSeconds: 120 }, { ...second, sets: 1 },
+    ] }] }, randomUUID, 'manual');
+    const events = await store.listEvents();
+    await startPlanDay(store, events, savedPlans(events)[0].days[0], { uuid: randomUUID, now: now(), timezone: 'UTC' });
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = intent => commitCommand(store, commands, intent, 'manual', 'confirmed');
+    const log = { kind: 'log', metrics: { reps: 8 } };
+    const initial = await run(log);
+    const earlier = commands.project(initial).activeBlock;
+    await run({ kind: 'start', exercise: second.exercise });
+    const laterState = commands.project(await run({ ...log, exercise: first.exercise }));
+    const later = laterState.activeBlock;
+    assert.ok(later.position > earlier.position);
+    await setActiveExerciseRest(store, later.id, 75);
+
+    await store.append(laterState.streamId, { event_type: 'undo', target_event_id: initial.at(-1).id, payload: {} });
+    assert.equal(commands.project(await run({ kind: 'start', exercise: first.exercise })).activeBlock.id, earlier.id);
+    await setActiveExerciseRest(store, earlier.id, 45);
+    const redo = (await run(log)).at(-1).payload.operations[0].set;
+    await run({ kind: 'start', exercise: second.exercise });
+    const returned = commands.project(await run({ kind: 'start', exercise: first.exercise })).activeBlock;
+    assert.notEqual(returned.id, earlier.id);
+    assert.equal(returned.restSeconds, 45);
+
+    await store.append(laterState.streamId, { event_type: 'command', target_event_id: null, payload: {
+      source: 'voice', operations: [{ op: 'set.put', corrects_event_id: null, set: {
+        ...redo, id: randomUUID(), block_id: later.id,
+      } }],
+    } });
+    assert.equal(commands.project(await run({ kind: 'start', exercise: first.exercise })).activeBlock.restSeconds, 75);
+  } finally {
+    db.close();
+  }
+});
+
 test('creates a plan from chat, reopens SQLite, and starts separate workouts from its planned targets', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'spotr-plan-'));
   const path = join(directory, 'workout.db');
@@ -413,6 +586,27 @@ test('a concurrent workout start atomically rejects stale completion undo and fi
   } finally { db.close(); }
 });
 
+test('a failed routine edit write rolls back every day and preserves the prior version', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), randomUUID, 'manual');
+    const events = await store.listEvents();
+    const [original] = savedPlans(events);
+    const changed = editablePlan(original, defaultExerciseCatalogue);
+    changed.name = 'Changed';
+    const runAsync = db.runAsync;
+    let inserts = 0;
+    db.runAsync = (sql, params) => {
+      if (/INSERT INTO events\b/i.test(sql) && ++inserts === 2) throw new Error('Simulated write failure');
+      return runAsync(sql, params);
+    };
+    await assert.rejects(savePlan(store, changed, randomUUID, 'voice', original), /Simulated write failure/);
+    assert.deepEqual(await store.listEvents(), events);
+  } finally {
+    db.close();
+  }
+});
 test('applies the accepted migration, reopens durable data and replays correction, same again and undo', async () => {
   assert.equal(assets.migration, migration);
   const directory = await mkdtemp(join(tmpdir(), 'spotr-sqlite-'));
@@ -448,6 +642,23 @@ test('applies the accepted migration, reopens durable data and replays correctio
     db.close();
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('a routine save rejects a stale event snapshot at the batch write', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), randomUUID, 'manual');
+    const snapshot = await store.listEvents();
+    const [original] = savedPlans(snapshot);
+    const first = { ...editablePlan(original, defaultExerciseCatalogue), name: 'First edit' };
+    const second = { ...first, name: 'Stale edit' };
+    await savePlan(store, first, randomUUID, 'manual', original, snapshot.length);
+    const committed = await store.listEvents();
+    await assert.rejects(savePlan(store, second, randomUUID, 'manual', original, snapshot.length), /data changed/);
+    assert.deepEqual(await store.listEvents(), committed);
+    assert.equal(savedPlans(committed)[0].name, 'First edit');
+  } finally { db.close(); }
 });
 
 test('committing uses corrections saved by another client since the last render', async () => {

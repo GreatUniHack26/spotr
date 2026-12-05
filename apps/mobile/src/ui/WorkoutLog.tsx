@@ -1,4 +1,4 @@
-import { defaultExerciseCatalogue, type Exercise, type Projection, type SetRecord } from '@spotr/domain';
+import { defaultExerciseCatalogue, plannedReps, type Exercise, type Projection, type SetRecord } from '@spotr/domain';
 import { exerciseNameKey, exerciseNameMatches, searchExercises } from '@spotr/domain/exerciseLookup';
 import type { CustomEquipment } from '@spotr/domain/loadGuidance';
 import { useEffect, useMemo, useState } from 'react';
@@ -7,6 +7,7 @@ import { useWorkout } from '../App';
 import { openStore } from '../data';
 import { Button, colors, s } from './components';
 import { EquipmentOptions, ExerciseLabel } from './ExerciseLabel';
+import { ExerciseRestPicker } from './ExerciseRestPicker';
 import { exerciseSetRows, historicalTargetWeight, metricsInUnit, nextPlannedWeight, weightText, type WeightUnit } from '../workoutPresentation';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
@@ -26,6 +27,8 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
       <ExerciseLabel key={block.exercise_id} id={block.exercise_id} name={block.exercise_name} labelStyle={[s.heading, s.accent]}
         weight={targetWeight && { ...targetWeight, value: Number(targetWeight.value.toFixed(2)) }} editable={!compact} />
       {!!app.activeTarget && <Text style={s.caption}>{app.activeTarget}</Text>}
+      {!compact && <ExerciseRestPicker key={block.id} exerciseName={block.exercise_name} restSeconds={block.restSeconds}
+        disabled={app.disabled} onChange={seconds => { void app.setExerciseRest(block.id, seconds); }} />}
     </View>
     <SetTable state={app.state} exerciseId={block.exercise_id} unit={app.preferences?.weightUnit ?? 'kg'} compact={compact} />
     {!compact && <QuickSet key={block.id} />}
@@ -61,7 +64,7 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
     {!compact && <Text style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight ? `${weightText(prior.weight.value)} ${unit}` : '—'} × ${prior.reps ?? '—'}` : '—'}</Text>}
     <Text accessibilityLabel={weight ? `${weightText(weight.value)} ${unit}` : undefined} style={[s.body, s.numbers, styles.metric]}>{weight ? weightText(weight.value) : '—'}</Text>
-    <Text style={[s.body, s.numbers, styles.metric]}>{planned ? record.targets.find(target => target.code === 'reps')?.value ?? '—' : reps}</Text>
+    <Text style={[s.body, s.numbers, styles.metric]}>{planned ? plannedReps(record) : reps}</Text>
     <Text accessibilityLabel={planned ? 'Planned set' : record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{planned ? '○' : record.review_state === 'check_me' ? '?' : '✓'}</Text>
   </Animated.View>;
 }

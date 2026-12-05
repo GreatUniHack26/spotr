@@ -20,6 +20,7 @@ export function workoutActivity(state: Projection | null, listening: string, uni
   return {
     workoutId: state.streamId,
     exercise: block?.exercise_name ?? 'Workout',
+    ...(state.nextExercise && { nextExercise: state.nextExercise.exercise_name }),
     lastSet,
     setCount: sets.length,
     listening,
