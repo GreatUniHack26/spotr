@@ -91,6 +91,7 @@ const warmupWords = '(?:warm[-\\s]?ups?|warming\\s+up)';
 const warmupMention = new RegExp(`\\b${warmupWords}\\b`, 'gi');
 const warmupPreface = new RegExp(`^\\s*after\\s+(?:(?:my|the|a)\\s+)?${warmupWords}\\b(?:\\s*[,;:]\\s*|\\s+(?=(?:i|we|log|record|actually|no|correct|change|make|update|that was)\\b))`, 'i');
 const warmupAside = new RegExp(`\\bafter (?:(?:my|the|a|i) )?${warmupWords}$`, 'i');
+const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/;
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
@@ -190,7 +191,11 @@ export function parseCommandResult(
     const scores = scored.slice(start, end).map(word => word.confidence);
     return scores.length && scores.every((value): value is number => value !== null) ? Math.min(...scores) : null;
   };
-  const correction = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/.test(request);
+  const separator = transcript.text.search(/[,;:]/);
+  const prefaceEnd = preface?.length ?? (separator >= 0 &&
+    !tokens(transcript.text.slice(0, separator)).some(startsNumber) ? separator + 1 : 0);
+  const correction = correctionMarker.test(request) || (prefaceEnd > 0 &&
+    correctionMarker.test(normalizeRequest(tokens(transcript.text.slice(prefaceEnd)).join(' '))));
   if (correction && ordinalSet.test(request)) return unclear;
   const named = correction ? undefined : findLogExercises(words, catalogue);
   const permitsBareCount = named?.options.every(exercise => exercise.repBased !== false) ?? true;
