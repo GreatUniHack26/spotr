@@ -39,8 +39,8 @@ export default function Settings() {
     </View>
     <View style={s.divider} />
     <View style={s.gap}>
-      <Text style={s.muted}>Start listening, then say “{app.wakePhrase}” before each command. Spotr tries on-device speech first, then ElevenLabs if enabled and supported.</Text>
-      <Text style={s.caption}>Only commands after the wake phrase are acted on. If cloud listening is active, audio streams before the wake phrase.</Text>
+      <Text style={s.muted}>{app.handsFree ? `Start listening, then say “${app.wakePhrase}” before each message.` : 'Tap the microphone and say your message. You can include your wake phrase.'}</Text>
+      <Text style={s.caption}>{app.handsFree ? 'Only messages after the wake phrase are acted on. If cloud listening is active, audio streams before the wake phrase.' : 'Spotr tries on-device speech first, then ElevenLabs if enabled and supported.'}</Text>
       <BackgroundListeningSettings />
       <Text style={s.body}>Wake phrase</Text>
       <TextInput style={s.input} value={app.wakeInput} onChangeText={app.setWakeInput} maxLength={60} autoCorrect={false}

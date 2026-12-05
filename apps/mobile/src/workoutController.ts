@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, shouldRequireActivation, type Preferences } from './ui/preferences';
 import { feedback as hapticFeedback, setHapticsEnabled } from './ui/haptics';
-import { continuousVoiceEntry } from './ui/voiceEntry';
+import { continuousVoiceEntry, singleCommandTranscript } from './ui/voiceEntry';
 import { isWakePhraseDraftValid } from './ui/wakePhraseDraft';
 import type { VoiceCheckResult } from './voice/check';
 import type { PermissionKind, VoicePermission } from './voice/permissions';
@@ -573,7 +573,7 @@ export function useWorkoutController(openVoice?: () => void) {
     try {
       const result = await session.stop();
       if (generation !== voiceGeneration.current) return;
-      if (result) await handle(result, 'voice');
+      if (result) await handle(singleCommandTranscript(result, wakePhrase), 'voice');
       else setStatus('No speech recognized. Try again or type a command.');
     } catch (error) {
       if (generation === voiceGeneration.current) setStatus(message(error));
@@ -789,7 +789,8 @@ export function useWorkoutController(openVoice?: () => void) {
           return transcribeAudio(settings, uri);
         },
         deleteAudio,
-        result => {
+        raw => {
+          const result = singleCommandTranscript(raw, wakePhrase);
           if (!waitingForConfirm.current && (parseWorkingWeight(result.text, weightUnit, !!previous) ||
             workoutConversation(result.text, planDraft.current, state?.activeBlock, coachFocus.current, coachHistory, weightUnit))) return false;
           const command = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', parsePrior);
