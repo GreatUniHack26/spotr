@@ -38,6 +38,18 @@ test('each split produces a full routine with working range or failure sets and 
   }
 });
 
+test('adding a numbered day while drafting does not edit a saved routine', async () => {
+  const { store, uuid, events } = memory();
+  await savePlan(store, routinePreset('Full body', 'Rep range'), uuid, 'manual');
+  const draft = planConversation('Create a one day plan called Strength', null, catalogue).draft;
+  const text = 'Add day 1 with bench press 3x8';
+  assert.equal(routineConversation(text, savedPlans(events), catalogue, null, true), null);
+  const reply = planConversation(text, draft, catalogue);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.name, 'Strength');
+  assert.equal(reply.plan.days[0].exercises[0].sets, 3);
+});
+
 test('the bot suggests a complete routine; rest choices do not swallow workout logging', () => {
   const suggestion = routineConversation('Suggest a PPL routine with two sets to failure', [], catalogue, null);
   assert.equal(suggestion.kind, 'preview');
