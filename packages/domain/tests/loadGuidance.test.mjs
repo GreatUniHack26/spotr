@@ -30,7 +30,7 @@ test('expresses barbell plate totals per side, including inexact and bar-only ta
   assert.equal(loadGuidance(['barbell'], 45, 'kg').text, '20 kg bar + 10 kg + 2.5 kg per side');
   assert.equal(loadGuidance(['barbell'], 135, 'lb').text, '45 lb bar + 45 lb per side');
   assert.equal(loadGuidance(['barbell'], 20, 'kg').text, '20 kg bar only');
-  assert.match(loadGuidance(['barbell'], 42, 'kg').text, /42 kg target · closest available: 42.5 kg/);
+  assert.match(loadGuidance(['barbell'], 42, 'kg').text, /42 kg target · nearest with standard plates: 42.5 kg/);
   assert.match(loadGuidance(['barbell'], 15, 'kg').text, /lighter than the 20 kg bar/);
 });
 
@@ -44,6 +44,13 @@ test('stored equipment overrides the default and Smith never assumes a bar weigh
   const squat = defaultExerciseCatalogue.find(exercise => exercise.name === 'Barbell Squat');
   assert.deepEqual(exerciseEquipment[smith.id], ['smith_machine']);
   assert.deepEqual(exerciseEquipment[squat.id], ['barbell']);
+});
+
+test('distinguishes a Smith machine target from the nearest standard-plate setup', () => {
+  assert.deepEqual(loadGuidance(['smith_machine'], 61, 'kg'), {
+    text: '61 kg target · nearest with standard plates: 60 kg · Smith machine · 25 kg + 5 kg per side (bar not counted)',
+    speech: 'The target is 61 kilos. The nearest load with standard plates is 60 kilos. On the Smith machine, load 1 plate at 25 kilos and 1 plate at 5 kilos per side. Bar weight is not counted.',
+  });
 });
 
 test('extracts equipment from explicit exercise phrases without guessing', () => {

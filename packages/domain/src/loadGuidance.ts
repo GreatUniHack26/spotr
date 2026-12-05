@@ -63,8 +63,8 @@ export function loadGuidance(equipment: readonly string[], target: number, unit:
     remaining -= count * plate;
   }
   const exact = Math.abs(target - closest) < 1e-6;
-  const prefix = exact ? '' : `${weight} target · closest available: ${closest} ${unit} · `;
-  const speechPrefix = exact ? '' : `Closest with standard plates is ${closest} ${unitSpoken}. `;
+  const prefix = exact ? '' : `${weight} target · nearest with standard plates: ${closest} ${unit} · `;
+  const speechPrefix = exact ? '' : `The target is ${spoken}. The nearest load with standard plates is ${closest} ${unitSpoken}. `;
   if (!bySide.length && smithPlatesOnly) return {
     text: `${prefix}Smith machine · no plates (bar not counted)`,
     speech: `${speechPrefix}Leave the Smith machine unloaded. Bar weight is not counted.`,
