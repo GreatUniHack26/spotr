@@ -114,17 +114,23 @@ function findDayIndex(names: readonly string[], name: string, key = (value: stri
 }
 
 const editFiller = '(?:please|thanks|thank\\s+you|now|for\\s+me)';
-const leadingEditFillers = new RegExp(`^(?:${editFiller}(?:[\\s,;:.!?]+|$))+`, 'i');
-const trailingEditFillers = new RegExp(`(?:(?:^|[\\s,;:.!?]+)${editFiller})+[\\s,;:.!?]*$`, 'i');
-const stripEditFillers = (text: string) => text.trim().replace(leadingEditFillers, '').replace(trailingEditFillers, '');
-const exerciseReference = (name: string) => stripEditFillers(stripEditFillers(name).replace(/^exercise\s+/i, ''));
+const leadingEditFiller = new RegExp(`^${editFiller}(?:[\\s,;:.!?]+|$)`, 'i');
+const trailingEditFiller = new RegExp(`(?:^|[\\s,;:.!?]+)${editFiller}[\\s,;:.!?]*$`, 'i');
+function editReferences(text: string) {
+  const references = new Set([text.trim()]);
+  for (const reference of references) {
+    references.add(reference.replace(trailingEditFiller, ''));
+    references.add(reference.replace(leadingEditFiller, ''));
+  }
+  return [...references];
+}
+const stripEditFillers = (text: string) => editReferences(text.trim()).at(-1) ?? '';
+const exerciseReference = (name: string) => name.replace(/^exercise\s+/i, '');
 const exerciseKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const exerciseModifier = /^(?:incline[ds]?|decline[ds]?|flat|seated|standing|lying|kneeling|assisted|weighted|bodyweight|barbells?|dumbbells?|kettlebells?|cables?|machine|smith|front|back|wide|narrow|neutral|close|reverse|grip|unilateral|single|alternating|arms?|legs?)$/;
 const dumbbellPress = /^(?:dumbbell|db) press$/i;
 
 function routineExerciseMatches(days: WorkoutPlan['days'], name: string) {
-  const key = exerciseKey(exerciseReference(name));
-  if (!key) return [];
   const entries = days.flatMap(day => day.exercises.map(item => ({ day, item })));
   const find = (query: string) => {
     const queryTokens = new Set(query.split(' '));
@@ -151,8 +157,12 @@ function routineExerciseMatches(days: WorkoutPlan['days'], name: string) {
     }
     return matches;
   };
-  const matches = find(key);
-  return matches.length || !dumbbellPress.test(key) ? matches : find('dumbbell bench');
+  const keys = editReferences(exerciseReference(name)).map(reference => exerciseKey(exerciseReference(reference))).filter(Boolean);
+  for (const key of keys) {
+    const matches = find(key);
+    if (matches.length) return matches;
+  }
+  return keys.some(key => dumbbellPress.test(key)) ? find('dumbbell bench') : [];
 }
 
 export function routineRemovalReply(raw: string, removal: RoutineRemoval): Reply | null {
@@ -203,7 +213,8 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
       '3 sets of 8–12 reps per exercise. You can also say “two sets to failure”.';
     return { kind: 'preview', plan, text: `${exercises}. ${choice} ${restPrompt}` };
   }
-  const editText = stripEditFillers(text);
+  let editText = text;
+  while (leadingEditFiller.test(editText)) editText = editText.replace(leadingEditFiller, '');
   if (/^move on\b/i.test(editText)) return null;
 
   const command = /^(add|remove|swap|move|(?:set|change) (?:reps|rest|sets)(?: for)?)\b\s+(.+)$/i.exec(editText);
@@ -211,12 +222,17 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   const verb = command[1].toLowerCase();
   let detail = command[2].trim(), requestedRoutine: string | undefined, dayName: string | undefined;
   const routineSuffix = routineEditReference.exec(detail);
-  if (routineSuffix) { requestedRoutine = routineSuffix[1] ?? routineSuffix[2]; detail = detail.slice(0, routineSuffix.index); }
+  if (routineSuffix) {
+    requestedRoutine = routineSuffix[1] ?? routineSuffix[2];
+    detail = detail.slice(0, routineSuffix.index);
+  }
   const daySuffix = /\s+(?:to|on|in)\s+day\s+(.+)$/i.exec(detail);
   if (daySuffix) { dayName = daySuffix[1]; detail = detail.slice(0, daySuffix.index); }
   if (verb === 'add' && !routineSuffix && !dayName) {
-    const workoutSet = parseCommandResult({ text: editText }, catalogue);
-    if (workoutSet && 'intent' in workoutSet && workoutSet.intent.kind === 'log') return null;
+    for (const reference of editReferences(editText)) {
+      const workoutSet = parseCommandResult({ text: reference }, catalogue);
+      if (workoutSet && 'intent' in workoutSet && workoutSet.intent.kind === 'log') return null;
+    }
   }
   if (drafting && !routineSuffix && verb === 'add' && /^day\s+\d+\b/i.test(normalizeNumbers(detail))) return null;
   const addedSet = verb === 'add' ? singleSetEdit.exec(detail) : null;
@@ -227,11 +243,25 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   const setChange = setCount === undefined ? null : setRequest;
   const dayChange = /^day\s+(.+)$/i.exec(detail);
   const resolve = (name: string) => {
-    name = exerciseReference(name);
-    if (dumbbellPress.test(name)) name = 'dumbbell bench';
-    const found = parseCommandResult({ text: `start ${name}` }, catalogue);
-    return found && 'intent' in found && found.intent.kind === 'start' && found.intent.exercise?.repBased !== false ?
-      found.intent.exercise : undefined;
+    for (const reference of editReferences(exerciseReference(name))) {
+      const normalized = exerciseReference(reference);
+      const key = exerciseKey(normalized);
+      if (!key) continue;
+      const exact = catalogue.find(exercise => exerciseKey(exercise.name) === key);
+      if (exact) return exact.repBased === false ? undefined : exact;
+      const aliases = new Map<string, Exercise>();
+      for (const exercise of catalogue) {
+        const label = exerciseKey(exercise.name);
+        if (!aliases.has(label) && exercise.aliases.some(alias => exerciseKey(alias) === key)) aliases.set(label, exercise);
+      }
+      if (aliases.size) {
+        const alias = aliases.values().next().value;
+        return aliases.size === 1 && alias?.repBased !== false ? alias : undefined;
+      }
+      if (dumbbellPress.test(normalized)) {
+        return catalogue.find(exercise => exerciseKey(exercise.name) === 'dumbbell bench press' && exercise.repBased !== false);
+      }
+    }
   };
   const addition = /^(.+?)(?:\s+(\d+)\s*(?:[x×]|sets?(?:\s+of|\s*,)?)\s*(\d+(?:\s*(?:-|–|to)\s*\d+)?(?:\s+reps?)?|(?:to\s+)?failure))?$/i;
   const additionParts = (value: string) => {
@@ -246,8 +276,11 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     if (verb === 'remove' && (!plans.length || (!resolve(detail) &&
         !plans.some(plan => routineExerciseMatches(editablePlan(plan, catalogue).days, detail).length)))) return null;
   }
+  const references = requestedRoutine ? editReferences(requestedRoutine) : [];
+  const named = references.filter(Boolean).map(name => namedRoutines(plans, name)).find(matches => matches.length);
+  if (!named && routineSuffix?.[1] && references.includes('')) requestedRoutine = undefined;
   if (!requestedRoutine && plans.length > 1) return say('Which routine? Add “in routine” and its name to your request.');
-  const matches = requestedRoutine ? plans.filter(plan => plan.name.toLowerCase() === requestedRoutine.toLowerCase()) : plans;
+  const matches = named ?? (requestedRoutine ? [] : plans);
   if (matches.length > 1) return say('More than one routine has that name. Rename one in Routines first.');
   const prior = matches[0];
   if (!prior) return say(requestedRoutine ? `No routine named “${requestedRoutine}”.` : 'Create a routine before editing it.');
@@ -258,10 +291,12 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   });
 
   const addExercise = (value: string) => {
-    const parts = additionParts(value);
-    const exercise = resolve(parts.name);
-    const target = routineTarget(parts.target);
-    return exercise && target ? { exercise, sets: parts.sets, ...target, restSeconds: defaultRestSeconds } : undefined;
+    for (const reference of editReferences(value)) {
+      const parts = additionParts(reference);
+      const exercise = resolve(parts.name);
+      const target = routineTarget(parts.target);
+      if (exercise && target) return { exercise, sets: parts.sets, ...target, restSeconds: defaultRestSeconds };
+    }
   };
   if (verb === 'add' && dayChange) {
     const [, name, exercise] = /^(.+?)\s+with\s+(.+)$/i.exec(dayChange[1]) ?? [];
@@ -270,7 +305,10 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     plan.days.push({ name, exercises: [item] });
     return save();
   }
-  const findDay = (name: string) => plan.days[findDayIndex(plan.days.map(day => day.name), name)];
+  const findDay = (name: string) => {
+    const names = plan.days.map(day => day.name);
+    return editReferences(name).map(reference => plan.days[findDayIndex(names, reference)]).find(Boolean);
+  };
   if (verb === 'remove' && dayChange) {
     const day = findDay(dayChange[1]);
     if (!day) return say('No matching day in that routine.');
@@ -279,7 +317,7 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     return confirmRemoval(day.name);
   }
   if (verb === 'move' && dayChange) {
-    const move = /^(.+?)\s+to (?:position\s+)?(\d+)$/i.exec(normalizeNumbers(dayChange[1]));
+    const move = /^(.+?)\s+to (?:position\s+)?(\d+)$/i.exec(normalizeNumbers(stripEditFillers(dayChange[1])));
     const day = move && findDay(move[1]);
     const position = move ? Number(move[2]) - 1 : -1;
     if (!day || position < 0 || position >= plan.days.length) return say('Say “move day 2 to position 1” with positions in the routine.');
@@ -298,12 +336,17 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     day.exercises.push(item);
     return save();
   }
+  const days = targetedDay ? [targetedDay] : plan.days;
+  const swapPairs = verb === 'swap' ? [...detail.matchAll(/\s+(?:for|with)(?=\s)/gi)].map(marker =>
+    [detail, detail.slice(0, marker.index), detail.slice(marker.index + marker[0].length).trim()]) : [];
+  const swapPair = swapPairs.find(([, name, replacement]) =>
+    routineExerciseMatches(days, name).length && resolve(replacement)) ?? swapPairs[0];
   const valueFirst = /^(?:set|change)\b/.test(verb) ? /^to\s+(.+?)\s+for\s+(.+)$/i.exec(detail) : null;
   const pair = valueFirst ? [valueFirst[0], valueFirst[2], valueFirst[1]] :
-    verb === 'swap' ? /^(.+?)\s+(?:for|with)\s+(.+)$/i.exec(detail) :
+    verb === 'swap' ? swapPair :
     /^(?:set|change|move)\b/.test(verb) ? /^(.+?)\s+to\s+(.+)$/i.exec(detail) : null;
   const exerciseName = setChange ? setChange[2] ?? setChange[3] : pair?.[1] ?? detail;
-  const candidates = routineExerciseMatches(targetedDay ? [targetedDay] : plan.days, exerciseName);
+  const candidates = routineExerciseMatches(days, exerciseName);
   if (!candidates.length) return say(`No matching exercise ${targetedDay ? 'on that day' : 'in that routine'}. Use its full name.`);
   if (candidates.length > 1) return say(`Which exercise? Matches: ${candidates.map(({ day, item }) =>
     `${item.exercise.name} on ${day.name}`).join(', ')}.`);
@@ -327,20 +370,21 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     if (!replacement) return say('Say “swap” followed by the old exercise and “for” the new exercise.');
     item.exercise = replacement;
   } else if (verb === 'move') {
-    const position = Number(normalizeNumbers(pair?.[2].replace(/^position\s+/i, '') ?? '')) - 1;
+    const position = Number(normalizeNumbers(stripEditFillers(pair?.[2] ?? '').replace(/^position\s+/i, ''))) - 1;
     if (!Number.isInteger(position) || position < 0 || position >= day.exercises.length) return say('Choose a position on that day.');
     day.exercises.splice(index, 1);
     day.exercises.splice(position, 0, item);
   } else if (verb.includes('reps')) {
-    const target = pair && routineTarget(pair[2]);
+    const target = pair && routineTarget(stripEditFillers(pair[2]));
     if (!target) return say('Choose a rep count, a range like 8–12, or failure.');
     Object.assign(item, target);
   } else if (verb.includes('rest')) {
-    const rest = pair && (/^(?:none|off|skip)$/i.test(pair[2]) ? null : restDuration(pair[2]));
+    const value = stripEditFillers(pair?.[2] ?? '');
+    const rest = pair && (/^(?:none|off|skip)$/i.test(value) ? null : restDuration(value));
     if (rest === undefined || !pair) return say('Choose a rest duration, like 90 seconds, or say “none”.');
     item.restSeconds = rest ?? undefined;
   } else if (verb.includes('sets')) {
-    item.sets = Number(normalizeNumbers(pair?.[2].replace(/\s+sets?$/i, '') ?? ''));
+    item.sets = Number(normalizeNumbers(stripEditFillers(pair?.[2] ?? '').replace(/\s+sets?$/i, '')));
   }
   return save();
 }

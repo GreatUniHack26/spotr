@@ -438,6 +438,32 @@ test('routine edit exercise references ignore leading and trailing politeness', 
   assert.equal(add.plan.days[0].exercises.at(-1).exercise.name, 'Incline Dumbbell Press');
 });
 
+test('existing routine and exercise names are tried before removing fillers', async () => {
+  const { store, uuid, events } = memory();
+  const exercises = ['Cable Row', 'Cable Row for Me', 'Cable Curl', 'Cable Curl Please'].map(name =>
+    ({ id: name, name, category: 'strength', aliases: [] }));
+  const [row, personalRow, , personalCurl] = exercises;
+  for (const name of ['Strength', 'Strength for Me']) {
+    await savePlan(store, { name, days: [{ name: 'Upper',
+      exercises: [row, personalRow].map(exercise => ({ exercise, sets: 3, reps: 8 })),
+    }] }, uuid, 'manual');
+  }
+  const plans = savedPlans(events);
+  const edit = text => routineConversation(text, plans, exercises, null);
+  for (const suffix of ['', ' please']) {
+    const rest = edit(`Set rest to 90 seconds for Cable Row for Me in routine Strength for Me${suffix}`);
+    assert.equal(rest?.kind, 'save', suffix);
+    assert.equal(rest.prior.name, 'Strength for Me');
+    assert.deepEqual(rest.plan.days[0].exercises.map(item => item.restSeconds), [undefined, 90]);
+  }
+  const removal = edit('Remove Cable Row for Me please in routine Strength');
+  assert.equal(removal?.kind, 'confirm');
+  assert.deepEqual(removal.plan.days[0].exercises.map(item => item.exercise.name), [row.name]);
+  const swap = edit('Swap Cable Row for Me for Cable Curl Please in routine Strength');
+  assert.equal(swap?.kind, 'save');
+  assert.deepEqual(swap.plan.days[0].exercises.map(item => item.exercise.name), [row.name, personalCurl.name]);
+});
+
 test('chat edits persist on the same routine streams and cover routine editor operations', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, planConversation('Make a one-day plan named Strength: day 1 bench press 3x8 and squat 3x8', null, catalogue).plan,
