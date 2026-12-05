@@ -46,7 +46,7 @@ export default function SettingsScreen() {
         <Toggle title="Cloud backup" detail="ElevenLabs speech recognition" value={app.cloud} disabled={locked}
           onValueChange={app.setCloud} accessibilityLabel="Enable ElevenLabs voice" />
         <Text style={styles.detail}>{app.cloud
-          ? 'Audio is sent to ElevenLabs while cloud listening is active, including before the wake phrase. Your workout log stays on this device.'
+          ? 'Audio is sent to ElevenLabs while cloud listening is active, including before the wake phrase.'
           : 'Spotr uses on-device speech first. Cloud backup is optional.'}</Text>
         {app.cloud && <>
           {!!app.cloudIssue && <Text role="status" style={styles.detail}>{app.cloudIssue}</Text>}
@@ -83,7 +83,7 @@ export default function SettingsScreen() {
     <Section title="App">
       <View style={styles.card}>
         <View style={styles.field}><Text style={styles.label}>Your data</Text>
-          <Text style={styles.detail}>Workouts are saved on this device. Removing app data deletes them.</Text>
+          <Text style={styles.detail}>Saved on this device first, with automatic background sync when available. Removing app data deletes the local copy.</Text>
         </View>
         <View style={styles.divider} />
         <Link href="/onboarding" asChild><Pressable style={styles.link}>

@@ -112,6 +112,25 @@ class PushBatch(BaseModel):
     streams: list[Stream] = Field(max_length=MAX_BATCH)
     exercises: list[Exercise] = Field(max_length=MAX_BATCH)
     events: list[dict[str, Any]] = Field(max_length=MAX_BATCH)
+    equipment_preferences: list["EquipmentPreference"] = Field(default_factory=list, max_length=MAX_BATCH)
+
+
+class SmithBarWeight(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: float = Field(ge=0, le=100)
+    unit: Literal["kg", "lb"]
+
+
+class ExerciseEquipment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    equipment: Literal["barbell", "dumbbell", "kettlebell", "machine", "cable", "bodyweight", "smith_machine"]
+    smithBarWeight: SmithBarWeight | None = None
+
+
+class EquipmentPreference(Row):
+    exercise_id: UUID
+    revision: int = Field(strict=True, ge=1, le=MAX_CLOCK)
+    preference: ExerciseEquipment | None
 
 
 class PullCursor(BaseModel):
@@ -157,7 +176,7 @@ class SyncRepository:
             yield connection
 
     def push(self, user_id: UUID, batch: PushBatch) -> dict[str, Any]:
-        if any(row.owner_id != user_id for row in [*batch.streams, *batch.exercises]):
+        if any(row.owner_id != user_id for row in [*batch.streams, *batch.exercises, *batch.equipment_preferences]):
             raise SyncConflict("Metadata owner does not match the authenticated user.")
         accepted: list[UUID] = []
         duplicates: list[UUID] = []
@@ -176,6 +195,21 @@ class SyncRepository:
         valid.sort(key=lambda event: (event.lamport, event.device_id, event.device_sequence, event.id))
         with self.transaction(user_id) as connection:
             connection.execute("INSERT INTO users (id, display_name) VALUES (%s, 'Athlete') ON CONFLICT DO NOTHING", (user_id,))
+            if batch.equipment_preferences:
+                connection.execute("INSERT INTO user_preferences (owner_id) VALUES (%s) ON CONFLICT DO NOTHING", (user_id,))
+                row = connection.execute(
+                    "SELECT settings FROM user_preferences WHERE owner_id = %s FOR UPDATE", (user_id,),
+                ).fetchone()
+                if row is None:
+                    raise SyncConflict("Preferences owner is unavailable.")
+                stored = row["settings"].get("exercise_equipment", {})
+                for preference in batch.equipment_preferences:
+                    key = str(preference.exercise_id)
+                    prior = stored.get(key)
+                    if prior is None or (preference.revision, str(preference.id)) > (prior["revision"], prior["id"]):
+                        stored[key] = preference.model_dump(mode="json")
+                connection.execute("UPDATE user_preferences SET settings = jsonb_set(settings, '{exercise_equipment}', %s) "
+                                   "WHERE owner_id = %s", (Jsonb(stored), user_id))
             for stream in batch.streams:
                 connection.execute(
                     "INSERT INTO streams (id, owner_id, kind, created_at) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
@@ -293,6 +327,9 @@ class SyncRepository:
                 f"SELECT {EXERCISE_COLUMNS} FROM exercises WHERE owner_id = %s AND id = ANY(%s)",
                 (user_id, list({id_ for event in events for id_ in exercise_ids(event["payload"])})),
             ).fetchall()
+            preferences = connection.execute(
+                "SELECT settings->'exercise_equipment' AS equipment FROM user_preferences WHERE owner_id = %s", (user_id,),
+            ).fetchone() if len(rows) <= limit else None
         if events:
             last = events[-1]
             marker = PullCursor(
@@ -301,5 +338,6 @@ class SyncRepository:
             )
         return {
             "streams": streams, "exercises": exercises, "events": events, "has_more": len(rows) > limit,
+            "equipment_preferences": list((preferences["equipment"] or {}).values()) if preferences else [],
             "next_cursor": marker.model_dump_json() if marker else None, "server_time": datetime.now(UTC),
         }

@@ -77,7 +77,7 @@ test('Routines back and Voice buttons have at least 48×48 layout targets', () =
     if (Array.isArray(node)) {
       for (const child of node) yield* controls(child);
     } else if (node?.props) {
-      if (typeof node.type === 'function' && node.type.name === 'VoiceControls') {
+      if (typeof node.type === 'function' && node.type !== web.Pressable && ['VoiceControls', 'Pressable'].includes(node.type.name)) {
         yield* controls(node.type(node.props));
         return;
       }

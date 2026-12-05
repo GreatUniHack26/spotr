@@ -1,5 +1,5 @@
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useWorkout } from '../App';
@@ -11,8 +11,16 @@ import { canOpenWorkout } from '../ui/preferences';
 import { RestCountdown } from '../ui/RestCountdown';
 import { CurrentExercise } from '../ui/WorkoutLog';
 import { exerciseSetSummary, weightText } from '../workoutPresentation';
-import { MotionPressable as Pressable } from '../ui/motion';
+import { MotionPressable } from '../ui/motion';
 import { ControlIcon } from '../ui/ControlIcon';
+
+function Pressable(props: ComponentProps<typeof MotionPressable>) {
+  return <MotionPressable {...props} onPointerDown={event => {
+    // Keep the composer layout stable until the pointer activates its target.
+    if (Platform.OS === 'web') event.preventDefault();
+    props.onPointerDown?.(event);
+  }} />;
+}
 
 export default function VoiceSession() {
   const app = useWorkout();
@@ -30,6 +38,7 @@ function VoiceControls({ app, preferences }: {
   const [leaving, setLeaving] = useState(false);
   const [details, setDetails] = useState(false);
   const [typing, setTyping] = useState(false);
+  const composer = useRef<ComponentRef<typeof TextInput>>(null);
   const stop = useRef(app.endVoice);
   useEffect(() => { stop.current = app.endVoice; }, [app.endVoice]);
   useFocusEffect(useCallback(() => () => { void stop.current(); }, []));
@@ -39,6 +48,11 @@ function VoiceControls({ app, preferences }: {
   const block = app.state?.activeBlock;
   const summary = app.state && block ? exerciseSetSummary(app.state, block.exercise_id, preferences.weightUnit) : null;
   const metrics = summary?.latest;
+  function toggleVoice() {
+    composer.current?.blur();
+    setTyping(false);
+    void (recording ? app.stopVoice() : app.startVoice());
+  }
   async function leave() {
     setLeaving(true);
     await app.endVoice();
@@ -57,7 +71,7 @@ function VoiceControls({ app, preferences }: {
       </View>
       <View style={styles.center}>
         {!typing && <>
-        <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Pause voice agent' : 'Start voice agent'} disabled={leaving || app.voiceDisabled} onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={{ width: '100%', minWidth: 48, minHeight: 48 }}><VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Pause voice agent' : 'Start voice agent'} disabled={leaving || app.voiceDisabled} onPress={toggleVoice} style={{ width: '100%', minWidth: 48, minHeight: 48 }}><VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} /></Pressable>
         {!!block && <Pressable accessibilityRole="button" accessibilityLabel="Show current exercise sets" onPress={() => setDetails(!details)} style={styles.exercise}>
           <Text style={styles.exerciseName}>{block.exercise_name}</Text>
           <Text style={[s.caption, s.numbers]}>{metrics ? `${metrics.weight ? `${weightText(metrics.weight.value)} ${metrics.weight.unit} · ` : ''}${metrics.reps} reps` : summary?.planned ? `${summary.planned} planned` : '0 sets'}  {details ? '⌃' : '⌄'}</Text>
@@ -82,13 +96,13 @@ function VoiceControls({ app, preferences }: {
         </View>}
         <View style={styles.actions}>
           <Glass radius={999} style={[styles.inputPill, typing && styles.inputFocused]}>
-            <TextInput accessibilityLabel="Message spotr" placeholder="Message" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
+            <TextInput ref={composer} accessibilityLabel="Message spotr" placeholder="Message" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
               onFocus={() => { setTyping(true); setDetails(false); if (recording && !app.pending) void app.switchToChat(); }} onBlur={() => setTyping(false)} editable={!starting && !processing}
               onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" allowFontScaling style={styles.input} />
             {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={app.pending ? starting || processing : app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><ControlIcon name="send" color={colors.ink} /></Pressable>}
           </Glass>
           <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Mute microphone' : 'Start listening'} accessibilityState={{ selected: recording, disabled: leaving || app.voiceDisabled }} disabled={leaving || app.voiceDisabled}
-            onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={[styles.circle, styles.mic, recording && styles.activeMic]}>
+            onPress={toggleVoice} style={[styles.circle, styles.mic, recording && styles.activeMic]}>
             {recording ? <ControlIcon name="pause" color={colors.ink} /> : <VoiceWave size={22} busy={starting || processing} />}
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="End voice session" disabled={leaving} onPress={() => { void leave(); }} style={[styles.circle, styles.end]}><ControlIcon name="close" /></Pressable>
