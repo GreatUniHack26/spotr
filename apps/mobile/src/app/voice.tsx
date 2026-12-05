@@ -13,6 +13,15 @@ import { exerciseSetRows, metricsInUnit, weightText } from '../workoutPresentati
 
 export default function VoiceSession() {
   const app = useWorkout();
+  if (!app.preferences) return <Screen><Text style={s.muted}>Loading…</Text></Screen>;
+  if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
+  return <VoiceControls app={app} preferences={app.preferences} />;
+}
+
+function VoiceControls({ app, preferences }: {
+  app: ReturnType<typeof useWorkout>;
+  preferences: NonNullable<ReturnType<typeof useWorkout>['preferences']>;
+}) {
   const { height } = useWindowDimensions();
   const [leaving, setLeaving] = useState(false);
   const [details, setDetails] = useState(false);
@@ -20,14 +29,12 @@ export default function VoiceSession() {
   const stop = useRef(app.endVoice);
   useEffect(() => { stop.current = app.endVoice; }, [app.endVoice]);
   useEffect(() => () => { void stop.current(); }, []);
-  if (!app.preferences) return <Screen><Text style={s.muted}>Loading…</Text></Screen>;
-  if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
   const recording = app.phase === 'recording';
   const starting = app.phase === 'starting';
   const processing = app.phase === 'busy';
   const block = app.state?.activeBlock;
   const latest = app.state && block ? exerciseSetRows(app.state, block.exercise_id).at(-1) : undefined;
-  const metrics = latest ? metricsInUnit(latest.record, app.preferences.weightUnit) : null;
+  const metrics = latest ? metricsInUnit(latest.record, preferences.weightUnit) : null;
   async function leave() {
     setLeaving(true);
     await app.endVoice();
@@ -76,7 +83,7 @@ export default function VoiceSession() {
         </View>
         <View style={s.spread}>
           <Text style={s.caption}>{app.cloud ? 'Cloud fallback enabled' : 'On-device voice'}</Text>
-          <Pressable accessibilityRole="button" onPress={app.toggleFeedback} style={styles.sound}><Text style={s.caption}>Sound {app.preferences.feedbackEnabled ? 'on' : 'off'}</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={app.toggleFeedback} style={styles.sound}><Text style={s.caption}>Sound {preferences.feedbackEnabled ? 'on' : 'off'}</Text></Pressable>
         </View>
       </View>
     </KeyboardAvoidingView>

@@ -613,6 +613,7 @@ export function useWorkoutController(openVoice?: () => void) {
   useWorkoutNative({
     state, phase, listeningSessionStarted, weightUnit: preferences?.weightUnit ?? 'kg',
     shortcutReady: Boolean(workout && workoutAccess && wakeReady),
+    shortcutBlockedByActivation: activationRequired && preferences?.activated === false,
     stopListening: endVoice,
     async onStartWorkoutIntent() {
       if (!workout || !workoutAccess || busy.current || pending) return;

@@ -19,6 +19,7 @@ test('activation posts the normalized key and device ID to the configured API', 
 test('invalid input and an insecure or missing build URL never make a request', async t => {
   const fetch = t.mock.method(globalThis, 'fetch');
   assert.match(await redeemActivationKey(origin, 'bad key', getDeviceId), /Enter the activation key/);
+  assert.match(await redeemActivationKey(origin, 'SPOTR-123', getDeviceId), /Keys look like SPOTR-XXXX-XXXX-XXXX\./);
   assert.match(await redeemActivationKey(undefined, key, getDeviceId), /isn’t configured/);
   assert.match(await redeemActivationKey('http://spotr.example', key, getDeviceId), /isn’t configured/);
   assert.equal(fetch.mock.callCount(), 0);
