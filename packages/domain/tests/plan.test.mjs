@@ -104,3 +104,14 @@ test('referencing my plan when answering for a day preserves the existing draft'
     [[{ ...initial.draft.days[0].exercises[0].target, exercise: initial.draft.days[0].exercises[0].exercise }],
       [{ exercise: squat, sets: 3, reps: 8 }]]);
 });
+
+test('a day answer with exercise targets takes priority over starting the workout', () => {
+  const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
+  assert.match(initial.prompt, /Which exercises.*Day 2/);
+  const text = "Let's do day two with squat 3x8";
+  const reply = turn(text, initial.draft);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.days[1].exercises[0].reps, 8);
+  assert.equal(turn("Let's do day two", initial.draft), null);
+  assert.equal(planAction("Let's do day two").index, 1);
+});

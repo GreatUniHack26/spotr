@@ -69,9 +69,10 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
   }
   if (negated(raw) || (!creating && /^(?:start|begin|switch to|move on to|log|undo|same again|that was)\b/i.test(raw.trim()))) return null;
   if (!creating) {
-    if (planAction(raw)) return null;
+    const action = planAction(raw);
     const isDayCount = !previous?.count && /^\d+[.!]?$/.test(text);
     const isPlanTarget = targetPattern.test(text);
+    if (action && !(action.kind === 'start' && matches.length && isPlanTarget)) return null;
     if (!isDayCount && !isPlanTarget && !matches.length && parseCommandResult({ text: raw }, catalogue)) return null;
   }
   const draft: PlanDraft = previous && !creating ? { ...previous, days: previous.days.map(day => ({
