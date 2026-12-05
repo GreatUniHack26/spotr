@@ -167,27 +167,34 @@ export function compile(
 ): { streamId: string; body: EventBody } {
   const operations: Operation[] = [];
   const streamId = state?.streamId ?? env.uuid();
+  const exercise = intent.kind === 'start' || intent.kind === 'log' ? intent.exercise : undefined;
+  let activeBlock = state?.activeBlock;
+  if (!state && (intent.kind === 'start' || exercise)) {
+    operations.push({ op: 'workout.create', name: 'Workout', notes: '', started_at: env.now, timezone: env.timezone, routine_snapshot: null });
+  }
+  if (exercise && (intent.kind === 'start' || exercise.id !== activeBlock?.exercise_id)) {
+    activeBlock = {
+      id: env.uuid(), exercise_id: exercise.id, exercise_name: exercise.name,
+      category: exercise.category, position: (state?.blocks.at(-1)?.position ?? -1) + 1, group_id: null, notes: '',
+    };
+    operations.push({ op: 'block.put', block: activeBlock });
+  }
   if (intent.kind === 'start') {
-    if (!state) operations.push({ op: 'workout.create', name: 'Workout', notes: '', started_at: env.now, timezone: env.timezone, routine_snapshot: null });
-    if (intent.exercise) operations.push({ op: 'block.put', block: {
-      id: env.uuid(), exercise_id: intent.exercise.id, exercise_name: intent.exercise.name,
-      category: intent.exercise.category, position: (state?.blocks.at(-1)?.position ?? -1) + 1, group_id: null, notes: '',
-    } });
     if (!operations.length) throw new Error('A workout is already active. Say “start” and an exercise name.');
   } else if (intent.kind === 'undo') {
     const target = intent.target === 'set' ? state?.lastSetEventId : state?.lastCommandId;
     if (!target) throw new Error(intent.target === 'set' ? 'There is no set to undo.' : 'There is nothing to undo.');
     return { streamId, body: { event_type: 'undo', target_event_id: target, payload: {} } };
   } else {
-    if (!state?.activeBlock) throw new Error('Start an exercise first.');
-    const previous = lastSet(state);
+    if (!activeBlock) throw new Error('Start an exercise first.');
     if (intent.kind === 'log') {
       operations.push({ op: 'set.put', corrects_event_id: null, set: {
-        id: env.uuid(), block_id: state.activeBlock.id, position: (state.sets.at(-1)?.record.position ?? -1) + 1,
+        id: env.uuid(), block_id: activeBlock.id, position: (state?.sets.at(-1)?.record.position ?? -1) + 1,
         set_type: 'working', status: 'completed', targets: [], actual: measurements(intent.metrics),
         review_state: env.review, performed_at: env.now, notes: '',
       } });
     } else {
+      const previous = lastSet(state);
       if (!previous) throw new Error('There is no set for this exercise yet.');
       if (intent.kind === 'correct') {
         const changed = measurements({ ...metricsFor(previous.record), ...intent.metrics });
@@ -197,7 +204,7 @@ export function compile(
         } });
       } else {
         operations.push({ op: 'set.put', corrects_event_id: null, set: {
-          ...previous.record, id: env.uuid(), position: (state.sets.at(-1)?.record.position ?? -1) + 1,
+          ...previous.record, id: env.uuid(), position: (state?.sets.at(-1)?.record.position ?? -1) + 1,
           performed_at: env.now, review_state: env.review,
         } });
       }

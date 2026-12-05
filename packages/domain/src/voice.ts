@@ -9,7 +9,7 @@ export type Weight = { value: number; unit: Unit };
 export type Metrics = { reps: number; weight?: Weight };
 export type Intent =
   | { kind: 'start'; exercise?: Exercise }
-  | { kind: 'log'; metrics: Metrics }
+  | { kind: 'log'; metrics: Metrics; exercise?: Exercise }
   | { kind: 'correct'; metrics: Partial<Metrics> }
   | { kind: 'same' }
   | { kind: 'undo'; target?: 'set' };
@@ -18,6 +18,7 @@ export type Transcript = { text: string; words?: readonly Word[] };
 export type Parsed = {
   intent: Intent;
   confidence: { reps?: number | null; weight?: number | null };
+  inferredCorrection?: true;
 };
 type AmbiguousExercise = { options: readonly Exercise[] };
 
@@ -58,8 +59,10 @@ function number(words: string[]): number | null {
   return null;
 }
 
-export function parseCommand(transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg'): Parsed | null {
-  const result = parseCommandResult(transcript, catalogue, defaultUnit);
+export function parseCommand(
+  transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg', previous?: Metrics,
+): Parsed | null {
+  const result = parseCommandResult(transcript, catalogue, defaultUnit, previous);
   return result && 'intent' in result ? result : null;
 }
 
@@ -69,8 +72,45 @@ const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ni
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
 const metadataAfter = /^(?:percent(?:age)?|per cent|seconds?|secs?|minutes?|mins?|hours?|hrs?|sets)\b/;
 
+function findLogExercises(words: readonly string[], catalogue: readonly Exercise[]) {
+  const matches: { exercise: Exercise; from: number; to: number; exact: boolean }[] = [];
+  for (const exercise of catalogue) {
+    for (const [index, name] of [exercise.name, ...exercise.aliases].entries()) {
+      const phrase = tokens(name);
+      if (!phrase.length) continue;
+      for (let from = 0; from <= words.length - phrase.length; from++) {
+        if (phrase.every((word, offset) => word === words[from + offset])) {
+          matches.push({ exercise, from, to: from + phrase.length, exact: index === 0 });
+        }
+      }
+    }
+  }
+  const covered = new Set<number>();
+  const options = new Map<string, Exercise>();
+  matches.sort((a, b) => (b.to - b.from) - (a.to - a.from) || Number(b.exact) - Number(a.exact));
+  for (const match of matches) {
+    if (covered.has(match.from) || covered.has(match.to - 1)) continue;
+    for (let i = match.from; i < match.to; i++) covered.add(i);
+    const choices = match.exact ? [match] : matches.filter(other => other.from === match.from && other.to === match.to);
+    for (const { exercise } of choices) {
+      const key = normalizeName(exercise.name);
+      if (!options.has(key)) options.set(key, exercise);
+    }
+  }
+  return { covered, options: [...options.values()] };
+}
+
+function inferCorrection(value: number, previous: Metrics | undefined): 'reps' | 'weight' | null {
+  if (value <= 0) return null;
+  const nearReps = Number.isSafeInteger(value) && previous !== undefined &&
+    Math.abs(value - previous.reps) <= defaultConfidence.repJump;
+  const plausibleWeight = value > 30 || !!previous?.weight &&
+    Math.abs(value - previous.weight.value) <= previous.weight.value * 0.25;
+  return nearReps === plausibleWeight ? null : nearReps ? 'reps' : 'weight';
+}
+
 export function parseCommandResult(
-  transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg',
+  transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg', previous?: Metrics,
 ): Parsed | AmbiguousExercise | null {
   const words = tokens(transcript.text);
   const text = words.join(' ');
@@ -110,17 +150,20 @@ export function parseCommandResult(
   };
   const correction = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/.test(request);
   if (correction && ordinalSet.test(request)) return null;
+  const named = correction ? undefined : findLogExercises(words, catalogue);
   const metrics: Partial<Metrics> = {};
   const confidence: Parsed['confidence'] = {};
   const repsWords = new Set(['rep', 'reps', 'repetitions']);
   const quantities: { from: number; to: number; value: number; unit?: Unit; reps: boolean }[] = [];
   let ignoredMetadata = false;
   for (let from = 0; from < words.length; from++) {
+    if (named?.covered.has(from)) continue;
     if (!/^-?\d|^-?\.\d/.test(words[from]) && !small.includes(words[from]) && !tens.includes(words[from])) continue;
     const before = words.slice(0, from).join(' ');
     if (words[from].startsWith('-') || /\b(?:minus|negative)(?: (?:about|around|roughly))?$/.test(before)) return null;
     let candidate: { to: number; value: number } | undefined;
     for (let to = from + 1; to <= Math.min(words.length, from + 8); to++) {
+      if (named?.covered.has(to - 1)) break;
       const value = number(words.slice(from, to));
       if (value !== null) candidate = { to, value };
     }
@@ -141,7 +184,8 @@ export function parseCommandResult(
   if (!quantities.length || quantities.length > 2) return null;
   let [first, second] = quantities;
   if (second) {
-    const between = words.slice(first.to, second.from).join(' ');
+    const between = words.slice(first.to, second.from)
+      .filter((_, offset) => !named?.covered.has(first.to + offset)).join(' ');
     const weightConnector = /^for(?: (?:about|around|roughly|a solid|a good))?$/.test(between);
     const repsConnector = /^(?:(?:rep|reps|repetitions) )?(?:at|with)(?: (?:about|around|roughly|a weight of))?$/.test(between);
     const weightFirst = Boolean(first.unit || weightConnector);
@@ -156,15 +200,24 @@ export function parseCommandResult(
   } else if (first.unit && correction) {
     metrics.weight = { value: first.value, unit: first.unit };
     confidence.weight = score(first.from, first.to);
+  } else if (correction && !first.reps && !ignoredMetadata) {
+    const field = inferCorrection(first.value, previous);
+    if (!field) return null;
+    if (field === 'reps') metrics.reps = first.value;
+    else metrics.weight = { value: first.value, unit: previous?.weight?.unit ?? defaultUnit };
+    confidence[field] = score(first.from, first.to);
+    return { intent: { kind: 'correct', metrics }, confidence, inferredCorrection: true };
   } else if (Number.isSafeInteger(first.value) && first.value > 0 &&
-    !first.unit && (first.reps || (correction && !ignoredMetadata) ||
+    !first.unit && (first.reps ||
       request.replace(/^log /, '') === words.slice(first.from, first.to).join(' '))) {
     metrics.reps = first.value;
     confidence.reps = score(first.from, first.to);
   } else return null;
   if (correction) return { intent: { kind: 'correct', metrics }, confidence };
+  if (named && named.options.length > 1) return { options: named.options };
+  const exercise = named?.options[0];
   return metrics.reps === undefined ? null : {
-    intent: { kind: 'log', metrics: { ...metrics, reps: metrics.reps } }, confidence,
+    intent: { kind: 'log', metrics: { ...metrics, reps: metrics.reps }, ...(exercise && { exercise }) }, confidence,
   };
 }
 
@@ -184,7 +237,7 @@ export function decide(parsed: Parsed, previous?: Metrics, config = defaultConfi
   const known = scores.filter((value): value is number => value !== null);
   const score = Math.min(...known);
   if (score < config.confirmAt) return 'reask';
-  if (known.length !== scores.length) return 'confirm';
+  if (parsed.inferredCorrection || known.length !== scores.length) return 'confirm';
   const metrics = 'metrics' in parsed.intent ? parsed.intent.metrics : {};
   const kg = (weight: Weight) => weight.value * (weight.unit === 'lb' ? 0.45359237 : 1);
   if (metrics.weight) {

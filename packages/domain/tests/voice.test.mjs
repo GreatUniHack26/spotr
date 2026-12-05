@@ -137,3 +137,39 @@ test('allows short filler in weight and reps connectors', () => {
   assert.equal(parse('60 percent for a solid eight'), null);
   assert.equal(parse('60 for set number 3, a solid 8 reps'), null);
 });
+
+test('infers a bare correction from the previous set but requires confirmation', () => {
+  const previous = { reps: 8, weight: { value: 80, unit: 'lb' } };
+  const transcript = text => ({ text, words: text.split(' ').map(text => ({ text, confidence: 99 })) });
+  const correct = text => parseCommand(transcript(text), [bench], 'kg', previous);
+  const weight = correct('actually make that eighty five');
+  assert.deepEqual(weight.intent, { kind: 'correct', metrics: { weight: { value: 85, unit: 'lb' } } });
+  assert.deepEqual(weight.confidence, { weight: 99 });
+  assert.equal(decide(weight, previous), 'confirm');
+  assert.equal(decide({ ...weight, confidence: { weight: 65 } }, previous), 'reask');
+  const reps = correct('actually make that seven');
+  assert.deepEqual(reps.intent, { kind: 'correct', metrics: { reps: 7 } });
+  assert.equal(decide(reps, previous), 'confirm');
+  assert.deepEqual(correct('correct to 85 reps').intent, { kind: 'correct', metrics: { reps: 85 } });
+  assert.deepEqual(parse('actually make that eighty five').intent,
+    { kind: 'correct', metrics: { weight: { value: 85, unit: 'kg' } } });
+  assert.equal(parse('actually make that seven'), null);
+  assert.equal(parseCommand(transcript('make that ten'), [bench], 'kg',
+    { reps: 8, weight: { value: 10, unit: 'kg' } }), null);
+});
+
+test('named set logs resolve whole exercise names and aliases without changing numeric confidence', () => {
+  const metrics = { reps: 8, weight: { value: 80, unit: 'kg' } };
+  const text = 'bench press, eighty kilos, eight reps';
+  const result = parse(text, [1, 2, 98, 4, 96, 6]);
+  assert.deepEqual(result.intent, { kind: 'log', exercise: bench, metrics });
+  assert.deepEqual(result.confidence, { weight: 98, reps: 96 });
+  const smith = { ...bench, id: 'smith', name: 'Smith Machine Bench Press' };
+  const numbered = { ...bench, id: 'numbered', name: '45 Degree Leg Press', aliases: [] };
+  const catalogue = [bench, smith, numbered];
+  assert.deepEqual(parseCommand({ text: '80 kilos for eight on the Smith Machine Bench Press' }, catalogue).intent,
+    { kind: 'log', exercise: smith, metrics });
+  assert.deepEqual(parseCommand({ text: '45 Degree Leg Press, eighty kilos, eight reps' }, catalogue).intent,
+    { kind: 'log', exercise: numbered, metrics });
+  assert.deepEqual(parseCommandResult({ text }, catalogue), { options: [bench, smith] });
+});

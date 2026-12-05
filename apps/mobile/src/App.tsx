@@ -30,7 +30,8 @@ function describe(intent: Intent) {
   if (!('metrics' in intent)) return '';
   const { reps, weight } = intent.metrics;
   return [intent.kind === 'log' ? 'Log' : 'Correct to', reps === undefined ? '' : `${reps} reps`,
-    weight ? `${weight.value} ${weight.unit}` : ''].filter(Boolean).join(' ');
+    weight ? `${weight.value} ${weight.unit}` : '',
+    intent.kind === 'log' && intent.exercise ? `for ${intent.exercise.name}` : ''].filter(Boolean).join(' ');
 }
 
 export default function App() {
@@ -41,7 +42,7 @@ export default function App() {
   const [input, setInput] = useState('');
   const [transcript, setTranscript] = useState('');
   const [parsed, setParsed] = useState<{ command: Parsed; source: InputSource } | null>(null);
-  const [pending, setPending] = useState<Parsed | null>(null);
+  const [pending, setPending] = useState<{ command: Parsed; source: InputSource } | null>(null);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'busy'>('idle');
   const [cloud, setCloud] = useState(false);
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
@@ -64,6 +65,8 @@ export default function App() {
   const state = commands?.project(events) ?? null;
   const previous = lastSet(state);
   const prior = previous ? metricsFor(previous.record) : undefined;
+  const priorFor = (intent: Intent) => intent.kind === 'log' && intent.exercise &&
+    intent.exercise.id !== state?.activeBlock?.exercise_id ? undefined : prior;
   const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL ||
     (Platform.OS === 'web' ? globalThis.location.origin : '');
   const testerToken = token.trim();
@@ -173,7 +176,7 @@ export default function App() {
 
   async function handle(result: Transcript, source: InputSource) {
     setTranscript(result.text);
-    const outcome = parseCommandResult(result, exercises);
+    const outcome = parseCommandResult(result, exercises, undefined, prior);
     if (outcome && 'options' in outcome) {
       setParsed(null);
       const prompt = `Which exercise? Try “start” followed by one of: ${outcome.options.map(exercise => exercise.name).join(', ')}.`;
@@ -188,15 +191,15 @@ export default function App() {
       if (source === 'voice') void speak('I didn’t recognize that. Please try again.');
       return;
     }
-    if (source === 'manual') return commit(command, source, 'confirmed');
-    const decision = decide(command, prior);
+    if (source === 'manual' && !command.inferredCorrection) return commit(command, source, 'confirmed');
+    const decision = decide(command, priorFor(command.intent));
     if (decision === 'reask') {
       setStatus('I’m not sure about the numbers. Please say the command again.');
       void speak('Please repeat the command.');
     } else if (decision === 'confirm') {
-      setPending(command);
+      setPending({ command, source });
       setStatus('Check the command before it is saved.');
-      void speak(`Did you mean: ${describe(command.intent)}?`);
+      if (source === 'voice') void speak(`Did you mean: ${describe(command.intent)}?`);
     } else {
       await commit(command, source, decision === 'check_me' ? 'check_me' : 'unreviewed');
       if (decision === 'beep') {
@@ -349,8 +352,9 @@ export default function App() {
         },
         deleteAudio,
         result => {
-          const command = parseCommand(result, exercises);
-          return !command || Object.values(command.confidence).some(score => score === null) || decide(command, prior) === 'reask';
+          const command = parseCommand(result, exercises, undefined, prior);
+          return !command || Object.values(command.confidence).some(score => score === null) ||
+            decide(command, priorFor(command.intent)) === 'reask';
         },
         Platform.OS === 'web',
       );
@@ -391,8 +395,8 @@ export default function App() {
     stopFeedback();
     setPending(null);
     try {
-      await commit(pending, 'voice', 'confirmed');
-      void speak('Saved.');
+      await commit(pending.command, pending.source, 'confirmed');
+      if (pending.source === 'voice') void speak('Saved.');
     } catch (error) {
       setStatus(message(error));
     } finally {

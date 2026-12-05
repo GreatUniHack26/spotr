@@ -111,3 +111,34 @@ test('undo last set skips a newer exercise start and keeps plain undo unchanged'
     db.close();
   }
 });
+
+test('a named log starts or switches exercise atomically and reuses the matching active block', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = text => commitCommand(store, commands, parseCommand({ text }, defaultExerciseCatalogue).intent, 'voice', 'confirmed');
+    const first = await run('bench press, eighty kilos, eight reps');
+    const ops = first[0].payload.operations;
+    assert.deepEqual(ops.map(op => op.op), ['workout.create', 'block.put', 'set.put']);
+    const bench = ops[1].block;
+    assert.equal(ops[2].set.block_id, bench.id);
+    assert.deepEqual(metricsFor(ops[2].set), { reps: 8, weight: { value: 80, unit: 'kg' } });
+
+    const second = (await run('bench press, 82.5 kg for 8')).at(-1);
+    assert.deepEqual(second.payload.operations.map(op => op.op), ['set.put']);
+    assert.equal(second.payload.operations[0].set.block_id, bench.id);
+
+    const third = (await run('squat, 100 kg for 8')).at(-1);
+    assert.deepEqual(third.payload.operations.map(op => op.op), ['block.put', 'set.put']);
+    const squat = third.payload.operations[0].block;
+    assert.notEqual(squat.exercise_id, bench.exercise_id);
+    assert.equal(third.payload.operations[1].set.block_id, squat.id);
+    assert.equal(commands.project(await store.listEvents()).activeBlock.id, squat.id);
+    const undone = commands.project(await run('undo last set'));
+    assert.deepEqual(undone.blocks.map(block => block.id), [bench.id]);
+    assert.equal(undone.sets.length, 2);
+  } finally {
+    db.close();
+  }
+});
