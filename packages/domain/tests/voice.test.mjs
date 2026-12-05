@@ -61,6 +61,15 @@ test('a busy right now note does not change the set exercise', () => {
     { kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 } });
 });
 
+test('a busy note does not discard the weight before its conjunction', () => {
+  const command = parse('Log 8 reps, at 60 kg but the machine is busy right now',
+    [99, 97, 99, 99, 96, 99, 99, 99, 99, 99, 99, 99, 99]);
+  assert.deepEqual(command, {
+    intent: { kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 } },
+    confidence: { weight: 96, reps: 97 },
+  });
+});
+
 test('equipment notes do not hide a cancellation or second set', () => {
   for (const note of ['', 'the cable station is busy, ']) {
     assert.equal(parseCommandResult({ text: `Log 55 kg for 8 reps, ${note}actually cancel that` }, [bench]), null);
@@ -165,6 +174,12 @@ test('an explicit weight-only log cannot borrow proposed reps from its follow-up
   assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true });
 });
 
+test('a self-correction after an explicit set is not stripped as a question', () => {
+  for (const phrase of ['what I meant was', 'I meant', 'actually']) {
+    assert.deepEqual(parseCommandResult({ text: `Log 8 reps, ${phrase} 10 reps` }, [bench]), { multipleSets: true }, phrase);
+  }
+});
+
 test('asks for clarification instead of interpreting a batch as one set', () => {
   for (const text of ['bench 26kg 3 sets of 8 reps', 'three sets of 8 reps', 'log twenty five sets of eight reps',
     'bench 3 sets of 8', 'bench 3x8', 'bench 3×8', '8 reps for three sets', '60 kg for 8 reps for 3 sets',
@@ -174,12 +189,6 @@ test('asks for clarification instead of interpreting a batch as one set', () => 
     assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true }, text);
     assert.equal(parse(text), null, text);
   }
-test('a self-correction after an explicit set is not stripped as a question', () => {
-  for (const phrase of ['what I meant was', 'I meant', 'actually']) {
-    assert.deepEqual(parseCommandResult({ text: `Log 8 reps, ${phrase} 10 reps` }, [bench]), { multipleSets: true }, phrase);
-  }
-});
-
 });
 
 test('asks for clarification when there is more than one weight or rep value', () => {

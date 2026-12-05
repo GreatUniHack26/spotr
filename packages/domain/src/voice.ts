@@ -156,11 +156,13 @@ export function parseCommandResult(
   const words = tokens(transcript.text);
   const text = words.join(' ');
   const request = normalizeRequest(text);
-  const logClauses = transcript.text.split(/(?<=[.!?;,])\s+/);
+  const logClauses = transcript.text.split(/(?<=[.!?;,])\s+|(?=\bbut\s+)/i);
   const logClause = logClauses.find(clause => /^log\b/.test(normalizeRequest(tokens(clause).join(' '))));
   const isEquipmentNote = (clause: string) => {
     const note = /^(.+?)\s+(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))(?:\s+(?:right now|now|at the moment|currently))?[.!;,]?$/i.exec(clause.trim());
-    return note && !/\b(?:log|cancel|undo|actually|reps?|sets?|not|never|dont|don t|didnt|didn t)\b/.test(tokens(note[1]).join(' '));
+    const subject = note ? tokens(note[1]) : [];
+    return !!note && !subject.some(word => Object.hasOwn(unitNames, word)) &&
+      !/\b(?:log|cancel|undo|actually|reps?|sets?|not|never|dont|don t|didnt|didn t)\b/.test(subject.join(' '));
   };
   const parseWithoutClauses = (omit: (clause: string) => unknown) => {
     const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence })));
