@@ -205,3 +205,18 @@ test('an inert numbered assistant name cannot inflate the actual spoken weight',
     }
   }
 });
+
+test('an inert assistant name does not prevent an anchored explicit single-set command', () => {
+  const body = 'add one set of eight reps at sixty kilos';
+  for (const wake of ['spotr', 'coach twenty']) {
+    for (const prior of [undefined, { reps: 10, weight: { value: 60, unit: 'kg' } }]) {
+      const text = `${wake}, ${body}`;
+      const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+      assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior), { multipleSets: true });
+      const prepared = prepare(spoken, wake, prior);
+      assert.equal(prepared.text, body);
+      assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent,
+        { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } });
+    }
+  }
+});

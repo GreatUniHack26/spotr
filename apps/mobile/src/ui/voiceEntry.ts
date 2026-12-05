@@ -15,10 +15,10 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   if (/^(?:hey|hello|hi|yo|ok|okay)\s+/i.test(wakePhrase.trim())) return stripped;
   const bare = parse(result);
   const prefixed = parse(stripped);
-  // Only an inert prefix before an explicit correction can explain a false-positive multi-set guard.
+  // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
   if (bare && 'multipleSets' in bare) {
     const phrase = parse({ text: wakePhrase });
-    if (phrase || !prefixed || !('intent' in prefixed) || prefixed.intent.kind !== 'correct') return result;
+    if (phrase) return result;
   }
   // Keep the clarification result type, including an unresolved target with no options.
   if (bare && 'options' in bare) {
