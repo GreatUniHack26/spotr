@@ -1,4 +1,3 @@
-import { metricsFor } from '@spotr/domain';
 import { Redirect, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
@@ -8,6 +7,7 @@ import { Button, colors, Screen, s, Wordmark } from '../ui/components';
 import { VoiceOrb } from '../ui/VoiceOrb';
 import { Glass } from '../ui/Glass';
 import { CurrentExercise } from '../ui/WorkoutLog';
+import { exerciseSetSummary, weightText } from '../workoutPresentation';
 
 export default function VoiceSession() {
   const app = useWorkout();
@@ -24,9 +24,8 @@ export default function VoiceSession() {
   const starting = app.phase === 'starting';
   const processing = app.phase === 'busy';
   const block = app.state?.activeBlock;
-  const latest = app.state?.sets.filter(set => set.record.block_id === block?.id && set.record.status === 'completed').at(-1);
-  const planned = app.state?.sets.filter(set => set.record.block_id === block?.id && set.record.status === 'planned').length;
-  const metrics = latest ? metricsFor(latest.record) : null;
+  const summary = app.state && block ? exerciseSetSummary(app.state, block.exercise_id, app.preferences.weightUnit) : null;
+  const metrics = summary?.latest;
   async function leave() {
     setLeaving(true);
     await app.endVoice();
@@ -44,7 +43,7 @@ export default function VoiceSession() {
         <VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} />
         {!!block && <Pressable accessibilityRole="button" accessibilityLabel="Show current exercise sets" onPress={() => setDetails(!details)} style={styles.exercise}>
           <Text numberOfLines={1} style={styles.exerciseName}>{block.exercise_name}</Text>
-          <Text style={[s.caption, s.numbers]}>{metrics ? `${metrics.weight ? `${metrics.weight.value} ${metrics.weight.unit} · ` : ''}${metrics.reps} reps` : planned ? `${planned} planned` : '0 sets'}  {details ? '⌃' : '⌄'}</Text>
+          <Text style={[s.caption, s.numbers]}>{metrics ? `${metrics.weight ? `${weightText(metrics.weight.value)} ${metrics.weight.unit} · ` : ''}${metrics.reps} reps` : summary?.planned ? `${summary.planned} planned` : '0 sets'}  {details ? '⌃' : '⌄'}</Text>
         </Pressable>}
       </View>
       <View style={styles.bottom}>

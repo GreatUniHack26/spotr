@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import type { Projection } from '@spotr/domain';
 import { workoutActivity } from './workoutActivity';
+import type { WeightUnit } from '../workoutPresentation';
 
 type ActivityData = NonNullable<ReturnType<typeof workoutActivity>>;
 
 export type WorkoutNativeOptions = {
   state: Projection | null;
+  weightUnit?: WeightUnit;
   phase: 'idle' | 'starting' | 'recording' | 'busy';
   listeningSessionStarted: boolean;
   shortcutReady: boolean;
@@ -41,7 +43,7 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
   const active = options.state?.workout.status === 'active' && !options.state.archived ? options.state.streamId : undefined;
   const activeListening = options.listeningSessionStarted && options.phase !== 'idle';
   const listening = options.phase === 'recording' ? 'Listening' : options.phase === 'starting' ? 'Connecting' : 'Processing';
-  const data = JSON.stringify(activeListening ? workoutActivity(options.state, listening) : null);
+  const data = JSON.stringify(activeListening ? workoutActivity(options.state, listening, options.weightUnit) : null);
 
   useEffect(() => {
     if (!native) return;

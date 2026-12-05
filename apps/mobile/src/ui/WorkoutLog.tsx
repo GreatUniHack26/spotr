@@ -1,8 +1,9 @@
-import { defaultExerciseCatalogue, metricsFor, type Projection, type SetRecord } from '@spotr/domain';
+import { defaultExerciseCatalogue, type Projection, type SetRecord } from '@spotr/domain';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, s } from './components';
+import { exerciseSetRows, metricsInUnit, weightText, type WeightUnit } from '../workoutPresentation';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
 export function CurrentExercise({ compact = false }: { compact?: boolean }) {
@@ -13,31 +14,26 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
     <View style={s.spread}><View style={{ flex: 1, gap: 4 }}>
       <Text style={[s.heading, s.accent]}>{block.exercise_name}</Text>
     </View></View>
-    <SetTable state={app.state} blockId={block.id} compact={compact} />
+    <SetTable state={app.state} exerciseId={block.exercise_id} unit={app.preferences?.weightUnit ?? 'kg'} compact={compact} />
     {!compact && <QuickSet key={block.id} />}
   </View>;
 }
 
-export function SetTable({ state, blockId, compact = false }: { state: Projection; blockId: string; compact?: boolean }) {
-  const all = state.sets.filter(set => set.record.block_id === blockId);
+export function SetTable({ state, exerciseId, unit, compact = false }: { state: Projection; exerciseId: string; unit: WeightUnit; compact?: boolean }) {
+  const all = exerciseSetRows(state, exerciseId);
   const visible = compact ? all.slice(-2) : all;
-  const blockIndex = state.blocks.findIndex(block => block.id === blockId);
-  const block = state.blocks[blockIndex];
-  const previousBlock = state.blocks.slice(0, blockIndex).filter(visit => visit.exercise_id === block?.exercise_id).at(-1);
-  const previousSets = state.sets.filter(set => set.record.block_id === previousBlock?.id);
   return <View style={{ gap: 6 }}>
     {!compact && <View style={styles.columns}><Text style={[s.caption, styles.setNumber]}>Set</Text><Text style={[s.caption, styles.previous]}>Previous</Text>
-      <Text style={[s.caption, styles.metric]}>Weight</Text><Text style={[s.caption, styles.metric]}>Reps</Text><Text style={styles.tickSpace} /></View>}
-    {visible.map(({ record }, index) => <SetLine key={`${record.id}-${JSON.stringify(record.actual)}-${record.review_state}`}
-      record={record} number={all.length - visible.length + index + 1} compact={compact}
-      previous={previousSets[all.length - visible.length + index]?.record} />)}
+      <Text style={[s.caption, styles.metric]}>Weight ({unit})</Text><Text style={[s.caption, styles.metric]}>Reps</Text><Text style={styles.tickSpace} /></View>}
+    {visible.map(({ record, previous }, index) => <SetLine key={`${record.id}-${JSON.stringify(record.actual)}-${record.review_state}`}
+      record={record} number={all.length - visible.length + index + 1} compact={compact} unit={unit} previous={previous} />)}
   </View>;
 }
 
-function SetLine({ record, number, previous, compact }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean }) {
-  const { reps, weight } = metricsFor(record);
+function SetLine({ record, number, previous, compact, unit }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean; unit: WeightUnit }) {
+  const { reps, weight } = metricsInUnit(record, unit);
   const planned = record.status === 'planned';
-  const prior = previous?.status === 'completed' ? metricsFor(previous) : null;
+  const prior = previous?.status === 'completed' ? metricsInUnit(previous, unit) : null;
   const [entry] = useState(() => new Animated.Value(1));
   useEffect(() => {
     let mounted = true;
@@ -50,8 +46,8 @@ function SetLine({ record, number, previous, compact }: { record: SetRecord; num
   }, [entry]);
   return <Animated.View style={[styles.columns, styles.setRow, { opacity: entry, transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
-    {!compact && <Text accessibilityLabel="Previous visit to this exercise" style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight ? `${prior.weight.value} ${prior.weight.unit}` : '—'} × ${prior.reps ?? '—'}` : '—'}</Text>}
-    <Text style={[s.body, s.numbers, styles.metric]}>{weight ? `${weight.value} ${weight.unit}` : '—'}</Text>
+    {!compact && <Text style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight ? `${weightText(prior.weight.value)} ${unit}` : '—'} × ${prior.reps ?? '—'}` : '—'}</Text>}
+    <Text accessibilityLabel={weight ? `${weightText(weight.value)} ${unit}` : undefined} style={[s.body, s.numbers, styles.metric]}>{weight ? weightText(weight.value) : '—'}</Text>
     <Text style={[s.body, s.numbers, styles.metric]}>{planned ? record.targets.find(target => target.code === 'reps')?.value ?? '—' : reps}</Text>
     <Text accessibilityLabel={planned ? 'Planned set' : record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{planned ? '○' : record.review_state === 'check_me' ? '?' : '✓'}</Text>
   </Animated.View>;

@@ -1,5 +1,5 @@
 import {
-  decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, metricsFor, parseCommand, parseCommandResult,
+  decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
   finishWorkout, nextPlanDay, planAction, planConversation, savedPlans, savePlan, startPlanDay,
   type Intent, type Parsed, type PlanDraft, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
@@ -25,6 +25,7 @@ import { startRealtime, voiceSilenceMs, type RealtimeSession } from './voice/rea
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
 import { confirmationReply, shouldRenewSession } from './voice/session';
+import { metricsInUnit } from './workoutPresentation';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.';
@@ -83,7 +84,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const state = commands?.project(events) ?? null;
   const plans = useMemo(() => savedPlans(events).map(plan => ({ ...plan, nextDay: nextPlanDay(plan, events) })), [events]);
   const previous = lastSet(state);
-  const prior = previous ? metricsFor(previous.record) : undefined;
+  const prior = previous ? metricsInUnit(previous.record, preferences?.weightUnit ?? 'kg') : undefined;
   const priorFor = (intent: Intent) => intent.kind === 'log' && intent.exercise &&
     intent.exercise.id !== state?.activeBlock?.exercise_id ? undefined : prior;
   const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL ||
@@ -342,7 +343,7 @@ export function useWorkoutController(openVoice?: () => void) {
 
   async function stopVoice() {
     setListeningSessionStarted(false);
-    if (localContinuous.current) { await endVoice(); return; }
+    if (localContinuous.current) { await endVoice(false); return; }
     if (realtime.current) {
       await realtime.current.stop();
       return;
@@ -366,10 +367,10 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  async function endVoice() {
+  async function endVoice(discardVoiceConfirmation = true) {
     setListeningSessionStarted(false);
     const generation = ++voiceGeneration.current;
-    setPending(current => current?.source === 'voice' ? null : current);
+    if (discardVoiceConfirmation) setPending(current => current?.source === 'voice' ? null : current);
     clearTimeout(captureTimeout.current);
     stopFeedback();
     beep.pause();
@@ -388,7 +389,7 @@ export function useWorkoutController(openVoice?: () => void) {
       if (generation === voiceGeneration.current && !startingCapture.current) {
         busy.current = false;
         setPhase('idle');
-        setStatus('Voice session closed. Your saved sets are still here.');
+        setStatus(discardVoiceConfirmation ? 'Voice session closed. Your saved sets are still here.' : 'Microphone off.');
       }
     }
   }
@@ -663,7 +664,7 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   useWorkoutNative({
-    state, phase, listeningSessionStarted,
+    state, phase, listeningSessionStarted, weightUnit: preferences?.weightUnit ?? 'kg',
     shortcutReady: Boolean(workout && preferences?.onboarded && wakeReady),
     stopListening: endVoice,
     async onStartWorkoutIntent() {
@@ -678,6 +679,7 @@ export function useWorkoutController(openVoice?: () => void) {
     async onBackgroundWorkoutIntent(prepare, complete) {
       if (!workout || busy.current || pending || capture.current) { await complete(false); return; }
       await startBackgroundWorkout({
+        weightUnit: preferences?.weightUnit ?? 'kg',
         startWorkout: startWorkoutIfNeeded, prepare, complete,
         isRecording: () => Boolean(realtime.current || localContinuous.current),
         async startRecording() { setHandsFree(true); await startVoice(true); },
