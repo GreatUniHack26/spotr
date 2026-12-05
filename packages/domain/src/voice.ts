@@ -130,7 +130,8 @@ export function parseCommandResult(
   if (/\b(?:don t|do not|didn t|not|never)\b/.test(request)) return null;
   if (request === 'undo' || request === 'scratch that') return { intent: { kind: 'undo' }, confidence: {} };
   if (/^undo (?:last )?set$/.test(request)) return { intent: { kind: 'undo', target: 'set' }, confidence: {} };
-  if (/^(?:undo|scratch|take that back|add|remove|delete)\b/.test(request)) return null;
+  if (/^(?:undo|scratch|take that back|remove|delete)\b/.test(request)) return null;
+  const addSet = /^add\b/.test(request);
   if (/^(?:(?:do|log|repeat) (?:the )?)?same(?: set)? again$|^repeat (?:that|the last set)$/.test(request)) {
     return { intent: { kind: 'same' }, confidence: {} };
   }
@@ -233,6 +234,12 @@ export function parseCommandResult(
     confidence.reps = score(first.from, first.to);
   } else return null;
   if (correction) return { intent: { kind: 'correct', metrics }, confidence };
+  if (addSet) {
+    const [left, right] = quantities;
+    if (!right || named || !first.unit) return null;
+    const shape = normalizeRequest([...words.slice(0, left.from), '#', ...words.slice(left.to, right.from), '#', ...words.slice(right.to)].join(' '));
+    if (!/^add # (?:(?:reps? |repetitions? )?(?:at|with) # [a-z]+|[a-z]+ for #(?: reps?| repetitions?)?)$/.test(shape)) return null;
+  }
   if (named && named.options.length > 1) return { options: named.options };
   const exercise = named?.options[0];
   const exerciseNeedsConfirmation = named && words.some((word, i) => exerciseQualifier.test(word) &&

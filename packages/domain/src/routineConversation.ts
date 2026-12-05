@@ -88,6 +88,10 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   const daySuffix = /\s+on day (.+)$/i.exec(detail);
   if (daySuffix) { dayName = daySuffix[1]; detail = detail.slice(0, daySuffix.index); }
   const verb = text.slice(0, text.length - command[1].length).trim().replace(/^please\s+/i, '').toLowerCase();
+  if (verb === 'add' && !requestedRoutine && !dayName) {
+    const workoutSet = parseCommandResult({ text }, catalogue);
+    if (workoutSet && 'intent' in workoutSet && workoutSet.intent.kind === 'log') return null;
+  }
   if (drafting && !requestedRoutine && verb === 'add' && /^day\s+\d+\b/i.test(normalizeNumbers(detail))) return null;
   const setRequest = /^(?:(.+?) sets? (?:to|from) (.+)|(?:a |one )?set (?:to|from) (.+))$/i.exec(detail);
   const setCount = setRequest?.[1] === undefined ? 1 : parseSpokenInteger(setRequest[1]);

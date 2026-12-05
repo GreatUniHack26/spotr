@@ -62,6 +62,19 @@ test('adding an exercise for eight reps defaults its planned sets and never logs
   assert.equal(routineConversation(text, [], catalogue, null)?.kind, 'say');
 });
 
+test('adding reps and weight without a routine target logs a workout set', async () => {
+  const { store, uuid, events } = memory();
+  await savePlan(store, routinePreset('Full body', 'Rep range'), uuid, 'manual');
+  const plans = savedPlans(events);
+  for (const text of ['Add 8 reps at 60 kg', 'Please add sixty kilos for eight reps']) {
+    assert.equal(routineConversation(text, plans, catalogue, null), null);
+    assert.deepEqual(parseCommand({ text }, catalogue)?.intent, { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } });
+  }
+  assert.equal(parseCommand({ text: 'Add moon jumps for 60 kg for 8 reps' }, catalogue), null);
+  assert.equal(parseCommand({ text: 'Add 8 reps at 60 kg in routine Strength' }, catalogue), null);
+  assert.equal(routineConversation('Add 8 reps at 60 kg in routine Full body', plans, catalogue, null)?.kind, 'say');
+});
+
 test('removing saved days and exercises requires explicit confirmation first', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), uuid, 'manual');
