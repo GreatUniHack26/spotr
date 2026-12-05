@@ -1,5 +1,23 @@
-export type Preferences = { onboarded: boolean; feedbackEnabled: boolean; hapticsEnabled: boolean; weightUnit: 'kg' | 'lb'; deviceVoiceIdentifier: string | null };
-export const defaultPreferences: Preferences = { onboarded: false, feedbackEnabled: true, hapticsEnabled: true, weightUnit: 'kg', deviceVoiceIdentifier: null };
+import type { RestDuration } from '../restTimer';
+
+export type Preferences = { onboarded: boolean; feedbackEnabled: boolean; hapticsEnabled: boolean; weightUnit: 'kg' | 'lb'; deviceVoiceIdentifier: string | null; activated: boolean; restSeconds: RestDuration };
+export const defaultPreferences: Preferences = { onboarded: false, feedbackEnabled: true, hapticsEnabled: true, weightUnit: 'kg', deviceVoiceIdentifier: null, activated: false, restSeconds: 90 };
+
+export function canFinishOnboarding(preferences: Preferences | null, activationRequired: boolean) {
+  return !!preferences && (!activationRequired || preferences.activated);
+}
+
+export function canOpenWorkout(preferences: Preferences | null, activationRequired: boolean) {
+  return !!preferences?.onboarded && canFinishOnboarding(preferences, activationRequired);
+}
+
+export function resolveOnboardingStep(parameter: string | undefined, preferences: Preferences | null, activationRequired: boolean) {
+  const lastStep = activationRequired ? 9 : 8;
+  const number = Number(parameter);
+  const requested = Number.isInteger(number) && number >= 1 && number <= lastStep ? number : 1;
+  const step = activationRequired && !preferences?.activated ? Math.min(requested, 2) : requested;
+  return { step, lastStep, setupStep: activationRequired && step > 2 ? step - 1 : step, activationStep: activationRequired && step === 2 };
+}
 
 export function parsePreferences(value: string | null): Preferences {
   try {
@@ -11,6 +29,8 @@ export function parsePreferences(value: string | null): Preferences {
       hapticsEnabled: !('hapticsEnabled' in saved) || saved.hapticsEnabled !== false,
       weightUnit: 'weightUnit' in saved && saved.weightUnit === 'lb' ? 'lb' : 'kg',
       deviceVoiceIdentifier: 'deviceVoiceIdentifier' in saved && typeof saved.deviceVoiceIdentifier === 'string' && saved.deviceVoiceIdentifier.length <= 512 && saved.deviceVoiceIdentifier.trim() ? saved.deviceVoiceIdentifier : null,
+      activated: 'activated' in saved && saved.activated === true,
+      restSeconds: 'restSeconds' in saved && (saved.restSeconds === 60 || saved.restSeconds === 120) ? saved.restSeconds : defaultPreferences.restSeconds,
     };
   } catch {
     return { ...defaultPreferences };

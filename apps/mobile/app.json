@@ -9,7 +9,10 @@
     "backgroundColor": "#000000",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.sportter.com"
+      "bundleIdentifier": "com.sportter.com",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Spotr does not access your photo library."
+      }
     },
     "android": {
       "adaptiveIcon": {

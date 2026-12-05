@@ -400,6 +400,10 @@ class ContractChecks(unittest.TestCase):
         snapshot={'routine_id':T,'at_event_id':F,'name':'Mixed training','notes':'','groups':[group],'blocks':[block],'sets':[cardio_set]}
         example['payload']={'source':'template','operations':[{'op':'workout.create','name':'Today','notes':'','started_at':'2026-11-17T10:00:00Z','timezone':'Europe/London','routine_snapshot':snapshot},{'op':'group.put','group':group},{'op':'block.put','block':block},{'op':'set.put','set':cardio_set,'corrects_event_id':None}]}
         self.validator.validate(example)
+        block['restSeconds'] = 75
+        self.validator.validate(example)
+        block['restSeconds'] = -1
+        self.assertFalse(self.validator.is_valid(example))
 
     def test_voice_metadata_contract(self):
         schema=json.loads((ROOT/'database/contracts/voice-metadata-v1.schema.json').read_text())

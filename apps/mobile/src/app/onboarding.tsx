@@ -1,8 +1,9 @@
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
+import { redeemActivationKey } from '../ui/activation';
 import { Button, colors, s } from '../ui/components';
 import { feedback } from '../ui/haptics';
 import { LoggingTutorial } from '../ui/LoggingTutorial';
@@ -12,6 +13,8 @@ import { VoiceCheckStep } from '../ui/VoiceCheckStep';
 import { VoiceOrb } from '../ui/VoiceOrb';
 import { VoicePicker } from '../ui/VoicePicker';
 import { PermissionPreview } from '../ui/PermissionPreview';
+import { canFinishOnboarding, canOpenWorkout, resolveOnboardingStep } from '../ui/preferences';
+import { getActivationDeviceId } from '../ui/storage';
 import { readVoicePermission, type PermissionKind, type VoicePermission } from '../voice/permissions';
 
 const initial: VoicePermission = { status: 'undetermined', canAskAgain: true };
@@ -19,10 +22,12 @@ const label = (value: VoicePermission) => ({ undetermined: 'Not enabled', grante
 const silence = () => 0;
 export default function Onboarding() {
   const { step: parameter } = useLocalSearchParams<{ step?: string }>();
-  const number = Number(parameter);
-  const step = Number.isInteger(number) && number >= 1 && number <= 8 ? number : 1;
   const app = useWorkout();
   const { preferences, updatePreferences, onboardingSound: sound, setOnboardingSound: setSound, setOnboardingPermissions: remember } = app;
+  const { step: position, lastStep, setupStep: step, activationStep } = resolveOnboardingStep(parameter, preferences, app.activationRequired);
+  const [key, setKey] = useState('');
+  const [redeemed, setRedeemed] = useState(false);
+  const busy = useRef(false);
   const cache = useRef(app.onboardingPermissions);
   const [mic, setMic] = useState<VoicePermission>(app.onboardingPermissions.microphone ?? initial);
   const [speech, setSpeech] = useState<VoicePermission>(app.onboardingPermissions.speech ?? initial);
@@ -53,10 +58,27 @@ export default function Onboarding() {
     });
     return () => { active = false; };
   }, [savePermission, step]);
-  function next() { setNotice(''); router.replace({ pathname: '/onboarding', params: { step: String(step + 1) } }); }
+  function next() { setNotice(''); router.replace({ pathname: '/onboarding', params: { step: String(position + 1) } }); }
   function back() {
-    if (step > 1) router.replace({ pathname: '/onboarding', params: { step: String(step - 1) } });
+    setNotice('');
+    if (position > 1) router.replace({ pathname: '/onboarding', params: { step: String(position - 1) } });
     else { setSound(preferences?.feedbackEnabled ?? true); router.replace('/settings'); }
+  }
+  async function activate() {
+    if (!preferences || busy.current) return;
+    if (preferences.activated) { next(); return; }
+    busy.current = true;
+    setSaving(true);
+    setNotice('');
+    try {
+      if (!redeemed) {
+        const error = await redeemActivationKey(process.env.EXPO_PUBLIC_ACTIVATION_API_URL, key, getActivationDeviceId, __DEV__);
+        if (error) { setNotice(error); return; }
+        setRedeemed(true);
+        setKey('');
+      }
+      if (await updatePreferences({ activated: true })) next();
+    } finally { busy.current = false; setSaving(false); }
   }
   async function requestPermission(request: boolean) {
     if (!kind) return;
@@ -73,26 +95,36 @@ export default function Onboarding() {
     } else await requestPermission(true);
   }
   async function finish(voice = false) {
+    if (busy.current || !canFinishOnboarding(preferences, app.activationRequired)) return;
+    busy.current = true;
     setSaving(true);
-    if (await updatePreferences({ onboarded: true, feedbackEnabled: sound })) router.replace(voice ? '/voice' : '/');
-    setSaving(false);
+    try { if (await updatePreferences({ onboarded: true, feedbackEnabled: sound })) router.replace(voice ? '/voice' : '/'); }
+    finally { busy.current = false; setSaving(false); }
   }
   const ready = mic.status === 'granted' && speech.status === 'granted';
-  if (step === 6) return <VoiceCheckStep ready={ready} checking={checking} next={next} back={back} />;
+  if (step === 6) return <VoiceCheckStep step={position} total={lastStep} ready={ready} checking={checking} next={next} back={back} />;
+  const canFinish = canFinishOnboarding(preferences, app.activationRequired);
+  const activationButton = preferences?.activated ? 'Continue' : saving ? 'Activating…' : redeemed ? 'Retry saving' : 'Activate';
   const permissionButton = requesting ? 'Waiting for permission…' : checking ? 'Checking…' : ['granted', 'unavailable'].includes(permission.status) ? 'Continue' : permission.status === 'denied' && !permission.canAskAgain ? Platform.OS === 'web' ? 'Check again' : 'Open Settings' : kind === 'microphone' ? 'Allow microphone' : 'Allow speech recognition';
   const footer = <View style={o.footer}>
     {!!(notice || app.preferenceError) && <Text style={s.muted} accessibilityLiveRegion="polite">{notice || app.preferenceError}</Text>}
-    <Button label={kind ? permissionButton : step === 1 ? 'Get started' : step === 8 ? saving ? 'Saving…' : 'Open workout' : 'Continue'} disabled={requesting || saving || checking || !preferences}
-      onPress={() => { if (kind) void allow(); else if (step === 8) void finish(); else { if (step === 1) { cache.current = {}; remember({}); app.setOnboardingVoiceCheck(null); } next(); } }} />
+    <Button label={activationStep ? activationButton : kind ? permissionButton : step === 1 ? 'Get started' : step === 8 ? saving ? 'Saving…' : 'Open workout' : 'Continue'} disabled={requesting || saving || checking || !preferences || (step === 8 && !canFinish) || (activationStep && !preferences.activated && !redeemed && !key.trim())}
+      onPress={() => { if (activationStep) void activate(); else if (kind) void allow(); else if (step === 8) void finish(); else { if (step === 1) { cache.current = {}; remember({}); app.setOnboardingVoiceCheck(null); } next(); } }} />
     {!!kind && permission.status !== 'granted' && <Pressable accessibilityRole="button" disabled={requesting} onPress={() => { if (permission.status === 'unavailable') void requestPermission(true); else next(); }} style={o.skip}><Text style={s.muted}>{permission.status === 'unavailable' ? 'Try again' : `Continue without ${kind === 'microphone' ? 'microphone' : 'speech'}`}</Text></Pressable>}
     {!!kind && permission.status === 'denied' && Platform.OS !== 'web' && <Button label="Check again" secondary disabled={requesting} onPress={() => { void requestPermission(false); }} />}
-    {step === 8 && ready && <Button label="Open voice" secondary disabled={saving} onPress={() => { void finish(true); }} />}
+    {step === 8 && ready && <Button label="Open voice" secondary disabled={saving || !canFinish} onPress={() => { void finish(true); }} />}
   </View>;
-  return <OnboardingFrame step={step} footer={footer} onBack={step > 1 || preferences?.onboarded ? back : undefined}>
+  return <OnboardingFrame step={position} total={lastStep} footer={footer} onBack={position > 1 || canOpenWorkout(preferences, app.activationRequired) ? back : undefined} backDisabled={requesting || saving || (redeemed && !preferences?.activated)}>
     {step === 1 ? <>
       <VoiceOrb active={false} readLevel={silence} compact />
       <Text style={s.display} accessibilityRole="header">Set up spotr</Text>
       <Text style={s.muted}>Log exercises, weight and reps by voice or by hand.</Text>
+    </> : activationStep ? <>
+      <Text style={s.title} accessibilityRole="header">Activate spotr</Text>
+      {preferences?.activated ? <Text style={s.body}>This device is activated.</Text> : <>
+        <Text style={s.muted}>Enter your activation key.</Text>
+        <TextInput value={key} onChangeText={setKey} accessibilityLabel="Activation key" placeholder="Activation key" placeholderTextColor={colors.quiet} style={s.input} autoCapitalize="none" autoCorrect={false} secureTextEntry editable={!saving && !redeemed} />
+      </>}
     </> : step === 2 ? <>
       <Text style={s.title} accessibilityRole="header">Try logging</Text><LoggingTutorial />
     </> : step === 3 ? <>

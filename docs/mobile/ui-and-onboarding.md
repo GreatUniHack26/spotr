@@ -25,7 +25,8 @@ screenshots are bundled in the app.
 
 ## Screens
 
-- `/onboarding`: six steps: introduction, interactive exercise-switch preview,
+- `/onboarding`: seven steps on iOS, including beta activation after the introduction.
+  Other platforms have six steps: introduction, interactive exercise-switch preview,
   units, microphone, speech recognition, and readiness/sound. Allow buttons invoke
   real OS/browser permission APIs. Granted/blocked/unavailable states are distinct;
   blocked users can open native Settings, check again, or continue manually.
@@ -74,6 +75,12 @@ Only permission/feature explanations and functional labels remain; motivational
 taglines and decorative helper text were removed at Mohamed's request.
 
 ## Try on an iPhone
+
+Set `EXPO_PUBLIC_ACTIVATION_API_URL` to the landing site's HTTPS origin before bundling.
+After installing the app, enter the activation key shown at signup. First activation
+requires a connection; the app saves activation on the device for offline use. If the
+connection drops during activation, retry with the same key. The app uses an ID saved
+before the first request. A key cannot be reused after clearing app data or on another device.
 
 Use the PR branch when building. With dependencies installed (`pnpm install
 --frozen-lockfile`), `pnpm --filter @spotr/mobile start:go` opens an Expo Go tunnel;

@@ -4,7 +4,7 @@ export type Measurement = { measurement_id: string; code: string; label: string;
 export type Group = { id: string; label: string; kind: 'superset' | 'circuit'; position: number; rest_seconds: number };
 export type Block = {
   id: string; exercise_id: string; exercise_name: string; category: Exercise['category'];
-  position: number; group_id: string | null; notes: string;
+  position: number; group_id: string | null; notes: string; restSeconds?: number;
 };
 export type SetRecord = {
   id: string; block_id: string; position: number; set_type: 'warmup' | 'working' | 'failure' | 'dropset' | 'other';
