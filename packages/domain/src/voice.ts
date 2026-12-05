@@ -165,6 +165,13 @@ export function parseCommandResult(
   };
   const correction = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/.test(request);
   if (correction && ordinalSet.test(request)) return null;
+  if (!correction && (
+    /\b(?:what else|alternatives? to|substitutes? for|replacement for|is busy|are busy|is taken|is occupied|is in use)\b/.test(request) ||
+    !/^log\b/.test(request) && (
+      /\?/.test(transcript.text) ||
+      /\b(?:what|which|how many|can i|could i|should i|can we|could we|should we)\b/.test(text)
+    )
+  )) return null;
   const named = correction ? undefined : findLogExercises(words, catalogue);
   const permitsBareCount = named?.options.every(exercise => exercise.repBased !== false) ?? true;
   const bareCount = named?.covered.size

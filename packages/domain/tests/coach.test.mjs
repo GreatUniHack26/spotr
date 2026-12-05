@@ -118,6 +118,22 @@ test('handles active-exercise equipment reports and avoids unrelated exercises o
     'Which exercise do you need an alternative for?');
 });
 
+test('rep targets in questions and alternative requests do not log completed sets', async () => {
+  const f = fixture();
+  await f.run('start leg press');
+  const active = currentWorkout(f.events).activeBlock;
+  const history = buildCoachHistory(f.events);
+  const text = 'The leg press is busy. What else can I do for 10 reps?';
+  assert.equal(parseCommand({ text }, catalogue), null);
+  assert.match(coachRequest(text, active, undefined, history, 'kg').reply, /Instead of Leg Press/);
+  for (const question of ['Can I do 10 reps on leg press', '10 reps on leg press?', 'Alternative to leg press for 10 reps']) {
+    assert.equal(parseCommand({ text: question }, catalogue), null, question);
+  }
+  for (const log of ['I have done 10 reps on leg press', 'Could you log 10 reps on leg press?']) {
+    assert.equal(parseCommand({ text: log }, catalogue)?.intent.kind, 'log', log);
+  }
+});
+
 test('strength estimates anchor singles, bound rep extrapolation and account for reserve', () => {
   const estimates = oneRepMaxEstimates(100, 5);
   assert.equal(Object.keys(estimates).length, 6);
