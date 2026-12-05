@@ -1,4 +1,4 @@
-import type { Intent, WorkingWeight } from '@spotr/domain';
+import type { Block, Intent, WorkingWeight } from '@spotr/domain';
 
 export const workingWeightKey = 'spotr.workingWeight.v1';
 type BlockWeight = WorkingWeight & { blockId: string };
@@ -32,12 +32,17 @@ export function parseSavedWorkingWeights(raw: string | null): SavedWorkingWeight
   }
 }
 
-export function workingWeightFor(weights: SavedWorkingWeights, blockId: string | undefined): SavedWorkingWeight | null {
-  return weights.find(weight => weight.blockId === blockId) ?? null;
+export function workingWeightFor(
+  weights: SavedWorkingWeights, blockId: string | undefined, blocks: readonly Pick<Block, 'id' | 'exercise_id'>[] = [],
+): SavedWorkingWeight | null {
+  const exerciseId = blocks.find(block => block.id === blockId)?.exercise_id;
+  if (!exerciseId) return weights.find(weight => weight.blockId === blockId) ?? null;
+  const matchingBlocks = new Set(blocks.filter(block => block.exercise_id === exerciseId).map(block => block.id));
+  return weights.filter(weight => matchingBlocks.has(weight.blockId)).at(-1) ?? null;
 }
 
 export function replaceWorkingWeight(weights: SavedWorkingWeights, blockId: string, next: SavedWorkingWeight | null): SavedWorkingWeights {
-  const remaining = weights.filter(weight => weight.blockId !== blockId);
+  const remaining = weights.filter(weight => weight.blockId !== blockId && weight.blockId !== next?.blockId);
   return next ? [...remaining, next] : remaining;
 }
 

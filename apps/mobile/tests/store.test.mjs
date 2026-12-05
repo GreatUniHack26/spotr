@@ -10,6 +10,7 @@ import { defaultExerciseCatalogue, finishWorkout, makeWorkoutCommands, metricsFo
 import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
 import { activityRows } from '../src/ui/activity.ts';
+import { parseSavedWorkingWeights, recordWorkingWeight, replaceWorkingWeight, workingWeightFor } from '../src/ui/workingWeight.ts';
 import { workoutConversation } from '../src/workoutConversation.ts';
 
 const migration = await readFile(new URL('../../../database/sqlite/001_initial.sql', import.meta.url), 'utf8');
@@ -44,6 +45,29 @@ async function hevyRoutine() {
   const fixture = new URL('../../../packages/domain/tests/fixtures/hevy-routines.json', import.meta.url);
   return parseHevyRoutinePage(JSON.parse(await readFile(fixture, 'utf8'))).routines[0];
 }
+
+test('returning to an exercise in the same workout restores its working weight after reload', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = text => commitCommand(store, commands, parseCommand({ text }, defaultExerciseCatalogue).intent, 'manual', 'confirmed');
+    const first = commands.project(await run('start chest press'));
+    const blockId = first.activeBlock.id;
+    const initial = recordWorkingWeight({ blockId, weight: { value: 65, unit: 'kg' }, rir: 2 }, null, first.lastCommandId);
+    const updated = recordWorkingWeight({ ...initial, weight: { value: 67.5, unit: 'kg' } }, initial, first.lastCommandId);
+    await run('switch to leg press');
+    const reloaded = parseSavedWorkingWeights(JSON.stringify(replaceWorkingWeight([], blockId, updated)));
+    const returned = commands.project(await run('switch to chest press'));
+    assert.notEqual(returned.activeBlock.id, blockId);
+    assert.deepEqual(workingWeightFor(reloaded, returned.activeBlock.id, returned.blocks)?.weight, { value: 67.5, unit: 'kg' });
+    await finishWorkout(store, await store.listEvents(), now(), 'manual');
+    const newWorkout = commands.project(await run('start chest press'));
+    assert.equal(workingWeightFor(reloaded, newWorkout.activeBlock.id, newWorkout.blocks), null);
+  } finally {
+    db.close();
+  }
+});
 
 function connect(file) {
   const database = new DatabaseSync(file);

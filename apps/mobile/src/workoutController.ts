@@ -91,7 +91,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const state = commands?.project(events) ?? null;
   const streamId = state?.streamId;
   const weightUnit = preferences?.weightUnit ?? 'kg';
-  const workingWeight = workingWeightFor(savedWorkingWeights, state?.activeBlock?.id);
+  const workingWeight = workingWeightFor(savedWorkingWeights, state?.activeBlock?.id, state?.blocks);
   const coachHistory = useMemo(() => buildCoachHistory(events, streamId), [events, streamId]);
   const currentHistory = useMemo(() => workingWeight ? buildCoachHistory(events) : coachHistory, [workingWeight, events, coachHistory]);
   const exerciseFor = (block: NonNullable<Projection['activeBlock']>) =>
@@ -265,8 +265,9 @@ export function useWorkoutController(openVoice?: () => void) {
     setEvents(next);
     const projection = workout.commands.project(next);
     if (projection?.activeBlock?.id !== state?.activeBlock?.id) coachFocus.current = undefined;
+    const resumedWeight = workingWeightFor(savedWorkingWeights, projection?.activeBlock?.id, projection?.blocks);
     const target = command.intent.kind === 'start' && command.intent.exercise && projection
-      ? targetText(projection, buildCoachHistory(next, projection.streamId)) : '';
+      ? targetText(projection, buildCoachHistory(next, resumedWeight ? undefined : projection.streamId), resumedWeight ?? undefined) : '';
     setStatus(target || (review === 'check_me' ? 'Saved · check me' : 'Saved on this device.'));
     if (target && source === 'voice') void speak(`${command.intent.kind === 'start' ? command.intent.exercise?.name : ''}. ${target}`);
     return !!target;
@@ -314,7 +315,7 @@ export function useWorkoutController(openVoice?: () => void) {
       if (source === 'voice') void speak('The exercise changed. Working weight not updated.');
       return;
     }
-    await persistWorkingWeight(weight.blockId, recordWorkingWeight(weight, workingWeight, state.lastCommandId));
+    await persistWorkingWeight(workingWeight?.blockId ?? weight.blockId, recordWorkingWeight(weight, workingWeight, state.lastCommandId));
     const reply = targetText(state, history, weight);
     setStatus(reply);
     if (source === 'voice') void speak(reply);
