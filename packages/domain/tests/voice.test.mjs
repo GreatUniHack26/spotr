@@ -96,9 +96,18 @@ test('ignores workout metadata numbers and requires context for an unlabeled wei
 });
 
 test('asks for clarification instead of interpreting a batch as one set', () => {
-  for (const text of ['bench 26kg 3 sets of 8 reps', 'three sets of 8 reps', 'log twenty five sets of eight reps']) {
+  for (const text of ['bench 26kg 3 sets of 8 reps', 'three sets of 8 reps', 'log twenty five sets of eight reps',
+    'bench 3 sets of 8', 'bench 3x8', 'bench 3×8', '8 reps for three sets', '60 kg for 8 reps for 3 sets']) {
     assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true }, text);
     assert.equal(parse(text), null, text);
+  }
+});
+
+test('does not treat contextual set counts as repetitions of the logged set', () => {
+  const intent = { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } };
+  for (const text of ['60 kg for 8 reps after 2 sets of warmups', '60 kg for 8 reps after doing 2 sets of 5 reps',
+    '60 kg for 8 reps after 2x5', '60 kg for 8 reps after 3 sets']) {
+    assert.deepEqual(parse(text)?.intent, intent, text);
   }
 });
 

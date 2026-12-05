@@ -33,8 +33,8 @@ const unitNames: Record<string, Unit> = {
 };
 
 function tokens(text: string): string[] {
-  return text.toLowerCase().match(/(?:[-−]\s*)?(?:\d*\.)?\d+|[a-z]+|%/g)
-    ?.map(word => word.replace(/^[-−]\s*/, '-')) ?? [];
+  return text.toLowerCase().match(/(?:[-−]\s*)?(?:\d*\.)?\d+|[a-z]+|[%×]/g)
+    ?.map(word => word === '×' ? 'x' : word.replace(/^[-−]\s*/, '-')) ?? [];
 }
 
 function number(words: string[]): number | null {
@@ -165,21 +165,44 @@ export function parseCommandResult(
   const confidence: Parsed['confidence'] = {};
   const repsWords = new Set(['rep', 'reps', 'repetitions']);
   const quantities: { from: number; to: number; value: number; unit?: Unit; reps: boolean }[] = [];
-  let ignoredMetadata = false;
-  for (let from = 0; from < words.length; from++) {
-    if (named?.covered.has(from)) continue;
-    if (!/^-?\d|^-?\.\d/.test(words[from]) && !small.includes(words[from]) && !tens.includes(words[from])) continue;
-    const before = words.slice(0, from).join(' ');
-    if (words[from].startsWith('-') || /\b(?:minus|negative)(?: (?:about|around|roughly))?$/.test(before)) return null;
+  function readNumber(from: number) {
     let candidate: { to: number; value: number } | undefined;
     for (let to = from + 1; to <= Math.min(words.length, from + 8); to++) {
       if (named?.covered.has(to - 1)) break;
       const value = number(words.slice(from, to));
       if (value !== null) candidate = { to, value };
     }
+    return candidate;
+  }
+  let ignoredMetadata = false;
+  for (let from = 0; from < words.length; from++) {
+    if (named?.covered.has(from)) continue;
+    if (!/^-?\d|^-?\.\d/.test(words[from]) && !small.includes(words[from]) && !tens.includes(words[from])) continue;
+    const before = words.slice(0, from).join(' ');
+    if (words[from].startsWith('-') || /\b(?:minus|negative)(?: (?:about|around|roughly))?$/.test(before)) return null;
+    const candidate = readNumber(from);
     if (!candidate) return null;
     const { to, value } = candidate;
-    if (value > 1 && words[to] === 'sets' && words[to + 1] === 'of') return { multipleSets: true };
+    if (!correction && Number.isSafeInteger(value) && value > 1) {
+      const setsOf = words[to] === 'sets' && words[to + 1] === 'of';
+      const x = words[to] === 'x';
+      const batchReps = setsOf || x ? readNumber(to + (setsOf ? 2 : 1)) : undefined;
+      const context = /\b(?:after|before|following)(?: (?:doing|finishing|completing))?$/.test(before);
+      if (batchReps && Number.isSafeInteger(batchReps.value) && batchReps.value > 0) {
+        if (context) {
+          ignoredMetadata = true;
+          from = batchReps.to - 1;
+          continue;
+        }
+        if (batchReps.to === words.length || repsWords.has(words[batchReps.to]) ||
+          named?.covered.has(batchReps.to) || /^(?:at|with|please|thanks|now)$/.test(words[batchReps.to])) {
+          return { multipleSets: true };
+        }
+      }
+      const previous = quantities.at(-1);
+      if (words[to] === 'sets' && words[to + 1] !== 'of' && words[from - 1] === 'for' &&
+        previous?.reps && previous.to === from - 2) return { multipleSets: true };
+    }
     const unit = Object.hasOwn(unitNames, words[to]) ? unitNames[words[to]] : undefined;
     const setNumber = !unit && numberedSetBefore.test(before);
     if (correction && setNumber) return null;
