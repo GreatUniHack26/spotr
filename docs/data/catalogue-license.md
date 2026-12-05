@@ -69,6 +69,33 @@ Review the movement and equipment in the actual poses before adding any pairing 
 to regenerate pinned URLs and credits. No fuzzy or alias-based image substitution
 runs in the app. The client requests disk caching using Expo Image.
 
+### Spotr-generated illustrations
+
+Spotr-generated art is used only for catalogue IDs without verified open artwork.
+The image credits identify it as **Spotr (AI-generated)** and link to its source
+file. Don't copy or closely recreate third-party artwork. Use the placard style
+as a visual direction (clean black linework on white, no labels or logos). If a
+result adapts a third-party work, don't publish it through this pipeline: verify
+that work's terms and record the appropriate attribution and licence separately.
+
+To prepare and publish a batch from the repo root:
+
+1. Download the checksum-pinned Free Exercise DB JSON in
+   `database/catalogue/free-exercise-db.source.json`. Run
+   `python3 tools/prepare_generated_exercise_art.py <exercises.json> <manifest.json>`
+   to produce instruction-based prompt drafts for uncovered movements.
+2. Generate `<slug>.png` for each selected prompt. Check the prompt and actual
+   drawing against the exact movement, grip, equipment, and setup before approval.
+   Keep a JSON array of **all** approved slugs for the release (`reviewed.json`).
+3. In a Python environment with Pillow and WebP support, run
+   `python3 -m tools.bundle_generated_exercise_art <manifest.json> <reviewed.json> convert <png-dir> database/catalogue/generated-art`.
+   This writes only approved 512px-or-smaller grayscale WebPs. Publish those
+   assets to the public Spotr repository, keeping the asset commit reachable.
+4. Run `python3 -m tools.bundle_generated_exercise_art <manifest.json> <reviewed.json> index <full-asset-commit-sha>`.
+   Commit the resulting `packages/domain/src/generatedExerciseArt.ts` in the app
+   change. The tool checks that each approved path exists at the specified commit.
+   The app uses pinned public raw URLs and caches on demand (no bundled media).
+
 Every picker and workout row has an offline front/back diagram from
 [react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter/blob/main/LICENSE)
 (MIT, © 2022 ELABBASSI Hicham). The map lights primary muscles in lime and

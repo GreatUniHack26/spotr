@@ -63,6 +63,7 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
   }
   const showCredit = Boolean(image && creditId === id);
   const url = image?.poses[0]?.url;
+  const lightArt = image?.source === 'Everkinetic' || image?.source === 'Spotr (AI-generated)';
   const label = <View style={styles.label}>
     <Text style={[s.body, labelStyle]}>{name}</Text>
     {guidance && <Text style={s.caption}>{guidance.text}</Text>}
@@ -70,7 +71,7 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
   return <View>
     <View style={styles.row}>
       {!!url && <Pressable accessibilityRole="button" accessibilityLabel={`Illustration and credits for ${name}`}
-        style={[styles.thumbnail, url !== failedUrl && image?.source === 'Everkinetic' && styles.lightArt]}
+        style={[styles.thumbnail, url !== failedUrl && lightArt && styles.lightArt]}
         accessibilityState={{ expanded: showCredit }} onPress={() => setCreditId(showCredit ? undefined : id)}>
         {url === failedUrl ? <Text style={s.caption}>Credits</Text> :
           <Image source={url} recyclingKey={url} cachePolicy="disk" contentFit="contain"
@@ -85,8 +86,8 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
         {image.poses.map((pose, index) => <View key={pose.url} style={styles.pose}>
           {pose.url !== failedUrl && <Image source={pose.url} recyclingKey={pose.url} cachePolicy="disk"
             contentFit="contain" accessible accessibilityLabel={`${name}, pose ${index + 1}`}
-            style={[styles.largeImage, image.source === 'Everkinetic' && styles.lightArt]} />}
-          <Text style={s.caption}>{pose.author} · {image.source}</Text>
+            style={[styles.largeImage, lightArt && styles.lightArt]} />}
+          <Text style={s.caption}>{pose.author === image.source ? pose.author : `${pose.author} · ${image.source}`}</Text>
           {pose.adaptedFrom && <>
             <Text style={s.caption}>Adapted from {pose.adaptedFrom.name} · {pose.adaptedFrom.changes}</Text>
             <CreditLink label={`${pose.adaptedFrom.name} source`} url={pose.adaptedFrom.url} />
@@ -94,7 +95,7 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
           <CreditLink label="Image source" url={pose.sourceUrl} />
         </View>)}
       </View>
-      <CreditLink label={image.license.name} url={image.license.url} />
+      {image.license && <CreditLink label={image.license.name} url={image.license.url} />}
     </View>}
     {editable && <View style={styles.credit}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Equipment: ${selectedName}`}
