@@ -115,6 +115,9 @@ test('ElevenLabs requires confirmation when an exercise variant qualifier is unc
     ['eight reps at 60 kg on barbell bench press with a close grip', 'close', 'Close-Grip Barbell Bench Press'],
     ['wide-grip barbell bench press, 60 kg for eight', 'wide-grip', 'Wide-Grip Barbell Bench Press'],
     ['eight reps at 60 kg on barbell incline bench press', 'incline', 'Barbell Incline Bench Press - Medium Grip'],
+    ['eight reps at 20 kg on one arm pronated dumbbell triceps extension', 'pronated', 'One Arm Pronated Dumbbell Triceps Extension'],
+    ['eight reps at 20 kg on one arm supinated dumbbell triceps extension', 'supinated', 'One Arm Supinated Dumbbell Triceps Extension'],
+    ['eight reps on standing towel triceps extension', 'towel', 'Standing Towel Triceps Extension'],
   ]) {
     for (const [logprob, expected] of [[-2, 'confirm'], [-1.2, 'confirm'], [undefined, 'confirm'], [-0.56, 'check_me']]) {
       const transcript = elevenLabsTranscript(text, text.split(' ').map(word => ({

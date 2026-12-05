@@ -160,9 +160,7 @@ function findLogExercises(words: readonly string[], catalogue: readonly Exercise
       for (const { i } of grips) { covered.add(i - 1); covered.add(i); }
     }
   }
-  const gripModifiers = new Set(grips.map(({ i }) => i - 1));
-  const qualifiers = [...covered].filter(i => gripModifiers.has(i) || exerciseQualifier.test(words[i]));
-  return { covered, options: [...options.values()], conflictingGrips, qualifiers };
+  return { covered, options: [...options.values()], conflictingGrips };
 }
 
 function inferCorrection(value: number, previous: Metrics | undefined): 'reps' | 'weight' | null {
@@ -328,8 +326,8 @@ export function parseCommandResult(
   if (correction) return { intent: { kind: 'correct', metrics }, confidence, ...unitConfidence, ...coverage };
   if (named && named.options.length > 1) return { options: named.options };
   const exercise = named?.options[0];
-  const qualifierConfidence = exercise && named?.qualifiers.length
-    ? { exerciseQualifierConfidence: named.qualifiers.reduce<number | null>((lowest, i) => {
+  const qualifierConfidence = exercise && named?.covered.size
+    ? { exerciseQualifierConfidence: [...named.covered].reduce<number | null>((lowest, i) => {
       const value = score(i, i + 1);
       return lowest === null || value === null ? null : Math.min(lowest, value);
     }, Infinity) }
