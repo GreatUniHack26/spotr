@@ -113,7 +113,7 @@ export default function App() {
         spoken.play();
         return;
       } catch {
-        // The confirmation chip remains available even without audio.
+        // Use system speech if cloud audio is unavailable.
       }
     }
     if (version !== feedbackVersion.current) return;

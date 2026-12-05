@@ -49,6 +49,6 @@ export async function synthesize(settings: CloudSettings, text: string) {
   if (Platform.OS === 'web') return URL.createObjectURL(await response.blob());
   const file = new File(Paths.cache, `spotr-voice-${Date.now()}.mp3`);
   const bytes = new Uint8Array(await response.arrayBuffer());
-  file.write(bytes);
+  await file.write(bytes);
   return file.uri;
 }
