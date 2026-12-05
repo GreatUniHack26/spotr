@@ -196,3 +196,12 @@ test('an explicit rep label before the number takes precedence over weight plaus
     assert.deepEqual(result?.intent, { kind: 'correct', metrics: { reps: 25 } }, text);
   }
 });
+
+test('a bare count next to a named bodyweight exercise logs reps without weight', () => {
+  const exercise = defaultExerciseCatalogue.find(entry => entry.name === 'Pullups');
+  for (const text of ['pullups for eight', 'eight pullups', 'log pullups for eight']) {
+    assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent,
+      { kind: 'log', exercise, metrics: { reps: 8 } }, text);
+  }
+  assert.equal(parseCommand({ text: 'for eight' }, defaultExerciseCatalogue), null);
+});
