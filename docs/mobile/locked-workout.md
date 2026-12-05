@@ -16,17 +16,20 @@ useWorkoutNative({
 
 Pass an explicit hands-free session flag, not merely “hands-free enabled” or a route
 being open. Clear it on stop, close, or connection failure. The shortcut callback
-starts an inactive workout through the domain commands. If listening is already
-configured for this app session, it opens Voice and starts hands-free listening
-subject to the normal permission checks. Cloud consent and the tester token are
-session-only: on a cold start, or if cloud voice is not configured, the shortcut
-opens Settings instead of starting the microphone. It never bypasses onboarding,
-device unlock, or cloud consent.
+starts an inactive workout through the domain commands. In widget-enabled builds
+on iOS 18 or later, the shortcut requests a Live Activity and starts the workout
+controller without navigating. It reports success only after recording starts.
+Older iOS versions and builds without the widget open Spotr to Voice instead.
+Complete onboarding and grant permissions in Spotr first. Cloud consent and the
+tester token are session-only: without them, hands-free listening uses on-device
+speech recognition, not the cloud. The shortcut never bypasses iOS device-unlock
+requirements.
 
 On iOS, a recording already started by the user can continue under the lock screen
 during an active workout. Spotr's PCM audio session uses play-and-record with HFP
 and audio mixing; the recorder's native engine handles route changes and
-system-permitted interruption recovery. Recording cannot continue after shutdown,
+system-permitted interruption recovery. On-device speech uses a play-and-record
+audio session and retries when recognition ends. Recording cannot continue after shutdown,
 force-quit, or iOS suspension, and may not resume after an interruption. Expo Go
 and the PWA do not include the native integration.
 
@@ -52,5 +55,6 @@ export including the extension must provision both targets, not just the main ap
 
 On a supported iPhone, add the **Spotr → Start workout** action in Shortcuts or
 say “Start a workout with Spotr” to Siri. On an iPhone with an Action Button,
-assign that shortcut in **Settings → Action Button → Shortcut**. The action
-opens Spotr; iOS can require unlocking first.
+assign that shortcut in **Settings → Action Button → Shortcut**. A simulator build
+does not verify cold Siri or Action Button launches, locked microphone capture,
+or interruption recovery on a physical iPhone.

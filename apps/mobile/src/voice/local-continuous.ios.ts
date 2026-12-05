@@ -43,8 +43,12 @@ export function createLocalContinuousRecognizer({
         let lastPartial = '';
         let lastFinal: { text: string; start: number } | undefined;
         let timer: ReturnType<typeof setTimeout> | undefined;
+        let startupTimer: ReturnType<typeof setTimeout> | undefined;
         let acknowledgeStop: (() => void) | undefined;
         let stopping: ReturnType<Capture['stop']> | undefined;
+        let ready = false;
+        let resolveStartup: (capture: Capture | null) => void = () => {};
+        const startup = new Promise<Capture | null>(resolve => { resolveStartup = resolve; });
 
         function begin() {
           running = true;
@@ -64,6 +68,7 @@ export function createLocalContinuousRecognizer({
           return stopping ??= (async () => {
             closed = true;
             clearTimeout(timer);
+            clearTimeout(startupTimer);
             signal?.removeEventListener('abort', cancel);
             try {
               if (running) {
@@ -78,13 +83,14 @@ export function createLocalContinuousRecognizer({
               clearTimeout(timer);
               listeners.forEach(listener => listener.remove());
               inUse = false;
+              resolveStartup(null);
             }
           })();
         }
 
         function terminate() {
           if (closed) return;
-          void stop().then(onEnd, onEnd);
+          void stop().then(() => { if (ready) onEnd?.(); }, () => { if (ready) onEnd?.(); });
         }
 
         function cancel() {
@@ -92,6 +98,12 @@ export function createLocalContinuousRecognizer({
         }
 
         const listeners = [
+          native.addListener('start', () => {
+            if (closed || ready) return;
+            clearTimeout(startupTimer);
+            ready = true;
+            resolveStartup({ stop });
+          }),
           native.addListener('result', ({ isFinal, results }) => {
             const result = results[0];
             const text = result?.transcript.trim();
@@ -154,8 +166,9 @@ export function createLocalContinuousRecognizer({
         ];
 
         signal?.addEventListener('abort', cancel, { once: true });
+        startupTimer = setTimeout(terminate, 5000);
         try { begin(); } catch (error) { cancel(); throw error; }
-        return { stop };
+        return startup;
       }
     },
   };

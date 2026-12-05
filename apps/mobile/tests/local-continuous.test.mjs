@@ -35,7 +35,7 @@ globalThis.__localSpeechTest = {
     listeners.set(event, callback);
     return { remove: () => listeners.delete(event) };
   },
-  start(options) { calls.started.push(options); },
+  start(options) { calls.started.push(options); emit('start'); },
   stop() { calls.stopped++; },
   abort() { calls.aborted++; emit('end'); },
 };

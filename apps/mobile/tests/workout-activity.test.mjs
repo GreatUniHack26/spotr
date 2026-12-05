@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { startBackgroundWorkout } from '../src/native/backgroundWorkoutStart.ts';
 import { workoutActivity } from '../src/native/workoutActivity.ts';
 
 const now = Date.now();
@@ -37,4 +38,35 @@ test('inactive and archived workouts cannot display an activity', () => {
   for (const status of ['completed', 'abandoned']) {
     assert.equal(workoutActivity({ ...workout, workout: { ...workout.workout, status } }, 'Listening'), null);
   }
+});
+
+test('a background shortcut commits the workout before authorizing activity and microphone', async () => {
+  const calls = [];
+  let recording = false;
+  await startBackgroundWorkout({
+    async startWorkout() { calls.push('workout'); return workout; },
+    async prepare(activity) { calls.push('activity'); assert.equal(activity.workoutId, workout.streamId); return true; },
+    isRecording: () => recording,
+    async startRecording() { calls.push('microphone'); recording = true; },
+    async complete(started) { calls.push('complete'); assert.equal(started, true); return true; },
+    async stopRecording() { assert.fail('Recording was authorized'); },
+  });
+  assert.deepEqual(calls, ['workout', 'activity', 'microphone', 'complete']);
+});
+
+test('a denied Live Activity never starts recording, and a late acknowledgment stops new capture', async () => {
+  let recording = false;
+  const calls = [];
+  const options = {
+    async startWorkout() { return workout; },
+    isRecording: () => recording,
+    async startRecording() { calls.push('start'); recording = true; },
+    async complete(started) { calls.push(started); return false; },
+    async stopRecording() { calls.push('stop'); recording = false; },
+  };
+  await startBackgroundWorkout({ ...options, async prepare() { return false; } });
+  assert.deepEqual(calls, [false]);
+  await startBackgroundWorkout({ ...options, async prepare() { return true; } });
+  assert.deepEqual(calls, [false, 'start', true, 'stop']);
+  assert.equal(recording, false);
 });

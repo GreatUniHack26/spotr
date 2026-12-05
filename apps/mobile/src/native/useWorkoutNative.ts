@@ -4,20 +4,34 @@ import { AppState, Platform } from 'react-native';
 import type { Projection } from '@spotr/domain';
 import { workoutActivity } from './workoutActivity';
 
+type ActivityData = NonNullable<ReturnType<typeof workoutActivity>>;
+
 export type WorkoutNativeOptions = {
   state: Projection | null;
   phase: 'idle' | 'starting' | 'recording' | 'busy';
   listeningSessionStarted: boolean;
   shortcutReady: boolean;
   onStartWorkoutIntent(): void | Promise<void>;
+  onBackgroundWorkoutIntent?(
+    prepare: (activity: ActivityData) => Promise<boolean>,
+    complete: (recording: boolean) => Promise<boolean>,
+  ): Promise<void>;
   stopListening(): void | Promise<void>;
 };
 
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<{
-  addListener(name: 'onStartWorkoutIntent', notify: () => void): { remove(): void };
+  addListener(name: 'onStartWorkoutIntent' | 'onBackgroundWorkoutIntent', notify: () => void): { remove(): void };
   consumeStartWorkoutIntent(): Promise<boolean>;
+  hasHeadlessWorkoutRoot?(): Promise<boolean>;
+  consumeBackgroundWorkoutIntent?(): Promise<string | null>;
+  prepareBackgroundWorkout?(id: string, activity: ActivityData): Promise<boolean>;
+  completeBackgroundWorkout?(id: string, recording: boolean): Promise<boolean>;
   syncLiveActivity(data: ReturnType<typeof workoutActivity>): Promise<void>;
 }>('SpotrWorkout') : null;
+
+export function hasHeadlessWorkoutRoot() {
+  return native?.hasHeadlessWorkoutRoot?.() ?? Promise.resolve(false);
+}
 
 export function useWorkoutNative(options: WorkoutNativeOptions) {
   const current = useRef(options);
@@ -66,4 +80,25 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
     consume();
     return () => listener.remove();
   }, [options.shortcutReady, foreground]);
+
+  useEffect(() => {
+    if (!native?.consumeBackgroundWorkoutIntent || !options.shortcutReady) return;
+    const bridge = native;
+    async function consume() {
+      const id = await bridge.consumeBackgroundWorkoutIntent?.();
+      if (!id) return;
+      const start = current.current.onBackgroundWorkoutIntent;
+      const complete = (recording: boolean) => bridge.completeBackgroundWorkout?.(id, recording) ?? Promise.resolve(false);
+      try {
+        if (start) await start(data => bridge.prepareBackgroundWorkout?.(id, data) ?? Promise.resolve(false), complete);
+        else await complete(false);
+      } catch {
+        await complete(false);
+      }
+    }
+    const notify = () => { void consume().catch(() => {}); };
+    const listener = bridge.addListener('onBackgroundWorkoutIntent', notify);
+    notify();
+    return () => listener.remove();
+  }, [options.shortcutReady]);
 }

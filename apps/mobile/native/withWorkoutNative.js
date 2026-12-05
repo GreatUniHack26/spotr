@@ -16,13 +16,22 @@ module.exports = config => {
     const project = mod.modResults;
     const projectName = mod.modRequest.projectName;
     const name = 'StartWorkoutIntent.swift';
+    const appTarget = IOSConfig.XcodeUtils.getApplicationNativeTarget({ project, projectName });
     fs.copyFileSync(path.join(__dirname, name), path.join(mod.modRequest.platformProjectRoot, projectName, name));
     IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
       filepath: `${projectName}/${name}`,
       groupName: projectName,
       project,
-      targetUuid: IOSConfig.XcodeUtils.getApplicationNativeTarget({ project, projectName }).uuid,
+      targetUuid: appTarget.uuid,
     });
+    if (enabled) {
+      const list = project.pbxXCConfigurationList()[appTarget.target.buildConfigurationList];
+      for (const { value } of list.buildConfigurations) {
+        const settings = project.pbxXCBuildConfigurationSection()[value].buildSettings;
+        const conditions = settings.SWIFT_ACTIVE_COMPILATION_CONDITIONS ?? '$(inherited)';
+        settings.SWIFT_ACTIVE_COMPILATION_CONDITIONS = `"${conditions.replace(/^"|"$/g, '')} SPOTR_WIDGET_ENABLED"`;
+      }
+    }
     return mod;
   });
 };
