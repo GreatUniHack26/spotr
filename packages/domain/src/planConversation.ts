@@ -25,7 +25,8 @@ const savedPlanReference = new RegExp(`\\b(?:today's (?:session|workout)|(?:the 
 const afterWorkoutReport = /^(?:i|we)\s+(?:finished|completed)\s+(?:(?:my|our|the|this)\s+)?(?:workout|session)\s*[,;.!]\s*(?:and\s+)?(.+)$/i;
 const pastTime = `(?:yesterday|last\\s+\\w+|this\\s+morning|earlier|(?:(?:${spokenNumber}|a|an|few)\\s+\\w+\\s+)?ago)\\b`;
 const dayQualifier = `(?:for|on)\\s+(?:next\\s+)?${dayName}`;
-const pastQualifier = new RegExp(`\\b(?:${pastTime}|on\\s+${dayName})`, 'i');
+const pastQualifier = new RegExp(`\\b${pastTime}`, 'i');
+const performedDay = new RegExp(`^\\s+on\\s+${dayName}`, 'i');
 const todayQualifier = /^\s+today\b(?!['’]s)/i;
 const planName = new RegExp(`\\b(?:called|named)\\s+["“]?([^"”,;:.!?\\n]+?)["”]?(?=\\s+(?:with\\b|today\\b(?!['’]s)|${pastTime}|${dayQualifier})|[,;:.!?\\n]|$)`, 'i');
 const leadingPlanName = new RegExp(`^\\s*${planName.source}`, 'i');
@@ -85,6 +86,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
   if (describedPlan && pastQualifier.test(qualifiersAndContent.split(':', 1)[0])) return null;
   const contents = qualifiersAndContent.replace(todayQualifier, '');
   if (describedPlan && /^(?:finished|completed)$/.test(describedPlan[1]) && !describedPlan[2]) {
+    if (performedDay.test(contents)) return null;
     const explicitPlanContents = (title || describedPlan[3] === 'plan') && /^\s*:/.test(contents);
     if (!explicitPlanContents && !plannedDay.test(contents)) return null;
   }
