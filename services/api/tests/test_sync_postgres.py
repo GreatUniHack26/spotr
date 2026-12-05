@@ -109,3 +109,39 @@ def test_push_retry_conflict_dependencies_and_pull_isolation(monkeypatch: pytest
             ]
 
     asyncio.run(check())
+
+
+def test_exercise_names_longer_than_200_characters_sync(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert PGURL
+    monkeypatch.setenv("DATABASE_URL", PGURL)
+    monkeypatch.setenv("SPOTR_SYNC_ALLOW_DEV_AUTH", "false")
+    secret = "integration-test-only"
+    monkeypatch.setenv("SPOTR_SYNC_JWT_SECRET", secret)
+    owner, device, stream, exercise_id, block_id = (str(uuid4()) for _ in range(5))
+    headers = {"Authorization": f"Bearer {signed_token(owner, secret)}"}
+    created = event(owner, device, stream, 1, 1)
+    timestamp = created["occurred_at"]
+    name = "Single-arm cable press with setup notes " * 8
+    created["payload"]["operations"].append({
+        "op": "block.put", "block": {"id": block_id, "exercise_id": exercise_id, "exercise_name": name,
+                                    "category": "strength", "position": 0, "group_id": None, "notes": ""},
+    })
+
+    async def check() -> None:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            pushed = await client.post("/v1/sync/push", headers=headers, json={
+                "streams": [{"id": stream, "owner_id": owner, "kind": "workout", "created_at": timestamp}],
+                "events": [created],
+                "exercises": [{
+                    "id": exercise_id, "owner_id": owner, "name": name, "category": "strength",
+                    "equipment": [], "instructions": None, "archived_at": None,
+                    "created_at": timestamp, "updated_at": timestamp,
+                }],
+            })
+            assert pushed.status_code == 200, pushed.text
+            assert pushed.json()["accepted_event_ids"] == [created["id"]]
+            pulled = await client.get("/v1/sync/pull", headers=headers)
+            assert pulled.status_code == 200, pulled.text
+            assert [exercise["name"] for exercise in pulled.json()["exercises"]] == [name]
+
+    asyncio.run(check())

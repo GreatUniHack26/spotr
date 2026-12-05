@@ -10,7 +10,7 @@ from uuid import UUID
 from psycopg import Connection, IntegrityError, connect
 from psycopg.rows import DictRow, dict_row
 from psycopg.types.json import Jsonb
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 MAX_BATCH = 100
 MAX_CLOCK = 9_007_199_254_740_991
@@ -45,13 +45,20 @@ class Stream(Row):
 
 
 class Exercise(Row):
-    name: str = Field(min_length=1, max_length=200)
+    name: str
     category: Literal["strength", "cardio", "mobility", "other"]
     equipment: list[str]
     instructions: str | None
     archived_at: AwareDatetime | None
     created_at: AwareDatetime
     updated_at: AwareDatetime
+
+    @field_validator("name")
+    @classmethod
+    def nonempty_name(cls, value: str) -> str:
+        if not value.strip(" "):
+            raise ValueError("Exercise name cannot be blank.")
+        return value
 
 
 class Event(Row):

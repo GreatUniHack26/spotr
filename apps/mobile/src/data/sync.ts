@@ -22,10 +22,11 @@ export interface SyncStore {
   markEventsSynced(ids: readonly string[], now: string): Promise<void>;
   markExercisesSynced(ids: readonly string[], now: string): Promise<void>;
   recordSyncFailures(ids: readonly string[], reason: string, nextRetryAt: string | null): Promise<void>;
+  rejectExerciseSync(id: string, reason: string): Promise<void>;
   getSyncState(): Promise<SyncState>;
   applyRemoteSyncBatch(rows: SyncRows & { nextCursor: string | null; pulledAt: string }): Promise<WorkoutEvent[]>;
   getPendingSyncCount(): Promise<number>;
-  hasRejectedSyncEvents(): Promise<boolean>;
+  hasRejectedSyncWrites(): Promise<boolean>;
   subscribeToLocalWrites(listener: () => void): () => void;
 }
 
@@ -133,9 +134,11 @@ export function createSyncEngine({
     }
     update({ status: 'syncing' });
     let retryAt: string | null = null;
+    let pushLimit = limit;
+    let pushError: string | null = null;
     try {
       while (epoch === generation) {
-        const { streams, exercises, events, attempts, nextRetryAt } = await store.listPendingSyncBatch(limit, now());
+        const { streams, exercises, events, attempts, nextRetryAt } = await store.listPendingSyncBatch(pushLimit, now());
         retryAt = nextRetryAt;
         if (!events.length && !exercises.length) break;
         try {
@@ -155,10 +158,22 @@ export function createSyncEngine({
           await store.markEventsSynced(accepted, now());
           if (missing.length) throw new Error('Sync server did not acknowledge every event.');
         } catch (error) {
-          if (!isPermanent(error)) {
-            await store.recordSyncFailures(events.map(event => event.id), 'Push failed.',
-              new Date(Date.now() + delay(Math.max(attempts, failures))).toISOString());
+          if (isPermanent(error)) {
+            if (error instanceof SyncHttpError && [400, 409, 413, 422].includes(error.status)) {
+              if (events.length + exercises.length > 1) {
+                pushLimit = 1;
+              } else if (exercises.length) {
+                await store.rejectExerciseSync(exercises[0].id, error.message);
+              } else {
+                await store.recordSyncFailures(events.map(event => event.id), error.message, null);
+              }
+              continue;
+            }
+            pushError = error instanceof Error ? error.message : 'Push failed.';
+            break;
           }
+          await store.recordSyncFailures(events.map(event => event.id), 'Push failed.',
+            new Date(Date.now() + delay(Math.max(attempts, failures))).toISOString());
           throw error;
         }
       }
@@ -173,12 +188,12 @@ export function createSyncEngine({
         cursor = page.next_cursor;
       }
       failures = 0;
-      const rejected = await store.hasRejectedSyncEvents();
+      const rejected = await store.hasRejectedSyncWrites();
       if (epoch === generation) update({
-        status: rejected ? 'error' : 'idle', lastSyncedAt: now(),
-        lastError: rejected ? 'The server rejected one or more events. They are still stored on this device.' : null,
+        status: rejected || pushError ? 'error' : 'idle', lastSyncedAt: now(),
+        lastError: pushError ?? (rejected ? 'The server rejected one or more changes. They are still stored on this device.' : null),
       });
-      if (retryAt) schedule(Date.parse(retryAt) - Date.now());
+      if (retryAt && !pushError) schedule(Date.parse(retryAt) - Date.now());
     } catch (error) {
       if (epoch === generation) {
         const offline = error instanceof TypeError || (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name));

@@ -54,6 +54,10 @@ export async function createStore(db: Database, migration: string, uuid: () => s
         pull_cursor TEXT, last_pushed_at TEXT, last_pulled_at TEXT);
       INSERT OR IGNORE INTO sync_state (slot) VALUES (1);
     `);
+    const exerciseOutboxColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(sync_exercise_outbox)', []);
+    if (!exerciseOutboxColumns.some(column => column.name === 'last_error')) {
+      await db.execAsync('ALTER TABLE sync_exercise_outbox ADD COLUMN last_error TEXT');
+    }
     await db.runAsync('INSERT OR IGNORE INTO sync_outbox (event_id, enqueued_at) SELECT id, occurred_at FROM events', []);
     await db.runAsync('INSERT OR IGNORE INTO sync_exercise_outbox (exercise_id, enqueued_at) SELECT id, created_at FROM exercises WHERE owner_id IS NOT NULL', []);
   });
@@ -162,7 +166,8 @@ export async function createStore(db: Database, migration: string, uuid: () => s
       const ready = blocked === -1 ? pendingEvents : pendingEvents.slice(0, blocked);
       const exercises = (await db.getAllAsync<ExerciseRow>(
         `SELECT ${exerciseColumns} FROM exercises WHERE owner_id = ? AND id IN (
-          SELECT exercise_id FROM sync_exercise_outbox WHERE synced_at IS NULL ORDER BY enqueued_at, exercise_id LIMIT ?)`, [owner_id, limit],
+          SELECT exercise_id FROM sync_exercise_outbox WHERE synced_at IS NULL AND last_error IS NULL
+          ORDER BY enqueued_at, exercise_id LIMIT ?)`, [owner_id, limit],
       )).map(row => ({ ...row, equipment: JSON.parse(row.equipment) as string[] }));
       const events = exercises.length === limit ? [] : ready.map(row => {
         const event: Partial<PendingEvent> = { ...row };
@@ -205,6 +210,11 @@ export async function createStore(db: Database, migration: string, uuid: () => s
         );
       });
     }),
+    rejectExerciseSync: (id: string, reason: string) => enqueue(async () => {
+      await db.withTransactionAsync(async () => {
+        await db.runAsync('UPDATE sync_exercise_outbox SET last_error = ? WHERE exercise_id = ? AND synced_at IS NULL', [reason, id]);
+      });
+    }),
     getSyncState: () => enqueue(readState),
     applyRemoteSyncBatch: ({ streams, exercises, events, nextCursor, pulledAt }: SyncRows & {
       nextCursor: string | null; pulledAt: string;
@@ -241,11 +251,12 @@ export async function createStore(db: Database, migration: string, uuid: () => s
     getPendingSyncCount: () => enqueue(async () => {
       const result = await db.getFirstAsync<{ count: number }>(`SELECT
         (SELECT COUNT(*) FROM sync_outbox WHERE ${pending}) +
-        (SELECT COUNT(*) FROM sync_exercise_outbox WHERE synced_at IS NULL) AS count`, []);
+        (SELECT COUNT(*) FROM sync_exercise_outbox WHERE synced_at IS NULL AND last_error IS NULL) AS count`, []);
       return result?.count ?? 0;
     }),
-    hasRejectedSyncEvents: () => enqueue(async () => Boolean(await db.getFirstAsync(
-      'SELECT 1 FROM sync_outbox WHERE synced_at IS NULL AND last_error IS NOT NULL AND next_retry_at IS NULL LIMIT 1', [],
+    hasRejectedSyncWrites: () => enqueue(async () => Boolean(await db.getFirstAsync(
+      `SELECT 1 FROM sync_outbox WHERE synced_at IS NULL AND last_error IS NOT NULL AND next_retry_at IS NULL
+       UNION ALL SELECT 1 FROM sync_exercise_outbox WHERE synced_at IS NULL AND last_error IS NOT NULL LIMIT 1`, [],
     ))),
     subscribeToLocalWrites(listener: () => void) {
       localWrites.add(listener);

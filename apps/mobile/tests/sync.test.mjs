@@ -142,6 +142,52 @@ test('keeps permanently rejected events locally without sending them again', asy
   } finally { db.close(); }
 });
 
+test('isolates a permanently rejected exercise, syncs unrelated writes and still pulls', async () => {
+  const db = open();
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const events = await logWorkout(store);
+    await store.importRoutines([{
+      name: 'Imported', notes: '', exercises: [{ name: 'Unavailable machine', notes: '', sets: [{ reps: 5 }] }],
+    }]);
+    const remote = await store.listEvents();
+    const rejectedExercise = (await store.listPendingSyncBatch(50, now())).exercises[0];
+    let pullCount = 0;
+    let rejectedRequests = 0;
+    const accepted = [];
+    const transport = new HttpSyncTransport('http://localhost', store.ownerId, undefined, async (url, options) => {
+      if (options.method === 'GET') {
+        pullCount++;
+        return Response.json(await pull(new URL(url).searchParams.get('cursor')));
+      }
+      const batch = JSON.parse(options.body);
+      if (batch.exercises.some(exercise => exercise.id === rejectedExercise.id)) {
+        rejectedRequests++;
+        return new Response(null, { status: 422 });
+      }
+      accepted.push(...batch.events.map(event => event.id));
+      return Response.json(ack(batch.events.map(event => event.id)));
+    });
+    const sender = createSyncEngine({ store, transport });
+    await sender.syncNow();
+    assert.ok((await store.getSyncState()).last_pulled_at);
+    assert.deepEqual(accepted, remote.map(event => event.id));
+    assert.equal(sender.getStatus().status, 'error');
+    assert.equal(sender.getStatus().pendingCount, 0);
+    assert.equal(rejectedRequests, 2);
+    assert.equal(pullCount, 1);
+    assert.deepEqual(await db.getFirstAsync('SELECT synced_at, last_error FROM sync_exercise_outbox WHERE exercise_id = ?', [rejectedExercise.id]), {
+      synced_at: null, last_error: 'Sync server returned HTTP 422.',
+    });
+    assert.equal((await store.listImportedRoutines())[0].name, 'Imported');
+    const reopened = await createStore(db, migration, randomUUID, now);
+    await createSyncEngine({ store: reopened, transport }).syncNow();
+    assert.equal(rejectedRequests, 2);
+    assert.equal(pullCount, 2);
+    assert.deepEqual((await reopened.listEvents()).slice(0, 2), events);
+  } finally { db.close(); }
+});
+
 test('replicates personal routine exercises and replays pulled events from a different device', async () => {
   const origin = open();
   const target = open();
