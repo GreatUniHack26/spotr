@@ -205,3 +205,9 @@ test('a bare count next to a named bodyweight exercise logs reps without weight'
   }
   assert.equal(parseCommand({ text: 'for eight' }, defaultExerciseCatalogue), null);
 });
+
+test('bare counts do not become reps for cardio or timed exercises', () => {
+  for (const text of ['run for ten', 'plank for sixty', 'dead hang for thirty']) {
+    assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null, text);
+  }
+});

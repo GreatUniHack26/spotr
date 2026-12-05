@@ -4,6 +4,7 @@ export type Exercise = {
   name: string;
   category: 'strength' | 'cardio' | 'mobility' | 'other';
   aliases: readonly string[];
+  repBased?: boolean;
 };
 export type Weight = { value: number; unit: Unit };
 export type Metrics = { reps: number; weight?: Weight };
@@ -155,6 +156,8 @@ export function parseCommandResult(
   const correction = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/.test(request);
   if (correction && ordinalSet.test(request)) return null;
   const named = correction ? undefined : findLogExercises(words, catalogue);
+  const permitsBareCount = named?.options.every(exercise =>
+    exercise.category !== 'cardio' && (exercise.repBased ?? exercise.category === 'strength')) ?? true;
   const bareCount = named?.covered.size
     ? normalizeRequest(words.filter((_, i) => !named.covered.has(i)).join(' ')).replace(/^(?:log )?(?:for )?/, '')
     : request.replace(/^log /, '');
@@ -218,7 +221,7 @@ export function parseCommandResult(
     confidence[field] = score(first.from, first.to);
     return { intent: { kind: 'correct', metrics }, confidence, inferredCorrection: true };
   } else if (Number.isSafeInteger(first.value) && first.value > 0 &&
-    !first.unit && (first.reps || bareCount === words.slice(first.from, first.to).join(' '))) {
+    !first.unit && (first.reps || (permitsBareCount && bareCount === words.slice(first.from, first.to).join(' ')))) {
     metrics.reps = first.value;
     confidence.reps = score(first.from, first.to);
   } else return null;
