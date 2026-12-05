@@ -143,7 +143,12 @@ export function useWorkoutController(openVoice?: () => void) {
 
   useEffect(() => {
     let active = true;
+    let unsubscribe: (() => void) | undefined;
     openStore().then(async repository => {
+      if (!active) return;
+      unsubscribe = repository.subscribeToRemoteWrites(() => {
+        void repository.listEvents().then(saved => { if (active) setEvents(saved); }).catch(() => {});
+      });
       const saved = await repository.listEvents();
       if (!active) return;
       setWorkout({ store: repository, commands: makeWorkoutCommands(repository, {
@@ -155,6 +160,7 @@ export function useWorkoutController(openVoice?: () => void) {
     }).catch(error => { if (active) setStatus(message(error)); });
     return () => {
       active = false;
+      unsubscribe?.();
       voiceAbort.current?.abort();
       clearTimeout(captureTimeout.current);
       void capture.current?.stop(true).catch(() => {});
