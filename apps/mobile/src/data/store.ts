@@ -1,4 +1,7 @@
-import { EVENT_SCHEMA_VERSION, type WorkoutEvent, type WorkoutStore } from '@spotr/domain';
+import {
+  compileRoutineImport, EVENT_SCHEMA_VERSION, importedRoutineFromEvent, matchImportedExercise,
+  type EventBody, type Exercise, type ImportedRoutine, type SavedRoutine, type WorkoutEvent, type WorkoutStore,
+} from '@spotr/domain';
 
 type Value = number | string | null;
 export interface Database {
@@ -11,7 +14,7 @@ export interface Database {
 type Identity = { owner_id: string; device_id: string };
 type EventRow = Omit<WorkoutEvent, 'payload'> & { payload: string };
 
-export async function createStore(db: Database, migration: string, uuid: () => string, now: () => string): Promise<WorkoutStore> {
+export async function createStore(db: Database, migration: string, uuid: () => string, now: () => string) {
   await db.execAsync('PRAGMA foreign_keys = ON');
   const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
   if (version?.user_version === 0) {
@@ -42,35 +45,50 @@ export async function createStore(db: Database, migration: string, uuid: () => s
     queue = result.then(() => {}, () => {});
     return result;
   }
+  async function appendEvent(streamId: string, body: EventBody) {
+    const event: WorkoutEvent = {
+      ...body, id: uuid(), owner_id, device_id, stream_id: streamId,
+      schema_version: EVENT_SCHEMA_VERSION, occurred_at: now(), device_sequence: 0, lamport: 0,
+    };
+    if (body.event_type === 'command') {
+      const create = body.payload.operations.find(op => op.op === 'workout.create' || op.op === 'routine.create');
+      if (create) await db.runAsync('INSERT INTO streams (id, owner_id, kind) VALUES (?, ?, ?)',
+        [streamId, owner_id, create.op === 'routine.create' ? 'routine' : 'workout']);
+    }
+    const clock = await db.getFirstAsync<{ device_sequence: number; lamport: number }>(
+      `SELECT COALESCE(MAX(CASE WHEN device_id = ? THEN device_sequence END), 0) + 1 AS device_sequence,
+        COALESCE(MAX(lamport), 0) + 1 AS lamport FROM events WHERE owner_id = ?`, [device_id, owner_id],
+    );
+    if (!clock) throw new Error('No SQLite event clock.');
+    Object.assign(event, clock);
+    await db.runAsync(
+      `INSERT INTO events (id, owner_id, stream_id, device_id, device_sequence, lamport,
+        event_type, target_event_id, schema_version, occurred_at, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [event.id, owner_id, streamId, device_id, event.device_sequence, event.lamport, event.event_type,
+        event.target_event_id, event.schema_version, event.occurred_at, JSON.stringify(event.payload)],
+    );
+    return event;
+  }
+
+  async function resolveExercise(name: string): Promise<Exercise> {
+    const match = matchImportedExercise(name);
+    if (match) return match;
+    const prior = await db.getFirstAsync<Omit<Exercise, 'aliases'>>(
+      'SELECT id, name, category FROM exercises WHERE owner_id = ? AND name = ? COLLATE NOCASE AND archived_at IS NULL ORDER BY id LIMIT 1',
+      [owner_id, name],
+    );
+    if (prior) return { ...prior, aliases: [] };
+    const exercise: Exercise = { id: uuid(), name, category: 'other', aliases: [] };
+    await db.runAsync('INSERT INTO exercises (id, owner_id, name, category) VALUES (?, ?, ?, ?)',
+      [exercise.id, owner_id, exercise.name, exercise.category]);
+    return exercise;
+  }
+
+  const readEvent = (row: EventRow) => ({ ...row, payload: JSON.parse(row.payload) }) as WorkoutEvent;
   const appendBatch: WorkoutStore['appendBatch'] = entries => enqueue(async () => {
     const events: WorkoutEvent[] = [];
     await db.withTransactionAsync(async () => {
-      for (const { streamId, body } of entries) {
-        const event: WorkoutEvent = {
-          ...body, id: uuid(), owner_id, device_id, stream_id: streamId,
-          schema_version: EVENT_SCHEMA_VERSION, occurred_at: now(), device_sequence: 0, lamport: 0,
-        };
-        const create = body.event_type === 'command' && body.payload.operations.find(
-          operation => operation.op === 'workout.create' || operation.op === 'routine.create',
-        );
-        if (create) {
-          await db.runAsync('INSERT INTO streams (id, owner_id, kind) VALUES (?, ?, ?)',
-            [streamId, owner_id, create.op === 'routine.create' ? 'routine' : 'workout']);
-        }
-        const clock = await db.getFirstAsync<{ device_sequence: number; lamport: number }>(
-          `SELECT COALESCE(MAX(CASE WHEN device_id = ? THEN device_sequence END), 0) + 1 AS device_sequence,
-            COALESCE(MAX(lamport), 0) + 1 AS lamport FROM events WHERE owner_id = ?`, [device_id, owner_id],
-        );
-        if (!clock) throw new Error('No SQLite event clock.');
-        Object.assign(event, clock);
-        await db.runAsync(
-          `INSERT INTO events (id, owner_id, stream_id, device_id, device_sequence, lamport,
-            event_type, target_event_id, schema_version, occurred_at, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [event.id, owner_id, streamId, device_id, event.device_sequence, event.lamport, event.event_type,
-            event.target_event_id, event.schema_version, event.occurred_at, JSON.stringify(event.payload)],
-        );
-        events.push(event);
-      }
+      for (const { streamId, body } of entries) events.push(await appendEvent(streamId, body));
     });
     return events;
   });
@@ -79,9 +97,33 @@ export async function createStore(db: Database, migration: string, uuid: () => s
       const rows = await db.getAllAsync<EventRow>(
         'SELECT * FROM events WHERE owner_id = ? ORDER BY lamport, device_id, device_sequence, id', [owner_id],
       );
-      return rows.map(row => ({ ...row, payload: JSON.parse(row.payload) }) as WorkoutEvent);
+      return rows.map(readEvent);
     }),
     appendBatch,
     async append(streamId, body) { return (await appendBatch([{ streamId, body }]))[0]; },
+    importRoutines: (routines: readonly ImportedRoutine[]) => enqueue(async () => {
+      const imported: SavedRoutine[] = [];
+      await db.withTransactionAsync(async () => {
+        for (const routine of routines) {
+          const operations = await compileRoutineImport(routine, uuid, resolveExercise);
+          const event = await appendEvent(uuid(), { event_type: 'command', target_event_id: null, payload: { source: 'import', operations } });
+          const saved = importedRoutineFromEvent(event);
+          if (!saved) throw new Error('Could not save the imported routine.');
+          imported.push(saved);
+        }
+      });
+      return imported.reverse();
+    }),
+    listImportedRoutines: () => enqueue(async () => {
+      const rows = await db.getAllAsync<EventRow>(
+        `SELECT e.* FROM events e INNER JOIN streams s ON s.id = e.stream_id
+          WHERE e.owner_id = ? AND s.kind = 'routine' ORDER BY e.lamport DESC, e.device_id DESC, e.device_sequence DESC, e.id DESC`,
+        [owner_id],
+      );
+      return rows.map(row => importedRoutineFromEvent(readEvent(row))).filter(routine => routine !== null);
+    }),
+  } satisfies WorkoutStore & {
+    importRoutines(routines: readonly ImportedRoutine[]): Promise<SavedRoutine[]>;
+    listImportedRoutines(): Promise<SavedRoutine[]>;
   };
 }

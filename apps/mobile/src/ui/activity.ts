@@ -26,7 +26,12 @@ function planProgress(events: readonly WorkoutEvent[], streamId: string) {
 }
 
 export function activityRows(events: readonly WorkoutEvent[]) {
-  const recent = [...events].sort(eventOrder).reverse().slice(0, activityLimit);
+  const importedRoutineStreams = new Set(events.flatMap(event =>
+    event.event_type === 'command' && event.payload.source === 'import' &&
+      event.payload.operations.some(op => op.op === 'routine.create') ? [event.stream_id] : [],
+  ));
+  const recent = events.filter(event => !importedRoutineStreams.has(event.stream_id))
+    .sort(eventOrder).reverse().slice(0, activityLimit);
   const byStream = new Map<string, WorkoutEvent[]>(recent.map(event => [event.stream_id, []]));
   for (const event of events) byStream.get(event.stream_id)?.push(event);
   return recent.map(event => {
