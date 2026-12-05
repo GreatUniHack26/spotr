@@ -45,3 +45,9 @@ export function nextExerciseCue(intent: { kind: string }, before: Pick<Projectio
   if ((intent.kind !== 'log' && intent.kind !== 'same') || !next || next.id === before?.nextExercise?.id) return null;
   return `Next, ${next.exercise_name}.`;
 }
+
+/** "Workout done", "I'm done", "that's it for today", "end workout"… */
+export function workoutDone(text: string) {
+  const said = text.toLowerCase().replace(/[’']/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return /^(?:(?:ok(?:ay)?|alright|right) )?(?:(?:the )?(?:workout|session|training) (?:is )?(?:done|finished|over|complete)|(?:im|were|i am|we are) (?:all )?(?:done|finished)(?: (?:for today|for the day|training|with the workout))?|(?:thats|that is) (?:it|all) for (?:today|the day)|(?:end|finish|stop|complete) (?:the |my )?(?:workout|session)|done for (?:today|the day))(?: (?:thanks|thank you|please))?$/.test(said);
+}

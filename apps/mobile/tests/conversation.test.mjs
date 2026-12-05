@@ -8,18 +8,23 @@ test('prompt echo matches both spoken and transcribed number formats', () => {
   assert.equal(isPromptEcho('9 reps', 'Aim for eight reps.'), false);
 });
 
-test('a wake-phrase command is handled once; background talk afterwards is ignored', t => {
+test('a wake-phrase command is handled once; background talk afterwards is ignored; the wake phrase alone listens once', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const changes = [];
   const conversation = createConversation(active => changes.push(active));
   const say = text => conversation.final({ text }, 'hey spotr');
   assert.equal(say('log 6 reps'), null);
-  assert.equal(say('Hey, spotter!'), null);
   assert.equal(say('Hey sporter, log 6 reps')?.text, 'log 6 reps');
   assert.equal(conversation.isActive(), false);
   assert.equal(say('same again'), null, 'no follow-up without the wake phrase or a question');
   assert.equal(say('hey spotr same again')?.text, 'same again');
   assert.deepEqual(changes, []);
+  // "Hey Spotr" on its own listens for the next sentence, once.
+  assert.equal(say('Hey, spotter!'), null);
+  assert.equal(conversation.isActive(), true);
+  assert.equal(say('bench 80 for 8')?.text, 'bench 80 for 8');
+  assert.equal(say('and another'), null);
+  assert.deepEqual(changes, [true, false]);
 });
 
 test('after Spotr asks a question the answer needs no wake phrase, once, within the reply window', t => {
@@ -48,4 +53,21 @@ test('an exact confirmation reply is not mistaken for an echo of the prompt that
   assert.equal(isUnexpectedPromptEcho('confirm', prompt, false), true);
   assert.equal(isUnexpectedPromptEcho('say confirm', prompt, true), true);
   assert.equal(isUnexpectedPromptEcho('confirm', prompt, true), false);
+});
+
+test("Spotr's own words are cut from the start of a sentence; the user's words stay", async () => {
+  const { stripPromptEcho } = await import('../src/voice/conversation.ts');
+  const prompt = 'Hey, what are we training today?';
+  assert.equal(stripPromptEcho("hey what are we training today we're doing push", prompt), "we're doing push");
+  assert.equal(stripPromptEcho('training today legs', prompt), 'legs');
+  assert.equal(stripPromptEcho('bench 80 for 8', prompt), 'bench 80 for 8');
+  assert.equal(stripPromptEcho('hey what are we training today', prompt), '');
+});
+
+test('"workout done" and friends finish the workout; ordinary sets do not', async () => {
+  const { workoutDone } = await import('../src/voice/session.ts');
+  for (const text of ['workout done', 'Workout is done.', "I'm done", "we're done for today", "that's it for today", 'end workout', 'okay workout finished thanks'])
+    assert.equal(workoutDone(text), true, text);
+  for (const text of ['done', 'bench 80 for 8', 'one more set then im done later', "I'm done with bench"])
+    assert.equal(workoutDone(text), false, text);
 });

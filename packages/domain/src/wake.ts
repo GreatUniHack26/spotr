@@ -3,7 +3,7 @@ import type { Transcript } from './voice.ts';
 export const defaultWakePhrase = 'hey spotr';
 const parts = (text: string) => [...text.matchAll(/[a-z0-9]+/gi)];
 // The wake phrase must open the utterance, after at most two fillers ("okay, hey spotr…").
-const filler = /^(?:alright|okay|ok|so|um|uh|right|yo)$/;
+const filler = /^(?:alright|okay|ok|so|um|uh|oh|right|yo|hello|hi|hey|and)$/;
 const maxLeadingFillers = 2;
 const normalize = (text: string) => parts(text).map(word => word[0].toLowerCase()).join(' ');
 const defaultAliases = ['hey spot her', 'hey spotted', 'a spotter', 'hey sporter'].map(alias => alias.split(' '));

@@ -18,7 +18,7 @@ const maxBackoffMs = 3000;
 const steadyRetries = 20;
 
 export function createLocalContinuousRecognizer({
-  wakePhrase = defaultWakePhrase, keyterms, silenceMs = 900, startupMs = 5000, signal, isFeedbackPlaying, conversation, onCommand, log = () => {},
+  wakePhrase = defaultWakePhrase, keyterms, silenceMs = 900, startupMs = 5000, segmentedFinals = false, signal, isFeedbackPlaying, conversation, onCommand, log = () => {},
 }: LocalContinuousOptions): SpeechRecognizer {
   const phrase = normalizeWakePhrase(wakePhrase);
   let inUse = false;
@@ -97,6 +97,55 @@ export function createLocalContinuousRecognizer({
           }, delay);
         }
 
+        // iOS 18+: the recognizer marks the end of each sentence itself and keeps running, so
+        // the mic is never stopped and restarted between sentences. On a locked phone iOS can
+        // refuse that restart, which silently ended listening. Spotr still acts after a short
+        // pause (from the partial) and skips the recognizer's own final for words it handled.
+        let handled = '';
+        type Segment = { segment: string; confidence: number };
+        function onSegmentResult(text: string, isFinal: boolean, segments: readonly Segment[]) {
+          const fresh = handled && text.toLowerCase().startsWith(handled.toLowerCase())
+            ? text.slice(handled.length).trim() : text;
+          if (isFinal) handled = '';
+          if (!conversation!.acceptSpeech(fresh || text, isFinal)) {
+            // Spotr is talking (or this is its echo): remember that this sentence overlapped it.
+            feedbackUtterance = !isFinal;
+            clearTimeout(timer);
+            return;
+          }
+          const words = feedbackUtterance ? conversation!.stripEcho?.(fresh) ?? fresh : fresh;
+          if (isFinal) {
+            clearTimeout(timer);
+            feedbackUtterance = false;
+            lastPartial = '';
+            if (words) deliver(words, segments);
+            return;
+          }
+          if (!words || words === lastPartial) return;
+          lastPartial = words;
+          clearTimeout(timer);
+          const complete = conversation!.isComplete?.(words);
+          timer = setTimeout(() => {
+            handled = text;
+            lastPartial = '';
+            feedbackUtterance = false;
+            deliver(words, segments);
+          }, complete ? Math.min(completeSilenceMs, silenceMs) : silenceMs);
+        }
+
+        function deliver(text: string, segments: readonly Segment[]) {
+          retries = 0;
+          const count = text.split(/\s+/).length;
+          const transcript: Transcript = {
+            text, recognition: 'on_device', words: segments.slice(-count).map(word => ({
+              text: word.segment, confidence: normalizeLocalConfidence(word.confidence),
+            })),
+          };
+          log('recognizer.final', { text: text.slice(0, 80), segmented: true });
+          const command = conversation!.command(transcript);
+          if (command) { onTranscript(command.text); onCommand(command); }
+        }
+
         function stop() {
           return stopping ??= (async () => {
             closed = true;
@@ -146,6 +195,7 @@ export function createLocalContinuousRecognizer({
             const result = results[0];
             const text = result?.transcript.trim();
             if (!running || closed || failed || !text) return;
+            if (segmentedFinals && conversation) { onSegmentResult(text, isFinal, result.segments); return; }
             // An utterance that began while Spotr was talking is Spotr's own voice (or talking
             // over it): drop all of it, including the final that lands after Spotr stops.
             const suppress = (conversation ? !conversation.acceptSpeech(text, isFinal) : isFeedbackPlaying?.()) || feedbackUtterance;

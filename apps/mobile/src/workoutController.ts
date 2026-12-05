@@ -20,7 +20,7 @@ import { useWorkoutNative } from './native/useWorkoutNative';
 import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
 import { duckAudio, mixAudio } from './voice/audioMode';
 import { decideTranscript } from './voice/confidence';
-import { createConversation, isUnexpectedPromptEcho } from './voice/conversation';
+import { createConversation, isUnexpectedPromptEcho, stripPromptEcho } from './voice/conversation';
 import { deleteAudio, getProxyStatus, synthesize, synthesizePhrase, transcribeAudio, warmPhrases, type CloudSettings } from './voice/elevenlabs';
 import {
   createFeedbackEchoGuard, createVoiceFeedback, localWebVoice, playSavedFeedback, voiceFeedback, watchClipStatus,
@@ -36,7 +36,7 @@ import { voiceSilenceMs, type RealtimeSession } from './voice/realtime';
 import { allowRecordingHaptics } from './voice/recordingHaptics';
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, commandTranscript, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
-import { canFinishWhileListening, confirmationReply, nextExerciseCue, shouldAutoListen, voiceCaptureFallback } from './voice/session';
+import { canFinishWhileListening, confirmationReply, nextExerciseCue, workoutDone, shouldAutoListen, voiceCaptureFallback } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
 import { customExercise, knownExercises, newExerciseName } from './voice/customExercise';
 import { voiceLog } from './voice/debugLog';
@@ -513,6 +513,12 @@ export function useWorkoutController(openVoice?: () => void) {
     const result = wakeHandled ? transcript : commandTranscript(transcript, source, wakePhrase);
     const pending = pendingCommand.current;
     setTranscript(result.text);
+    if (source === 'voice' && workoutDone(result.text) && state?.workout.status === 'active') {
+      // "Spotr, workout done": finish the workout and stop listening.
+      setStatus(await completeWorkout('voice'));
+      playFeedback(voiceFeedback.beep);
+      return;
+    }
     if (await answerGreeting(result.text, source)) return;
     if (await answerDraft(result.text, source)) return;
     const confirmationHint = conversation.isActive()
@@ -779,7 +785,12 @@ export function useWorkoutController(openVoice?: () => void) {
             acceptSpeech: acceptConversationSpeech,
             command: result => busy.current ? null : conversation.final(result, wakePhrase),
             isComplete: completeCommand,
+            stripEcho(text) {
+              const prompt = feedback.echoPrompt() ?? speechPrompt.current;
+              return prompt ? stripPromptEcho(text, prompt) : text;
+            },
           },
+          segmentedFinals: Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 18,
           onCommand(result) {
             if (generation !== voiceGeneration.current || busy.current) return;
             busy.current = true;

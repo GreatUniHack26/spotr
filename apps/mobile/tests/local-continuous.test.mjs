@@ -273,3 +273,35 @@ test("an utterance that starts while Spotr talks is dropped even when its final 
   say('push');
   assert.deepEqual(commands, ['push']);
 });
+
+test('iOS 18 segmented mode never restarts the mic between sentences and acts after a short pause', async t => {
+  const { commands } = await start(t, { segmentedFinals: true, conversation: {
+    acceptSpeech: () => true,
+    command: result => result,
+    isComplete: text => /for \d+$/.test(text),
+  } });
+  say('hey spotr bench 80 for 8', false);
+  t.mock.timers.tick(400);
+  assert.deepEqual(commands, ['hey spotr bench 80 for 8']);
+  say('hey spotr bench 80 for 8');                // the recognizer's own final for the same words
+  assert.deepEqual(commands, ['hey spotr bench 80 for 8'], 'not handled twice');
+  say('same again', false);
+  t.mock.timers.tick(900);
+  say('same again');
+  assert.deepEqual(commands, ['hey spotr bench 80 for 8', 'same again']);
+  assert.equal(calls.stopped, 0, 'the mic is never stopped');
+  assert.equal(calls.started.length, 1, 'and never restarted');
+});
+
+test('segmented mode keeps the words said after an overlap with Spotr', async t => {
+  let talking = true;
+  const { commands } = await start(t, { segmentedFinals: true, conversation: {
+    acceptSpeech: () => !talking,
+    command: result => result,
+    stripEcho: text => text.replace(/^hey what are we training today\s*/i, ''),
+  } });
+  say('hey what are we training', false);
+  talking = false;
+  say("hey what are we training today we're doing push");
+  assert.deepEqual(commands, ["we're doing push"]);
+});

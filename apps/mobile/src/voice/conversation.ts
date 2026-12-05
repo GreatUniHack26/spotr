@@ -14,6 +14,23 @@ export function isPromptEcho(text: string, prompt: string) {
   )));
 }
 
+/**
+ * Removes Spotr's own words from the start of a sentence, keeping what the user said after
+ * them: "hey what are we training today we're doing push" → "we're doing push".
+ */
+export function stripPromptEcho(text: string, prompt: string) {
+  const spoken = normalizeSpokenNumbers(prompt);
+  const parts = text.trim().split(/\s+/);
+  const heard = parts.map(part => normalizeSpokenNumbers(part)[0] ?? '');
+  let best = 0;
+  for (let i = 0; i < spoken.length; i++) {
+    let n = 0;
+    while (n < heard.length && spoken[i + n] !== undefined && heard[n] === spoken[i + n]) n++;
+    best = Math.max(best, n);
+  }
+  return best ? parts.slice(best).join(' ') : text.trim();
+}
+
 export function isUnexpectedPromptEcho(text: string, prompt: string, awaitingConfirmation: boolean) {
   return !(awaitingConfirmation && confirmationReply(text)) && isPromptEcho(text, prompt);
 }
@@ -55,6 +72,11 @@ export function createConversation(onChange: (active: boolean) => void) {
       const woken = afterWakePhrase(transcript, wakePhrase);
       if (!woken && !active) return null;
       const command = woken ?? transcript;
+      // "Hey Spotr" on its own: listen for the command that follows, no wake phrase needed.
+      if (woken && !woken.text.trim()) {
+        touch();
+        return null;
+      }
       close();
       if (endPhrases.has(words(command.text).join(' '))) return null;
       return command.text.trim() ? command : null;
