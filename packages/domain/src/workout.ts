@@ -1,0 +1,212 @@
+import type { Exercise, Intent, Metrics } from './voice.ts';
+
+export type Measurement = { measurement_id: string; code: string; label: string; dimension: string; value: number; unit: string };
+export type Group = { id: string; label: string; kind: 'superset' | 'circuit'; position: number; rest_seconds: number };
+export type Block = {
+  id: string; exercise_id: string; exercise_name: string; category: Exercise['category'];
+  position: number; group_id: string | null; notes: string;
+};
+export type SetRecord = {
+  id: string; block_id: string; position: number; set_type: 'warmup' | 'working' | 'failure' | 'dropset' | 'other';
+  status: 'planned' | 'completed' | 'skipped'; targets: Measurement[]; actual: Measurement[];
+  review_state: 'unreviewed' | 'check_me' | 'confirmed'; performed_at: string | null; notes: string;
+};
+type RoutineSnapshot = { routine_id: string; at_event_id: string; name: string; notes: string; groups: Group[]; blocks: Block[]; sets: SetRecord[] };
+type Workout = { name: string; notes: string; started_at: string; timezone: string };
+type Timer = {
+  id: string; block_id: string | null; set_id: string | null; started_at: string;
+  duration_seconds: number; status: 'running' | 'cancelled' | 'completed'; ended_at: string | null;
+};
+export type Operation =
+  | ({ op: 'workout.create'; routine_snapshot: RoutineSnapshot | null } & Workout)
+  | ({ op: 'workout.update'; ended_at: string | null; status: 'active' | 'completed' | 'abandoned' } & Workout)
+  | { op: 'routine.create' | 'routine.update'; name: string; notes: string }
+  | { op: 'group.put'; group: Group }
+  | { op: 'block.put'; block: Block }
+  | { op: 'set.put'; set: SetRecord; corrects_event_id: string | null }
+  | { op: 'timer.put'; timer: Timer }
+  | { op: 'entity.remove'; entity_type: 'group' | 'block' | 'set' | 'timer'; entity_id: string }
+  | { op: 'stream.archive' | 'stream.restore' };
+export type Source = 'manual' | 'voice' | 'template' | 'import';
+export type EventBody =
+  | { event_type: 'command'; target_event_id: null; payload: { source: Source; operations: Operation[] } }
+  | { event_type: 'undo' | 'restore'; target_event_id: string; payload: Record<string, never> };
+export type WorkoutEvent = EventBody & {
+  id: string; owner_id: string; stream_id: string; device_id: string;
+  device_sequence: number; lamport: number; schema_version: 1; occurred_at: string;
+};
+export interface WorkoutStore {
+  listEvents(): Promise<WorkoutEvent[]>;
+  append(streamId: string, body: EventBody): Promise<WorkoutEvent>;
+}
+export interface WorkoutCommands {
+  project(events: readonly WorkoutEvent[]): Projection | null;
+  execute(intent: Intent, state: Projection | null, source: Source, review: SetRecord['review_state']): Promise<WorkoutEvent>;
+}
+
+type ProjectedSet = { record: SetRecord; eventId: string; deviceId: string };
+export type Projection = {
+  streamId: string;
+  workout: Workout & { status: 'active' | 'completed' | 'abandoned'; ended_at: string | null };
+  archived: boolean;
+  groups: Group[];
+  blocks: Block[];
+  sets: ProjectedSet[];
+  timers: Timer[];
+  lastCommandId: string | undefined;
+  activeBlock: Block | undefined;
+};
+const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+export const eventOrder = (a: WorkoutEvent, b: WorkoutEvent) => a.lamport - b.lamport ||
+  compare(a.device_id, b.device_id) || a.device_sequence - b.device_sequence || compare(a.id, b.id);
+const positionOrder = (a: { position: number; id: string }, b: typeof a) => a.position - b.position || compare(a.id, b.id);
+
+export function replay(events: readonly WorkoutEvent[], streamId: string): Projection | null {
+  const ordered = events.filter(event => event.stream_id === streamId).sort(eventOrder);
+  const enabled = new Map<string, boolean>();
+  for (const event of ordered) if (event.event_type !== 'command') enabled.set(event.target_event_id, event.event_type === 'restore');
+  const groups = new Map<string, Group>();
+  const blocks = new Map<string, Block>();
+  const sets = new Map<string, ProjectedSet>();
+  const timers = new Map<string, Timer>();
+  let workout: Projection['workout'] | undefined;
+  let archived = false;
+  let activeBlockId: string | undefined;
+  let lastCommandId: string | undefined;
+  for (const event of ordered) {
+    if (event.event_type !== 'command' || enabled.get(event.id) === false) continue;
+    for (const operation of event.payload.operations) {
+      if (operation.op === 'workout.create') {
+        workout = { ...operation, status: 'active', ended_at: null };
+        const snapshot = operation.routine_snapshot;
+        for (const group of snapshot?.groups ?? []) groups.set(group.id, group);
+        for (const block of snapshot?.blocks ?? []) blocks.set(block.id, block);
+        for (const set of snapshot?.sets ?? []) sets.set(set.id, { record: set, eventId: event.id, deviceId: event.device_id });
+      }
+      if (!workout) continue;
+      lastCommandId = event.id;
+      switch (operation.op) {
+        case 'workout.update': workout = operation; break;
+        case 'group.put': groups.set(operation.group.id, operation.group); break;
+        case 'block.put':
+          blocks.set(operation.block.id, operation.block);
+          activeBlockId = operation.block.id;
+          break;
+        case 'set.put': {
+          const prior = sets.get(operation.set.id);
+          const conflict = prior && prior.deviceId !== event.device_id && operation.corrects_event_id !== prior.eventId;
+          const record = conflict ? { ...operation.set, review_state: 'check_me' as const } : operation.set;
+          sets.set(record.id, { record, eventId: event.id, deviceId: event.device_id });
+          break;
+        }
+        case 'timer.put': timers.set(operation.timer.id, operation.timer); break;
+        case 'entity.remove':
+          ({ group: groups, block: blocks, set: sets, timer: timers })[operation.entity_type].delete(operation.entity_id);
+          break;
+        case 'stream.archive': archived = true; break;
+        case 'stream.restore': archived = false; break;
+      }
+    }
+  }
+  if (!workout) return null;
+  const visibleBlocks = [...blocks.values()].sort(positionOrder)
+    .map(block => block.group_id && !groups.has(block.group_id) ? { ...block, group_id: null } : block);
+  return {
+    streamId, workout, archived, lastCommandId,
+    groups: [...groups.values()].sort(positionOrder),
+    blocks: visibleBlocks,
+    sets: [...sets.values()].filter(set => blocks.has(set.record.block_id)).sort((a, b) => positionOrder(a.record, b.record)),
+    timers: [...timers.values()].filter(timer => (!timer.block_id || blocks.has(timer.block_id)) &&
+      (!timer.set_id || (sets.has(timer.set_id) && blocks.has(sets.get(timer.set_id)!.record.block_id)))),
+    activeBlock: visibleBlocks.find(block => block.id === activeBlockId) ?? visibleBlocks.at(-1),
+  };
+}
+
+export function currentWorkout(events: readonly WorkoutEvent[]) {
+  const streams = new Set([...events].sort(eventOrder).reverse().map(event => event.stream_id));
+  for (const stream of streams) {
+    const state = replay(events, stream);
+    if (state && !state.archived && state.workout.status === 'active') return state;
+  }
+  return null;
+}
+
+export function metricsFor(set: SetRecord): Metrics {
+  const weight = set.actual.find(item => item.code === 'weight');
+  return {
+    reps: set.actual.find(item => item.code === 'reps')?.value ?? 0,
+    ...(weight && (weight.unit === 'kg' || weight.unit === 'lb') && { weight: { value: weight.value, unit: weight.unit } }),
+  };
+}
+
+export function lastSet(state: Projection | null) {
+  return state?.sets.filter(set => set.record.block_id === state.activeBlock?.id && set.record.status === 'completed').at(-1);
+}
+
+function measurements(metrics: Metrics) {
+  const out: Measurement[] = [{
+    measurement_id: '00000000-0000-4000-8000-000000000001', code: 'reps',
+    label: 'Repetitions', dimension: 'count', value: metrics.reps, unit: 'rep',
+  }];
+  if (metrics.weight) out.push({
+    measurement_id: '00000000-0000-4000-8000-000000000002', code: 'weight',
+    label: 'Combined external weight', dimension: 'mass', value: metrics.weight.value, unit: metrics.weight.unit,
+  });
+  return out;
+}
+
+export function compile(
+  intent: Intent, state: Projection | null,
+  env: { uuid: () => string; now: string; timezone: string; source: Source; review: SetRecord['review_state'] },
+): { streamId: string; body: EventBody } {
+  const operations: Operation[] = [];
+  const streamId = state?.streamId ?? env.uuid();
+  if (intent.kind === 'start') {
+    if (!state) operations.push({ op: 'workout.create', name: 'Workout', notes: '', started_at: env.now, timezone: env.timezone, routine_snapshot: null });
+    if (intent.exercise) operations.push({ op: 'block.put', block: {
+      id: env.uuid(), exercise_id: intent.exercise.id, exercise_name: intent.exercise.name,
+      category: intent.exercise.category, position: (state?.blocks.at(-1)?.position ?? -1) + 1, group_id: null, notes: '',
+    } });
+    if (!operations.length) throw new Error('A workout is already active. Say “start” and an exercise name.');
+  } else if (intent.kind === 'undo') {
+    if (!state?.lastCommandId) throw new Error('There is nothing to undo.');
+    return { streamId, body: { event_type: 'undo', target_event_id: state.lastCommandId, payload: {} } };
+  } else {
+    if (!state?.activeBlock) throw new Error('Start an exercise first.');
+    const previous = lastSet(state);
+    if (intent.kind === 'log') {
+      operations.push({ op: 'set.put', corrects_event_id: null, set: {
+        id: env.uuid(), block_id: state.activeBlock.id, position: (state.sets.at(-1)?.record.position ?? -1) + 1,
+        set_type: 'working', status: 'completed', targets: [], actual: measurements(intent.metrics),
+        review_state: env.review, performed_at: env.now, notes: '',
+      } });
+    } else {
+      if (!previous) throw new Error('There is no set for this exercise yet.');
+      if (intent.kind === 'correct') {
+        const changed = measurements({ ...metricsFor(previous.record), ...intent.metrics });
+        operations.push({ op: 'set.put', corrects_event_id: previous.eventId, set: {
+          ...previous.record, actual: [...changed, ...previous.record.actual.filter(item => !['weight', 'reps'].includes(item.code))],
+          review_state: env.review,
+        } });
+      } else {
+        operations.push({ op: 'set.put', corrects_event_id: null, set: {
+          ...previous.record, id: env.uuid(), position: (state.sets.at(-1)?.record.position ?? -1) + 1,
+          performed_at: env.now, review_state: env.review,
+        } });
+      }
+    }
+  }
+  return { streamId, body: { event_type: 'command', target_event_id: null, payload: { source: env.source, operations } } };
+}
+
+export function makeWorkoutCommands(
+  store: WorkoutStore, clock: { uuid: () => string; now: () => string; timezone: () => string },
+): WorkoutCommands {
+  return {
+    project: currentWorkout,
+    execute(intent, state, source, review) {
+      const candidate = compile(intent, state, { uuid: clock.uuid, now: clock.now(), timezone: clock.timezone(), source, review });
+      return store.append(candidate.streamId, candidate.body);
+    },
+  };
+}

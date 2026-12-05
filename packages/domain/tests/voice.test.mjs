@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { decide, parseCommand } from '@spotr/domain';
+
+const bench = { id: 'bench', name: 'Barbell Bench Press', category: 'strength', aliases: ['bench press'] };
+const parse = (text, scores) => parseCommand({
+  text,
+  words: scores && text.split(' ').map((word, index) => ({ text: word, confidence: scores[index] })),
+}, [bench]);
+
+test('recognizes the core commands and ignores confidence on non-numeric words', () => {
+  assert.deepEqual(parse('start bench press').intent, { kind: 'start', exercise: bench });
+  assert.equal(parse('start workout').intent.kind, 'start');
+  assert.equal(parse('undo last set').intent.kind, 'undo');
+  assert.equal(parse('same again').intent.kind, 'same');
+  assert.deepEqual(parse('that was 7 reps').intent, { kind: 'correct', metrics: { reps: 7 } });
+  assert.deepEqual(parse('eight reps at sixty').intent.metrics, { reps: 8, weight: { value: 60, unit: 'kg' } });
+  assert.deepEqual(parse('100 kg for 8', [98, 2, 15, 94]).confidence, { reps: 94, weight: 98 });
+  assert.deepEqual(parse('one hundred and twenty point five pounds for eight').intent.metrics,
+    { reps: 8, weight: { value: 120.5, unit: 'lb' } });
+  assert.equal(parse('100 kg for -8'), null);
+  assert.equal(parse('start unknown exercise'), null);
+  assert.equal(parse('I did some reps'), null);
+});
+
+test('gates threshold boundaries, unknown confidence, and implausible changes', () => {
+  const scored = score => parse('100 kg for 8', [score, 1, 1, 99]);
+  for (const [score, decision] of [[69, 'reask'], [70, 'reask'], [79, 'reask'], [80, 'confirm'],
+    [89, 'confirm'], [90, 'check_me'], [95, 'check_me'], [96, 'beep']]) {
+    assert.equal(decide(scored(score)), decision);
+  }
+  assert.equal(decide(parse('100 kg for 8')), 'confirm');
+  assert.equal(decide(scored(99), { reps: 8, weight: { value: 60, unit: 'kg' } }), 'confirm');
+  assert.equal(decide(scored(99), { reps: 2, weight: { value: 100, unit: 'kg' } }), 'confirm');
+  assert.equal(decide(parse('101 kg for 8', [99, 99, 99, 99])), 'confirm');
+});
