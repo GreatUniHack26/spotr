@@ -104,8 +104,8 @@ export default function VoiceDemo() {
                   <span className="sr-only">{s.tag}</span>
                   <span className="block h-[3px] overflow-hidden rounded-full bg-white/12">
                     <span
-                      className="block h-full rounded-full bg-white transition-[width] duration-500 ease-out"
-                      style={{ width: i <= step ? '100%' : '0%' }}
+                      className="block h-full origin-left rounded-full bg-white transition-transform duration-500 ease-out"
+                      style={{ transform: `scaleX(${i <= step ? 1 : 0})` }}
                     />
                   </span>
                   <span className={`mt-2 hidden text-[12px] transition-colors sm:block ${i === step ? 'text-white' : 'text-white/35'}`}>{s.tag}</span>

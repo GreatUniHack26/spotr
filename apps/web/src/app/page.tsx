@@ -17,11 +17,22 @@ export default function Home() {
         <Hero />
         <VoiceDemo />
         <Features />
-        <VoicePlayground />
-        <DemoSlot />
-        <Privacy />
-        <Faq />
-        <FinalCta />
+        {/* Off-screen sections aren't laid out or painted until they come near view. */}
+        <div className="cv-auto">
+          <VoicePlayground />
+        </div>
+        <div className="cv-auto">
+          <DemoSlot />
+        </div>
+        <div className="cv-auto">
+          <Privacy />
+        </div>
+        <div className="cv-auto">
+          <Faq />
+        </div>
+        <div className="cv-auto">
+          <FinalCta />
+        </div>
       </main>
       <Footer />
     </>

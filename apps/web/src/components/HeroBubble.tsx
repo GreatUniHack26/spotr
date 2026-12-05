@@ -9,6 +9,12 @@ const BUBBLE_IN_IMAGE = 0.77;
 /** Bubble width as a share of the wordmark slot, matching the 3D scene. */
 const BUBBLE_IN_SLOT = 0.94;
 const IMAGE_IN_SLOT = BUBBLE_IN_SLOT / BUBBLE_IN_IMAGE;
+/**
+ * Largest scroll scale. The bubble is laid out at this size and scaled *down*, so Safari
+ * rasterises it once at full size; scaling a small layer up makes WebKit re-draw it on
+ * every scroll frame.
+ */
+const MAX_SCALE = 3.2;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -40,7 +46,7 @@ export default function HeroBubble({
       path.current = {
         dx: st.left + st.width / 2 - (s.left + s.width / 2),
         dy: st.top + st.height * 0.44 - (s.top + s.height / 2),
-        scale: Math.min(3.2, (st.height * 0.62) / bubble, (st.width * 0.7) / bubble),
+        scale: Math.min(MAX_SCALE, (st.height * 0.62) / bubble, (st.width * 0.7) / bubble),
       };
     };
     measure();
@@ -51,15 +57,15 @@ export default function HeroBubble({
   const k = useTransform(progress, (p) => smooth(clamp01(p / 0.75)));
   const x = useTransform(k, (v) => v * path.current.dx);
   const y = useTransform(k, (v) => v * path.current.dy);
-  const scale = useTransform(k, (v) => 1 + v * (path.current.scale - 1));
+  const scale = useTransform(k, (v) => (1 + v * (path.current.scale - 1)) / MAX_SCALE);
 
   return (
     <motion.div
       aria-hidden
       // Centring uses the CSS `translate` property (Tailwind), so it doesn't clash with
       // the scroll-driven `transform` that motion writes.
-      className={`pointer-events-none absolute top-1/2 left-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 transition-opacity duration-700 ${hidden ? 'opacity-0' : 'opacity-100'}`}
-      style={{ width: `${IMAGE_IN_SLOT * 100}%`, x, y, scale }}
+      className={`pointer-events-none absolute top-1/2 left-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 transition-opacity duration-700 will-change-transform ${hidden ? 'opacity-0' : 'opacity-100'}`}
+      style={{ width: `${IMAGE_IN_SLOT * MAX_SCALE * 100}%`, x, y, scale }}
     >
       <div className="bubble-in relative h-full w-full">
         <Image
@@ -67,7 +73,7 @@ export default function HeroBubble({
           alt=""
           fill
           priority
-          sizes="(max-width: 900px) 60vw, 30vw"
+          sizes="(max-width: 900px) 95vw, 50vw"
           className="object-contain"
         />
       </div>
