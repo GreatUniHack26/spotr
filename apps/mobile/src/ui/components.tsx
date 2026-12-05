@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityState } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
 import { colors } from './colors';
@@ -38,10 +38,11 @@ export function Screen({ children, footer, voiceOverlay = false }: { children: R
   </TabSceneInset></SafeAreaView>;
 }
 
-export function Button({ label, onPress, disabled = false, secondary = false }: {
+export function Button({ label, onPress, disabled = false, secondary = false, accessibilityState }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
+  accessibilityState?: Pick<AccessibilityState, 'busy' | 'expanded' | 'selected'>;
 }) {
-  return <RaisedButton label={label} onPress={onPress} disabled={disabled} secondary={secondary} />;
+  return <RaisedButton label={label} onPress={onPress} disabled={disabled} secondary={secondary} accessibilityState={accessibilityState} />;
 }
 
 export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' | '/onboarding' | '/profile'; label?: string }) {

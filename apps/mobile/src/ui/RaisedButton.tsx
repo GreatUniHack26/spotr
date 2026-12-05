@@ -1,14 +1,15 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, Text, type AccessibilityState } from 'react-native';
 import { useMotion } from './MotionProvider';
 import { feedback } from './haptics';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /** Native layered surface, not a web button or a bitmap asset stretched around text. */
-export function RaisedButton({ label, onPress, disabled = false, secondary = false }: {
+export function RaisedButton({ label, onPress, disabled = false, secondary = false, accessibilityState }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
+  accessibilityState?: Pick<AccessibilityState, 'busy' | 'expanded' | 'selected'>;
 }) {
   const { reducedMotion } = useMotion();
   const [travel] = useState(() => new Animated.Value(0));
@@ -21,7 +22,9 @@ export function RaisedButton({ label, onPress, disabled = false, secondary = fal
     if (reducedMotion) { travel.setValue(0); return; }
     Animated.spring(travel, { toValue, stiffness: 520, damping: 30, mass: 0.6, useNativeDriver: true }).start();
   }
-  return <AnimatedPressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={() => { feedback('selection'); onPress(); }}
+  return <AnimatedPressable accessibilityRole="button" accessibilityState={{ disabled, ...accessibilityState }}
+    aria-busy={accessibilityState?.busy} aria-pressed={Platform.OS === 'web' ? accessibilityState?.selected : undefined}
+    disabled={disabled} onPress={() => { feedback('selection'); onPress(); }}
     onPressIn={() => { setPressed(true); animate(1); }} onPressOut={() => { setPressed(false); animate(0); }}
     onHoverIn={() => { if (!disabled) setHovered(true); }} onHoverOut={() => setHovered(false)}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
