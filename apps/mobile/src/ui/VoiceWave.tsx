@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { useMotion } from './Motion';
+import { useMotion } from './MotionProvider';
 
 /** Four rounded strokes echo the voice control asset without a font or image dependency. */
 export function VoiceWave({ size = 36, active = false, busy = false, level }: {

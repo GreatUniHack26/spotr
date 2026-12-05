@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWorkout } from '../App';
 import { colors } from './colors';
-import { useMotion } from './Motion';
+import { useMotion } from './MotionProvider';
 import { VoiceWave } from './VoiceWave';
 import { canReturnToVoice } from './voiceNavigation';
 

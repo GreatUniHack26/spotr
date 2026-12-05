@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import App from '../App';
-import { MotionProvider, useMotion } from '../ui/Motion';
+import { MotionProvider, useMotion } from '../ui/MotionProvider';
 
 export default function RootLayout() {
   return <App><MotionProvider>

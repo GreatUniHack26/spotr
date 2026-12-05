@@ -4,7 +4,7 @@ import { Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, S
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
 import { colors } from './colors';
-import { useMotion } from './Motion';
+import { useMotion } from './MotionProvider';
 import { VoiceButton } from './VoiceButton';
 import { NativeTabScene } from './NativeTabScene';
 import { TabSceneInset } from './TabSceneInset';
