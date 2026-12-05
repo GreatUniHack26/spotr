@@ -1,5 +1,5 @@
 import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
-import { describesPlanForMe, mentionsCreation, planNoun, requestedPlanEnd } from './planIntent.ts';
+import { describesPlanForMe, loggingRequest, mentionsCreation, planNoun, requestedPlanEnd } from './planIntent.ts';
 import { parseCommandResult, type Exercise } from './voice.ts';
 
 type Target = Pick<PlanExercise, 'sets' | 'reps'>;
@@ -69,6 +69,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
     return planConversation(nextRequest, previous, catalogue);
   }
   const text = numeric(raw).trim();
+  if (loggingRequest.test(text)) return null;
   const isPlanTarget = targetPattern.test(text);
   const describedPlan = planObject.exec(text);
   if (describedPlan && /^(?:finished|completed)$/.test(describedPlan[1]) && !describedPlan[2] &&
@@ -155,7 +156,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
 
 export function planAction(raw: string) {
   const text = numeric(raw).replace(/’/g, "'").trim();
-  if (negated(text)) return null;
+  if (negated(text) || loggingRequest.test(text)) return null;
   if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(text)) {
     return { kind: 'finish' } as const;
   }

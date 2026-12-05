@@ -204,6 +204,16 @@ test('an indirect request for a plan is not a logged set', () => {
   assert.equal(parseCommand({ text: 'How can I build a plan for bench press for 8 reps per set?' }, defaultExerciseCatalogue), null);
 });
 
+test('explicit logging requests with plan references still log, even during a draft', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const verb of ['log', 'record', 'track', 'add a set of']) {
+    const text = `I want to ${verb} bench press for 8 reps from my program`;
+    assert.equal(turn(text), null, text);
+    assert.equal(turn(text, initial.draft), null, text);
+    assert.equal(parseCommand({ text }, defaultExerciseCatalogue)?.intent.kind, 'log', text);
+  }
+});
+
 test('for me does not make a routine description a request', () => {
   const initial = turn('Make a one day plan called Strength');
   const text = 'A routine for me usually looks like this: Monday bench 3x8';

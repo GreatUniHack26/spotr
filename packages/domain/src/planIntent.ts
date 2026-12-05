@@ -4,9 +4,11 @@ const createVerb = 'create|make|build|design|set up|put together|plan(?: out)?|s
 const requestPrefix = "(?:(?:can|could|would|will) you\\s+(?:please\\s+)?|let['’]s\\s+)?";
 const addressedRequest = new RegExp(`^(?:please\\s+)?(?:${requestPrefix}(?:help me (?:with|(?:to )?(?:${createVerb}))|(?:${createVerb}))|i (?:need|want|would like)|i['’]d like)\\b`, 'i');
 const question = /^(?:how|what|which|can|could|would|will|should|do)\b/i;
+export const loggingRequest = /^(?:(?:i\s+(?:want|need|would like)\s+to|i['’]d\s+like\s+to|(?:can|could|would|will) you|let['’]s)\s+)?(?:please\s+)?(?:log|record|track|add\s+a\s+set)\b/i;
 export const mentionsCreation = new RegExp(`\\b(?:${createVerb}|created|made|built|designed|saved)\\b.*${planNoun.source}`, 'i');
 
 export function requestedPlanEnd(text: string) {
+  if (loggingRequest.test(text)) return;
   const prefix = addressedRequest.exec(text)?.[0];
   if (!prefix) return;
   const noun = planNoun.exec(text.slice(prefix.length));
