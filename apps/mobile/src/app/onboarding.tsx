@@ -129,7 +129,7 @@ export default function Onboarding() {
       <Text style={s.title} accessibilityRole="header">Try logging</Text><LoggingTutorial />
     </> : step === 3 ? <>
       <Text style={s.title} accessibilityRole="header">Weight units</Text>
-      <View style={{ flexDirection: 'row', gap: 12 }}>{(['kg', 'lb'] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: unit === value }} onPress={() => { void updatePreferences({ weightUnit: value }); }} style={[styles.unit, unit === value && styles.selected]}><Text style={[s.title, unit === value && s.accent]}>{value}</Text></Pressable>)}</View>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Weight units" style={{ flexDirection: 'row', gap: 12 }}>{(['kg', 'lb'] as const).map(value => <Pressable key={value} accessibilityRole="radio" aria-checked={unit === value} accessibilityState={{ checked: unit === value }} onPress={() => { void updatePreferences({ weightUnit: value }); }} style={[styles.unit, unit === value && styles.selected]}><Text style={[s.title, unit === value && s.accent]}>{value}</Text></Pressable>)}</View>
       <Text style={s.muted}>You can change this during a workout.</Text>
     </> : step === 4 || step === 5 ? <>
       <PermissionPreview speech={step === 5} />

@@ -43,7 +43,7 @@ export function VoicePicker({ compact = false, disabled = false }: { compact?: b
   const content = <View style={s.gap}>
     <Text style={s.muted}>On-device voice</Text>
     {loading ? <Text style={s.muted}>Loading voices…</Text> : [{ identifier: null, name: 'System default', language: '' }, ...listed].map(voice => <View key={voice.identifier ?? 'system'} style={[styles.option, selected === voice.identifier && styles.selected]}>
-      <Pressable accessibilityRole="radio" accessibilityLabel={voice.name} accessibilityState={{ checked: selected === voice.identifier, disabled: disabled || saving }} disabled={disabled || saving}
+      <Pressable accessibilityRole="radio" accessibilityLabel={voice.name} aria-checked={selected === voice.identifier} accessibilityState={{ checked: selected === voice.identifier, disabled: disabled || saving }} disabled={disabled || saving}
         onPress={() => { void choose(voice.identifier); }} style={styles.select}>
         <View style={[styles.radio, selected === voice.identifier && styles.radioSelected]}><Text style={styles.tick}>{selected === voice.identifier ? '✓' : ''}</Text></View>
         <View style={{ flex: 1 }}><Text style={s.body}>{voice.name}</Text>{!!voice.language && <Text style={s.caption}>{voice.language}</Text>}</View>
@@ -54,7 +54,6 @@ export function VoicePicker({ compact = false, disabled = false }: { compact?: b
     {!loading && !voices.length && <Text style={s.muted}>On-device voices aren’t available in this browser or device.</Text>}
     {voices.length > 4 && <Button label={expanded ? 'Show fewer voices' : 'Show all voices'} secondary onPress={() => setExpanded(!expanded)} />}
     {!!(error || previewState.error || app.preferenceError) && <Text style={s.muted} accessibilityLiveRegion="polite">{error || previewState.error || app.preferenceError}</Text>}
-    {app.cloud && <Text style={s.caption}>ElevenLabs uses the voice configured for cloud mode.</Text>}
   </View>;
   if (!compact) return content;
   return <>
