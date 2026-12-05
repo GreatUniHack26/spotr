@@ -9,6 +9,10 @@ export function normalizeConfidence(probability: number): number | null {
   return Number.isFinite(probability) && probability >= 0 && probability <= 1 ? probability * 100 : null;
 }
 
+export function normalizeLocalConfidence(probability?: number): number | null {
+  return probability !== undefined && probability > 0 && probability < 1 ? normalizeConfidence(probability) : null;
+}
+
 export class FallbackRecognizer {
   private readonly local: SpeechRecognizer;
   private readonly recorder: SpeechRecognizer;

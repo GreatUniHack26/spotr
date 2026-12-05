@@ -44,7 +44,7 @@ export default function Settings() {
     <View style={s.gap}>
       <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>ElevenLabs voice</Text>
         <Switch value={app.cloud} disabled={locked} onValueChange={app.setCloud} accessibilityLabel="Enable ElevenLabs voice" trackColor={switchColors} thumbColor={colors.text} /></View>
-      <Text style={s.muted}>Optional cloud recognition and spoken feedback. While listening, audio is sent to ElevenLabs. On supported devices it streams; otherwise a recording is sent after you speak. Spoken feedback sends the reply text.</Text>
+      <Text style={s.muted}>Optional backup for on-device speech. If hands-free uses ElevenLabs, audio streams while listening. Push-to-talk may send a recording when on-device recognition is unavailable or unsure.</Text>
       <Text style={s.caption}>Off by default. Your workout log stays on this device. Cloud access and tester tokens are not saved between launches.</Text>
       {app.cloud && <>
         <Text style={s.muted} accessibilityLiveRegion="polite">{app.cloudIssue ?? 'Voice server ready. Your access token is checked when used.'}</Text>
@@ -57,8 +57,8 @@ export default function Settings() {
     <View style={s.gap}>
       <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>Hands-free listening</Text>
         <Switch value={app.handsFree} onValueChange={app.setHandsFree} disabled={locked} accessibilityLabel="Enable hands-free listening" trackColor={switchColors} thumbColor={colors.text} /></View>
-      <Text style={s.muted}>Start listening, then say “{app.wakePhrase}” before each command. Requires ElevenLabs and realtime microphone support in a native build or supported browser.</Text>
-      <Text style={s.caption}>Audio streams before the wake phrase. Only commands after it are acted on.</Text>
+      <Text style={s.muted}>Start listening, then say “{app.wakePhrase}” before each command. Spotr tries on-device speech first, then ElevenLabs if enabled and supported.</Text>
+      <Text style={s.caption}>Only commands after the wake phrase are acted on. If cloud listening is active, audio streams before the wake phrase.</Text>
       <BackgroundListeningSettings />
       <Text style={s.body}>Wake phrase</Text>
       <TextInput style={s.input} value={app.wakeInput} onChangeText={app.setWakeInput} maxLength={60} autoCorrect={false}
