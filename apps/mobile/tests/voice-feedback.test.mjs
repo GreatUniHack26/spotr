@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createVoiceFeedback } from '../src/voice/feedback.ts';
+
+function setup() {
+  const calls = [];
+  const finishes = [];
+  const feedback = createVoiceFeedback({
+    async duck(kind) {
+      calls.push(['duck', kind]);
+      return () => calls.push(['restore']);
+    },
+    playClip(uri, finish) {
+      calls.push(['play', uri]);
+      finishes.push(finish);
+      return { stop: () => calls.push(['stop', uri]) };
+    },
+    playSpeech(text, finish) {
+      calls.push(['speak', text]);
+      finishes.push(finish);
+      return { stop: () => calls.push(['stop', text]) };
+    },
+    removeClip: uri => calls.push(['remove', uri]),
+  });
+  return { feedback, calls, finishes };
+}
+
+test('cloud feedback ducks only after synthesis and restores the mix when playback finishes', async () => {
+  const { feedback, calls, finishes } = setup();
+  const { promise, resolve } = Promise.withResolvers();
+  const speaking = feedback.speak('Saved.', () => promise);
+  assert.deepEqual(calls, []);
+  resolve('clip.mp3');
+  await speaking;
+  assert.deepEqual(calls, [['duck', 'clip'], ['play', 'clip.mp3']]);
+  finishes[0]();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls.slice(2), [['stop', 'clip.mp3'], ['remove', 'clip.mp3'], ['restore']]);
+});
+
+test('canceling a cloud request discards its clip without ducking or playing it', async () => {
+  const { feedback, calls } = setup();
+  const { promise, resolve } = Promise.withResolvers();
+  const speaking = feedback.speak('Saved.', () => promise);
+  await feedback.stop();
+  resolve('clip.mp3');
+  await speaking;
+  assert.deepEqual(calls, [['remove', 'clip.mp3']]);
+});
+
+test('system speech ducks after cloud failure and replacing it cannot unduck the next response', async () => {
+  const { feedback, calls, finishes } = setup();
+  await feedback.speak('Try again.', async () => { throw new Error('offline'); });
+  await feedback.speak('Saved.');
+  finishes[0]();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [
+    ['duck', 'speech'], ['speak', 'Try again.'], ['stop', 'Try again.'], ['restore'],
+    ['duck', 'speech'], ['speak', 'Saved.'],
+  ]);
+  await feedback.stop();
+  assert.deepEqual(calls.slice(-2), [['stop', 'Saved.'], ['restore']]);
+});

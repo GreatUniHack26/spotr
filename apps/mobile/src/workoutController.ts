@@ -2,7 +2,7 @@ import {
   decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
   type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
+import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
@@ -13,7 +13,9 @@ import { openStore } from './data';
 import { commitCommand } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
 import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
+import { duckAudio, mixAudio } from './voice/audioMode';
 import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
+import { createVoiceFeedback } from './voice/feedback';
 import { realtimeKeyterms } from './voice/keyterms';
 import { hasLocalRecognition, localRecognizer } from './voice/local';
 import { createLocalContinuousRecognizer } from './voice/local-continuous';
@@ -63,17 +65,50 @@ export function useWorkoutController(openVoice?: () => void) {
   const [wakeReady, setWakeReady] = useState(false);
   const [wakeInput, setWakeInput] = useState(defaultWakePhrase);
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
-  const beep = useAudioPlayer(require('../assets/command-beep.wav'));
-  const spoken = useAudioPlayer(null);
-  const feedbackVersion = useRef(0);
+  const keepAudioSessionActive = Platform.OS === 'ios';
+  const beep = useAudioPlayer(require('../assets/command-beep.wav'), { keepAudioSessionActive });
+  const spoken = useAudioPlayer(null, { keepAudioSessionActive });
   const busy = useRef(false);
   const localAvailable = useRef(false);
   const realtime = useRef<RealtimeSession | null>(null);
   const localContinuous = useRef<Capture | null>(null);
   const latestVoiceHandler = useRef<((result: Transcript) => Promise<void>) | null>(null);
   const waitingForConfirm = useRef(false);
-  const audioUri = useRef<string | null>(null);
   const capture = useRef<Awaited<ReturnType<FallbackRecognizer['start']>>>(null);
+  const [feedback] = useState(() => createVoiceFeedback({
+    duck: kind => duckAudio(kind, () => !!(capture.current || localContinuous.current || realtime.current)),
+    playClip(uri, finish) {
+      const listener = spoken.addListener('playbackStatusUpdate', playback => {
+        if (playback.didJustFinish || playback.error) finish();
+      });
+      try {
+        spoken.replace(uri);
+        spoken.play();
+      } catch (error) { listener.remove(); throw error; }
+      return { stop() { listener.remove(); spoken.pause(); } };
+    },
+    playSpeech(text, finish) {
+      if (Platform.OS === 'web') {
+        const system = globalThis.speechSynthesis;
+        const voice = system?.getVoices().find(voice => voice.localService && voice.lang.startsWith('en'));
+        if (voice) {
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.voice = voice;
+          utterance.onend = utterance.onerror = finish;
+          system.speak(utterance);
+          return { stop: () => system.cancel() };
+        }
+        finish();
+        return { stop() {} };
+      }
+      Speech.speak(text, {
+        language: 'en-US', useApplicationAudioSession: true,
+        onDone: finish, onStopped: finish, onError: finish,
+      });
+      return { stop: Speech.stop };
+    },
+    removeClip: deleteAudio,
+  }));
   const captureTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const voiceGeneration = useRef(0);
   const startingCapture = useRef(false);
@@ -160,64 +195,12 @@ export function useWorkoutController(openVoice?: () => void) {
       void capture.current?.stop(true).catch(() => {});
       void localContinuous.current?.stop().catch(() => {});
       realtime.current?.stop(true);
-      void Speech.stop();
+      void feedback.stop();
     };
-  }, []);
+  }, [feedback]);
 
-  useEffect(() => {
-    const listener = spoken.addListener('playbackStatusUpdate', playback => {
-      if (playback.didJustFinish && audioUri.current) {
-        deleteAudio(audioUri.current);
-        audioUri.current = null;
-      }
-    });
-    return () => {
-      listener.remove();
-      if (audioUri.current) deleteAudio(audioUri.current);
-    };
-  }, [spoken]);
-
-  function stopFeedback() {
-    feedbackVersion.current++;
-    void Speech.stop();
-    spoken.pause();
-    if (audioUri.current) {
-      deleteAudio(audioUri.current);
-      audioUri.current = null;
-    }
-  }
-
-  async function speak(text: string) {
-    stopFeedback();
-    if (!feedbackEnabled.current) return;
-    const version = feedbackVersion.current;
-    if (settings) {
-      try {
-        const uri = await synthesize(settings, text);
-        if (version !== feedbackVersion.current) {
-          deleteAudio(uri);
-          return;
-        }
-        audioUri.current = uri;
-        spoken.replace(uri);
-        spoken.play();
-        return;
-      } catch {
-        // Use system speech if cloud audio is unavailable.
-      }
-    }
-    if (version !== feedbackVersion.current) return;
-    if (Platform.OS === 'web') {
-      const system = globalThis.speechSynthesis;
-      const voice = system?.getVoices().find(voice => voice.localService && voice.lang.startsWith('en'));
-      if (voice) {
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.voice = voice;
-        system.speak(utterance);
-      }
-    } else {
-      Speech.speak(text, { language: 'en-US' });
-    }
+  function speak(text: string) {
+    return feedbackEnabled.current ? feedback.speak(text, settings ? () => synthesize(settings, text) : undefined) : feedback.stop();
   }
 
   async function commit(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
@@ -320,7 +303,7 @@ export function useWorkoutController(openVoice?: () => void) {
     const generation = ++voiceGeneration.current;
     if (discardVoiceConfirmation) setPending(current => current?.source === 'voice' ? null : current);
     clearTimeout(captureTimeout.current);
-    stopFeedback();
+    const stoppedFeedback = feedback.stop();
     beep.pause();
     voiceAbort.current?.abort();
     const session = capture.current;
@@ -332,7 +315,7 @@ export function useWorkoutController(openVoice?: () => void) {
     realtimeLevel.current = 0;
     busy.current = true;
     setPhase('busy');
-    try { await Promise.all([session?.stop(true), realtimeSession?.stop(true), localSession?.stop()]); } catch { /* Closing cancels an unsaved utterance. */ }
+    try { await Promise.all([stoppedFeedback, session?.stop(true), realtimeSession?.stop(true), localSession?.stop()]); } catch { /* Closing cancels an unsaved utterance. */ }
     finally {
       if (generation === voiceGeneration.current && !startingCapture.current) {
         busy.current = false;
@@ -417,11 +400,12 @@ export function useWorkoutController(openVoice?: () => void) {
     startingCapture.current = true;
     busy.current = true;
     setPhase('starting');
-    stopFeedback();
     setTranscript('');
     setParsed(null);
     setStatus('Starting microphone…');
     try {
+      await feedback.stop();
+      if (generation !== voiceGeneration.current) return;
       if (continuous && (!settings || !supportsPcm())) {
         const signal = voiceAbort.current.signal;
         let ended = false;
@@ -465,19 +449,19 @@ export function useWorkoutController(openVoice?: () => void) {
           setStatus('Realtime voice unavailable. Starting push-to-talk…');
         }
       }
-      await setAudioModeAsync({ playsInSilentMode: true });
+      await mixAudio();
       if (generation !== voiceGeneration.current) return;
       const recognizer = new FallbackRecognizer(
         localRecognizer, {
           async start() {
             const permission = await requestRecordingPermissionsAsync();
             if (!permission.granted) throw new Error('Microphone permission was denied. You can still type a command.');
-            await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+            await mixAudio(true);
             try {
               await recorder.prepareToRecordAsync();
               recorder.record();
             } catch (error) {
-              await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+              await mixAudio().catch(() => {});
               throw error;
             }
             let heardSpeech = false;
@@ -500,7 +484,7 @@ export function useWorkoutController(openVoice?: () => void) {
                   await recorder.stop();
                   return { transcript: null, uri: recorder.uri };
                 } finally {
-                  await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+                  await mixAudio().catch(() => {});
                 }
               },
             };
@@ -555,7 +539,7 @@ export function useWorkoutController(openVoice?: () => void) {
     if (!commands || !text.trim() || busy.current || pending) return;
     busy.current = true;
     setPhase('busy');
-    stopFeedback();
+    void feedback.stop();
     try {
       await handle({ text: text.trim() }, 'manual');
       setInput('');
@@ -571,7 +555,7 @@ export function useWorkoutController(openVoice?: () => void) {
     if (!workout || busy.current || pending) return false;
     busy.current = true;
     setPhase('busy');
-    stopFeedback();
+    void feedback.stop();
     try {
       setTranscript(describe(intent));
       setParsed({ command: { intent, confidence: {} }, source: 'manual' });
@@ -586,7 +570,7 @@ export function useWorkoutController(openVoice?: () => void) {
     if (!pending || busy.current) return;
     busy.current = true;
     setPhase('busy');
-    stopFeedback();
+    void feedback.stop();
     setPending(null);
     try {
       await commit(pending.command, pending.source, 'confirmed');
@@ -634,7 +618,7 @@ export function useWorkoutController(openVoice?: () => void) {
     cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,
     setCloud(value: boolean) { setProxyStatus(null); setCloud(value); },
     toggleFeedback() {
-      stopFeedback();
+      void feedback.stop();
       beep.pause();
       const enabled = !feedbackEnabled.current;
       feedbackEnabled.current = enabled;
@@ -654,6 +638,6 @@ export function useWorkoutController(openVoice?: () => void) {
       const db = recorder.getStatus().metering;
       return db === undefined ? 0 : Math.min(1, Math.pow(10, db / 20) * 7);
     },
-    cancel() { stopFeedback(); setPending(null); setStatus('Command discarded.'); },
+    cancel() { void feedback.stop(); setPending(null); setStatus('Command discarded.'); },
   };
 }

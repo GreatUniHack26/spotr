@@ -61,6 +61,7 @@ test('only final, wake-gated commands are emitted, using the same tolerant match
   assert.equal(calls.started[0].requiresOnDeviceRecognition, true);
   assert.equal(calls.started[0].continuous, true);
   assert.deepEqual(calls.started[0].recordingOptions, { persist: false });
+  assert.ok(calls.started[0].iosCategory.categoryOptions.includes('mixWithOthers'));
   say('bench eight');
   say('hey spotter bench', false);
   assert.deepEqual(commands, []);
