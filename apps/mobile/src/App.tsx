@@ -440,7 +440,7 @@ function useWorkoutController() {
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences,
     disabled: !commands || phase !== 'idle' || !!pending,
-    voiceDisabled: !commands || (phase !== 'idle' && phase !== 'recording') || !!pending,
+    voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
     cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,
     setCloud(value: boolean) { setProxyStatus(null); setCloud(value); },
     toggleFeedback() {
