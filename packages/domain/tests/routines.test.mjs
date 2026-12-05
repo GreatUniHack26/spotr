@@ -386,6 +386,22 @@ test('routine edit sources resolve aliases and partial names within the targeted
   assert.equal(scoped.plan.days[1].exercises[0].restSeconds, 90);
 });
 
+test('routine exercise matches rank exact aliases and fewer extra modifiers, and ask on ties', async () => {
+  const { store, uuid, events } = memory();
+  const names = ['Dumbbell Bench Press', 'Incline Dumbbell Press', 'Decline Dumbbell Bench Press'];
+  const exercises = names.map(name => ({ exercise: catalogue.find(item => item.name === name), sets: 3, reps: 8 }));
+  await savePlan(store, { name: 'Strength', days: [{ name: 'Push', exercises }, { name: 'Variants', exercises: exercises.slice(1) }] }, uuid, 'manual');
+  const plans = savedPlans(events);
+  for (const query of ['dumbbell press', 'press dumbbell', 'db bench']) {
+    const reply = routineConversation(`Set rest for ${query} to 90 seconds on day 1`, plans, catalogue, null);
+    assert.equal(reply?.kind, 'save', query);
+    assert.deepEqual(reply.plan.days[0].exercises.map(item => item.restSeconds), [90, undefined, undefined], query);
+  }
+  const tie = routineConversation('Set rest for dumbbell press to 90 seconds on day 2', plans, catalogue, null);
+  assert.equal(tie?.kind, 'say');
+  assert.match(tie.text, /Which exercise\?.*Incline Dumbbell Press.*Decline Dumbbell Bench Press/);
+});
+
 test('chat edits persist on the same routine streams and cover routine editor operations', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, planConversation('Make a one-day plan named Strength: day 1 bench press 3x8 and squat 3x8', null, catalogue).plan,

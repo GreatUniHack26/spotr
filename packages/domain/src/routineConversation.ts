@@ -114,15 +114,30 @@ function findDayIndex(names: readonly string[], name: string, key = (value: stri
 }
 
 const exerciseKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const exerciseModifier = /^(?:incline[ds]?|decline[ds]?|flat|seated|standing|lying|kneeling|assisted|weighted|bodyweight|barbells?|dumbbells?|kettlebells?|cables?|machine|smith|front|back|wide|narrow|neutral|close|reverse|grip|unilateral|single|alternating|arms?|legs?)$/;
 
 function routineExerciseMatches(days: WorkoutPlan['days'], name: string) {
   const key = exerciseKey(name.replace(/^exercise\s+/i, ''));
   if (!key) return [];
   const entries = days.flatMap(day => day.exercises.map(item => ({ day, item })));
   const find = (query: string) => {
-    const exact = entries.filter(({ item }) => exerciseKey(item.exercise.name) === query);
-    return exact.length ? exact : entries.filter(({ item }) => [item.exercise.name, ...item.exercise.aliases]
-      .some(candidate => ` ${exerciseKey(candidate)} `.includes(` ${query} `)));
+    const queryTokens = new Set(query.split(' '));
+    let best = Infinity;
+    let matches: typeof entries = [];
+    for (const entry of entries) {
+      const { exercise } = entry.item;
+      const names = [exercise.name, ...exercise.aliases].map(exerciseKey);
+      const exact = names.includes(query);
+      const tokens = names[0].split(' ');
+      if (!exact && !names.some(name => {
+        const words = name.split(' ');
+        return [...queryTokens].every(token => words.includes(token));
+      })) continue;
+      const score = exact ? 0 : 1 + tokens.filter(token => !queryTokens.has(token) && exerciseModifier.test(token)).length;
+      if (score < best) { best = score; matches = []; }
+      if (score === best) matches.push(entry);
+    }
+    return matches;
   };
   const matches = find(key);
   return matches.length || !/^(?:dumbbell|db) press$/.test(key) ? matches : find('dumbbell bench');
