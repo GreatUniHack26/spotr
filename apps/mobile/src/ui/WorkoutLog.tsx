@@ -21,12 +21,16 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
 export function SetTable({ state, blockId, compact = false }: { state: Projection; blockId: string; compact?: boolean }) {
   const all = state.sets.filter(set => set.record.block_id === blockId);
   const visible = compact ? all.slice(-2) : all;
+  const blockIndex = state.blocks.findIndex(block => block.id === blockId);
+  const block = state.blocks[blockIndex];
+  const previousBlock = state.blocks.slice(0, blockIndex).filter(visit => visit.exercise_id === block?.exercise_id).at(-1);
+  const previousSets = state.sets.filter(set => set.record.block_id === previousBlock?.id);
   return <View style={{ gap: 6 }}>
     {!compact && <View style={styles.columns}><Text style={[s.caption, styles.setNumber]}>Set</Text><Text style={[s.caption, styles.previous]}>Previous</Text>
       <Text style={[s.caption, styles.metric]}>Weight</Text><Text style={[s.caption, styles.metric]}>Reps</Text><Text style={styles.tickSpace} /></View>}
     {visible.map(({ record }, index) => <SetLine key={`${record.id}-${JSON.stringify(record.actual)}-${record.review_state}`}
       record={record} number={all.length - visible.length + index + 1} compact={compact}
-      previous={state.sets.filter(set => set.record.block_id !== blockId && state.blocks.find(block => block.id === set.record.block_id)?.exercise_id === state.blocks.find(block => block.id === blockId)?.exercise_id)[index]?.record} />)}
+      previous={previousSets[all.length - visible.length + index]?.record} />)}
   </View>;
 }
 
@@ -45,7 +49,7 @@ function SetLine({ record, number, previous, compact }: { record: SetRecord; num
   }, [entry]);
   return <Animated.View style={[styles.columns, styles.setRow, { opacity: entry, transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
-    {!compact && <Text accessibilityLabel="Previous visit to this exercise" style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight?.value ?? '—'} × ${prior.reps}` : '—'}</Text>}
+    {!compact && <Text accessibilityLabel="Previous visit to this exercise" style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight ? `${prior.weight.value} ${prior.weight.unit}` : '—'} × ${prior.reps ?? '—'}` : '—'}</Text>}
     <Text style={[s.body, s.numbers, styles.metric]}>{weight ? `${weight.value} ${weight.unit}` : '—'}</Text>
     <Text style={[s.body, s.numbers, styles.metric]}>{reps ?? '—'}</Text>
     <Text accessibilityLabel={record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{record.review_state === 'check_me' ? '?' : '✓'}</Text>
