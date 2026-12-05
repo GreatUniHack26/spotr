@@ -49,7 +49,7 @@ function dayInfo(notes: string): PlanDayInfo | null {
 export function savedPlans(events: readonly WorkoutEvent[]): SavedPlan[] {
   const plans = new Map<string, { id: string; name: string; days: (SavedPlan['days'][number] & { index: number })[] }>();
   for (const event of [...events].sort(eventOrder)) {
-    if (event.event_type !== 'command') continue;
+    if (event.event_type !== 'command' || event.payload.source === 'import') continue;
     const create = event.payload.operations.find(op => op.op === 'routine.create');
     const info = create && 'notes' in create && dayInfo(create.notes);
     if (!create || !('name' in create) || !info) continue;

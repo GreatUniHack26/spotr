@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultExerciseCatalogue, parseCommand, planAction, planConversation } from '@spotr/domain';
+import { defaultExerciseCatalogue, parseCommand, planAction, planConversation, savedPlans, savePlan } from '@spotr/domain';
 
 const turn = (text, draft = null) => planConversation(text, draft, defaultExerciseCatalogue);
+
+test('imported notes do not identify a saved plan', async () => {
+  const { plan } = turn('Create a one day plan with bench press 3x8');
+  let sequence = 0;
+  const [event] = await savePlan({ appendBatch: entries => entries.map(({ streamId, body }) => ({
+    ...body, stream_id: streamId, id: 'saved', lamport: 1,
+  })) }, plan, () => String(++sequence), 'manual');
+  const imported = { ...event, stream_id: 'imported', id: 'imported', lamport: 2,
+    payload: { ...event.payload, source: 'import' } };
+  assert.deepEqual(savedPlans([event, imported]).flatMap(item => item.days.map(day => day.routine_id)), [event.stream_id]);
+});
 
 test('creates a named multi-day plan from one typed message or spoken numbers', () => {
   const reply = turn('Could you build a two-day workout plan called Strength: Day one bench press five by five and day two squat 3 sets of 8?');
@@ -87,10 +98,93 @@ test('a comma-separated target answers the pending draft rather than logging rep
   const initial = turn('Create a one day plan with bench press');
   assert.match(initial.prompt, /How many sets and reps/);
   const text = '3 sets, 8 reps';
-  assert.equal(parseCommand({ text }, defaultExerciseCatalogue)?.intent.kind, 'log');
+  assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null);
   const reply = turn(text, initial.draft);
   assert.equal(reply?.kind, 'save');
   assert.deepEqual(reply.plan.days[0].exercises.map(item => [item.sets, item.reps]), [[3, 8]]);
+});
+
+test('a past-tense multi-set report neither changes the draft nor logs a single set', () => {
+  const initial = turn('Create a one day plan with bench press');
+  const text = 'I did 3 sets, 8 reps';
+  assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null);
+  assert.equal(turn(text, initial.draft), null);
+  assert.equal(turn('3 sets, 8 reps', initial.draft)?.kind, 'save');
+});
+
+test('finishing a plan for a named day fills the draft instead of logging a set', () => {
+  const initial = turn('Make a one day plan called Strength');
+  const text = 'I finished the plan for Monday: bench press 3 sets of 8 reps';
+  const reply = turn(text, initial.draft);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.name, 'Strength');
+  const [day] = reply.plan.days;
+  assert.equal(day.name, 'Monday');
+  assert.deepEqual(day.exercises.map(({ exercise, sets, reps }) => [exercise.name, sets, reps]), [['Barbell Bench Press - Medium Grip', 3, 8]]);
+});
+
+test('reporting a routine performed on a named day never completes an open plan', () => {
+  const initial = turn('Make a one day plan called Strength');
+  assert.equal(turn('I performed my routine on Monday: bench press 3 sets of 8 reps', initial.draft), null);
+  assert.equal(turn('Monday: bench press 3 sets of 8 reps', initial.draft)?.kind, 'save');
+});
+
+test('a weighted multi-set report never becomes a draft exercise', () => {
+  const initial = turn('Create a one day plan with bench press');
+  assert.equal(turn('I did 3 sets at 60 kg for 8 reps', initial.draft), null);
+  assert.equal(turn('3 sets of 8 reps', initial.draft)?.kind, 'save');
+});
+
+test('an explicit workout plan for a named day fills the draft', () => {
+  const initial = turn('Make a one day plan called Strength');
+  const reply = turn('I finished my workout plan for Monday: bench press 3x8', initial.draft);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.days[0].name, 'Monday');
+  assert.equal(reply.plan.days[0].exercises[0].sets, 3);
+  assert.equal(turn('I completed my workout plan: bench press 3x8', initial.draft)?.kind, 'save');
+});
+
+test('a gerund can introduce the plan object in a draft answer', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const action of ['writing', 'making', 'building', 'putting together']) {
+    const reply = turn(`I finished ${action} my plan: Monday bench 3x8`, initial.draft);
+    assert.equal(reply?.kind, 'save', action);
+    assert.equal(reply.plan.name, 'Strength');
+    assert.equal(reply.plan.days[0].name, 'Monday');
+    assert.equal(reply.plan.days[0].exercises[0].reps, 8);
+  }
+});
+
+test('a plan reference does not turn a past workout report into a draft answer', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const text of ['I did day one of my plan with bench press 3x8', 'I did 8 reps from my plan']) {
+    assert.equal(turn(text, initial.draft), null, text);
+  }
+  assert.equal(turn('I built my workout plan for Monday: bench press 3x8', initial.draft)?.kind, 'save');
+});
+
+test('a new routine request after a finished-workout report asks a drafting follow-up', () => {
+  const text = 'I finished my workout, make me a routine for next week';
+  const reply = turn(text);
+  assert.equal(reply?.kind, 'ask');
+  assert.match(reply.prompt, /how many/i);
+  assert.equal(planAction(text), null);
+});
+
+test('only routine requests addressed to Spotr create drafts after a workout report', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const statement of ['my trainer will make a one day routine: Monday bench 3x8', 'he made a one day routine: Monday bench 3x8']) {
+    assert.equal(turn(statement), null, statement);
+    assert.equal(turn(statement, initial.draft), null, statement);
+    const report = `I finished my workout, ${statement}`;
+    assert.equal(turn(report), null, report);
+    assert.equal(turn(report, initial.draft), null, report);
+  }
+  for (const request of ['make me a routine', 'I need a routine', 'I want a routine', 'can you make a routine', 'let’s make a routine', 'a workout plan for me']) {
+    assert.equal(turn(`I finished my workout, ${request}`)?.kind, 'ask', request);
+  }
+  const forMe = turn('A workout plan for me');
+  assert.equal(turn('One day with bench press 3x8', forMe.draft)?.kind, 'save');
 });
 
 test('referencing my plan when answering for a day preserves the existing draft', () => {

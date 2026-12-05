@@ -21,6 +21,8 @@ test('chat routes a plan name mentioning unavailable equipment to the plan build
   const created = route('Create a workout plan called No Bench');
   assert.equal(created?.plan?.kind, 'ask');
   assert.equal(created.plan.draft.name, 'No Bench');
+  const afterWorkout = route('I finished my workout, create a workout plan called No Bench');
+  assert.equal(afterWorkout?.plan?.draft.name, 'No Bench');
   const renamed = route('Named Without a Bench', created.plan.draft);
   assert.equal(renamed?.plan?.draft.name, 'Without a Bench');
   assert.ok(route('I only have dumbbells, no bench', created.plan.draft)?.recommendation);
