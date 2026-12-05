@@ -9,8 +9,16 @@ export type CustomEquipment = typeof customEquipmentOptions[number][0];
 
 const standardPlates = { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] } as const;
 
+function handHeldCount(exerciseName: string, implement: 'dumbbell' | 'kettlebell'): 1 | 2 | undefined {
+  const name = exerciseName.toLowerCase().trim();
+  if (/\b(?:double|twin|two) (?:dumbbells?|kettlebells?)\b/.test(name)) return 2;
+  if (/\b(?:(?:one|single)[ -]arm|unilateral|single (?:dumbbell|kettlebell)|goblet|turkish get[ -]?up)\b/.test(name)) return 1;
+  if (implement === 'dumbbell' && /^(?:(?:flat|incline|decline|seated|standing) )?dumbbell (?:bench press|shoulder press|flyes|bicep curl)$/.test(name)) return 2;
+  if (implement === 'dumbbell' && name === 'incline dumbbell press') return 2;
+}
+
 export function loadGuidance(equipment: readonly string[], target: number, unit: Unit,
-  preference?: EquipmentPreference | null): { text: string; speech: string } | null {
+  preference?: EquipmentPreference | null, exerciseName = ''): { text: string; speech: string } | null {
   if (!Number.isFinite(target) || target < 0) return null;
   const effective = preference ? [preference.equipment] : equipment;
   if (effective.includes('bodyweight')) return null;
@@ -19,8 +27,12 @@ export function loadGuidance(equipment: readonly string[], target: number, unit:
   const weight = `${target} ${unit}`;
   const spoken = `${target} ${unitSpoken}`;
   if (implement === 'dumbbell' || implement === 'kettlebell') {
+    const count = handHeldCount(exerciseName, implement);
+    if (!count) return { text: `${weight} total · ${implement}`, speech: `${spoken} total for the ${implement} exercise.` };
     const modifier = unit === 'kg' ? 'kilo' : 'pound';
-    return { text: `${weight} ${implement} in each hand`, speech: `Grab a ${target}-${modifier} ${implement} in each hand.` };
+    const load = target / count;
+    const each = count === 2 ? ' in each hand' : '';
+    return { text: `${load} ${unit} ${implement}${each}`, speech: `Grab a ${load}-${modifier} ${implement}${each}.` };
   }
   if (implement === 'machine' || implement === 'cable') {
     return { text: `Set the stack to ${weight}`, speech: `Set the stack to ${spoken}.` };

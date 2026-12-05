@@ -5,11 +5,17 @@ import { extractEquipmentPreference } from '@spotr/domain/equipmentPreference';
 import { exerciseEquipment } from '@spotr/domain/exerciseEquipment';
 import { loadGuidance } from '@spotr/domain/loadGuidance';
 
-test('gives per-hand and stack guidance, and stays quiet for bodyweight', () => {
-  assert.deepEqual(loadGuidance(['dumbbell'], 20, 'kg'), {
+test('splits the combined load only for known pairs and keeps single-implement loads intact', () => {
+  assert.deepEqual(loadGuidance(['dumbbell'], 40, 'kg', null, 'Dumbbell Bench Press'), {
     text: '20 kg dumbbell in each hand', speech: 'Grab a 20-kilo dumbbell in each hand.',
   });
-  assert.equal(loadGuidance(['kettlebell'], 25, 'lb').text, '25 lb kettlebell in each hand');
+  assert.equal(loadGuidance(['kettlebell'], 50, 'lb', null, 'Double Kettlebell Push Press').text, '25 lb kettlebell in each hand');
+  assert.equal(loadGuidance(['dumbbell'], 40, 'kg', null, 'One-Arm Dumbbell Row').speech, 'Grab a 40-kilo dumbbell.');
+  assert.equal(loadGuidance(['kettlebell'], 25, 'lb', null, 'Goblet Squat').text, '25 lb kettlebell');
+  assert.equal(loadGuidance([], 40, 'kg', { equipment: 'dumbbell' }, 'Custom Press').text, '40 kg total · dumbbell');
+});
+
+test('gives stack guidance and stays quiet for bodyweight', () => {
   assert.equal(loadGuidance(['machine'], 40, 'kg').text, 'Set the stack to 40 kg');
   assert.equal(loadGuidance(['cable'], 40, 'kg').speech, 'Set the stack to 40 kilos.');
   assert.equal(loadGuidance(['bodyweight'], 0, 'kg'), null);

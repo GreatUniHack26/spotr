@@ -38,7 +38,7 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
   }, [id, needsEquipment, bundledEquipment]);
   const equipment = (saved?.id === id ? saved.equipment : undefined) ?? bundledEquipment ?? [];
   const preference = saved?.id === id ? saved.preference : null;
-  const guidance = weight && loadGuidance(equipment, weight.value, weight.unit, preference);
+  const guidance = weight && loadGuidance(equipment, weight.value, weight.unit, preference, name);
   const selectedName = customEquipmentOptions.find(([option]) => option === (preference?.equipment ?? equipment[0]))?.[1] ?? 'Unknown';
   async function saveEquipment() {
     if (!draft || saving) return;
