@@ -14,7 +14,7 @@ import { commitCommand } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
 import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
 import { deleteAudio, getProxyStatus, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
-import { voiceFeedback, type VoiceFeedback } from './voice/feedback';
+import { localWebVoice, voiceFeedback, type VoiceFeedback } from './voice/feedback';
 import { realtimeKeyterms } from './voice/keyterms';
 import { localRecognizer } from './voice/local';
 import { createLocalContinuousRecognizer } from './voice/local-continuous';
@@ -182,14 +182,14 @@ export function useWorkoutController(openVoice?: () => void) {
     if (!feedbackEnabled.current) return;
     if (Platform.OS === 'web') {
       const system = globalThis.speechSynthesis;
-      const voice = system?.getVoices().find(voice => voice.localService && voice.lang.startsWith('en'));
+      const voice = system && localWebVoice(system.getVoices(), preferences?.voiceIdentifier);
       if (voice) {
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.voice = voice;
         system.speak(utterance);
       }
     } else {
-      Speech.speak(text, { language: 'en-US', useApplicationAudioSession: true });
+      Speech.speak(text, { language: 'en-US', voice: preferences?.voiceIdentifier, useApplicationAudioSession: true });
     }
   }
 
