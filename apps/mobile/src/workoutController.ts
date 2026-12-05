@@ -13,6 +13,7 @@ import { canOpenWorkout, defaultPreferences, shouldRequireActivation, type Prefe
 import { feedback as hapticFeedback, setHapticsEnabled } from './ui/haptics';
 import { continuousVoiceEntry, singleCommandTranscript } from './ui/voiceEntry';
 import { isWakePhraseDraftValid } from './ui/wakePhraseDraft';
+import { resolveDeviceVoiceIdentifier } from './ui/deviceVoice';
 import type { VoiceCheckResult } from './voice/check';
 import type { PermissionKind, VoicePermission } from './voice/permissions';
 import { loadOnboardingStep, loadPreferences, loadRestDeadline, loadWorkingWeights, saveOnboardingStep, savePreferences, saveWorkingWeights } from './ui/storage';
@@ -319,10 +320,15 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  function speak(text: string, { voiceIdentifier = preferences?.deviceVoiceIdentifier }: FeedbackSpeechOptions = {}) {
+  async function speak(text: string, { voiceIdentifier = preferences?.deviceVoiceIdentifier }: FeedbackSpeechOptions = {}) {
     cancelQueuedFeedback();
+    const version = feedbackVersion.current;
     tone.stop();
-    return feedbackEnabled.current ? feedback.speak(text, undefined, { voiceIdentifier }) : feedback.stop();
+    void feedback.stop();
+    if (!feedbackEnabled.current) return;
+    const installed = await resolveDeviceVoiceIdentifier(voiceIdentifier, Speech.getAvailableVoicesAsync);
+    if (version !== feedbackVersion.current || !feedbackEnabled.current) return;
+    return feedback.speak(text, undefined, { voiceIdentifier: installed });
   }
 
   function isFeedbackPlaying() { return feedback.isPlaying() || echoGuard.current.blocksRecognition(); }

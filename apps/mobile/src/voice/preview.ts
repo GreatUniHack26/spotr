@@ -1,5 +1,5 @@
 type Snapshot = { playing: string | null; error: string };
-type Engine = { stop: () => Promise<unknown>; prepare: () => Promise<unknown>; speak: (identifier: string | null, done: () => void, failed: () => void) => void };
+type Engine = { stop: () => Promise<unknown>; prepare: (identifier: string | null) => Promise<string | null | void>; speak: (identifier: string | null, done: () => void, failed: () => void) => void };
 
 /** Own only preview utterances; leaving Settings must not stop an unrelated voice prompt. */
 export class VoicePreview {
@@ -24,11 +24,11 @@ export class VoicePreview {
     this.update({ playing: key, error: '' });
     try {
       await this.engine.stop();
-      await this.engine.prepare();
+      const resolved = await this.engine.prepare(identifier);
       if (version !== this.generation) return;
       const done = () => { if (version === this.generation) this.update({ playing: null }); };
       const failed = () => { if (version === this.generation) this.update({ playing: null, error: 'Could not play this voice. Try another voice.' }); };
-      this.engine.speak(identifier, done, failed);
+      this.engine.speak(resolved === undefined ? identifier : resolved, done, failed);
     } catch { if (version === this.generation) this.update({ playing: null, error: 'Could not play this voice.' }); }
   }
 }
