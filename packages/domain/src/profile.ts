@@ -44,18 +44,19 @@ export function workoutHistory(events: readonly WorkoutEvent[]) {
 export function profileSummary(events: readonly WorkoutEvent[], input: RankingInput | null, now = Date.now(), source: RankingSource = publishedStrengthStandards) {
   const workouts = workoutHistory(events);
   const history = workouts.filter(state => state.workout.status !== 'active');
-  // Recent completed workouts only: no unfinished, abandoned or stale lift can establish a current rank.
-  const recent = history.filter(state => state.workout.status === 'completed' &&
-    Date.parse(state.workout.ended_at ?? state.workout.started_at) >= now - 90 * 86400000 &&
-    Date.parse(state.workout.ended_at ?? state.workout.started_at) <= now);
+  const completed = history.filter(state => state.workout.status === 'completed');
   const groups = muscleGroups.map(([id, label]) => ({ id, label, sets: 0, volumeKg: 0,
     benchmark: strengthBenchmarks.find(item => item.group === id)?.name,
     bestKg: 0, rank: null as StrengthRank | null,
   }));
   let unmappedSets = 0;
-  for (const state of recent) {
+  for (const state of completed) {
     const blocks = new Map(state.blocks.map(block => [block.id, block]));
     for (const { record } of state.sets) {
+      // Finishing an old session today must not make its old lifts current.
+      // Imports without per-set dates conservatively use the workout start.
+      const performedAt = Date.parse(record.performed_at ?? state.workout.started_at);
+      if (!Number.isFinite(performedAt) || performedAt < now - 90 * 86400000 || performedAt > now) continue;
       if (record.status !== 'completed' || record.set_type === 'warmup' || record.review_state === 'check_me') continue;
       const block = blocks.get(record.block_id);
       if (!block || block.category !== 'strength') continue;

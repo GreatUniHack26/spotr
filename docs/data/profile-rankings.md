@@ -9,7 +9,9 @@ Routine streams never appear as workouts. Previous workouts include completed an
 abandoned sessions; active sessions are separate. Completed-workout lifetime totals
 include all completed sets; volume excludes flagged sets and missing measurements.
 
-Muscle performance and ranks use completed workouts in the last 90 days only.
+Muscle performance and ranks use sets performed in the last 90 days in completed
+workouts only; finishing an old workout does not refresh its lifts. Undated sets
+use the workout start date, and invalid or future performance dates are excluded.
 Primary-muscle set counts exclude warmups and sets needing review. A multi-primary
 exercise can contribute once to each primary group, so group totals must not be
 summed to infer the number of workout sets. Volume is external kilograms × reps,

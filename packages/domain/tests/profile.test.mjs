@@ -67,11 +67,25 @@ test('mixed units give identical volume and estimated strength without altering 
 });
 
 test('active, abandoned and stale workouts cannot establish current strength ranks', () => {
-  const result = profileSummary([...fixture({ stream: 'active', status: 'active' }), ...fixture({ stream: 'old', date: '2026-01-01' }), ...fixture({ stream: 'abandoned', status: 'abandoned' })], input, now);
+  const result = profileSummary([...fixture({ stream: 'active', status: 'active' }), ...fixture({ stream: 'old', date: '2026-01-01', record: { ...set(), performed_at: '2026-01-01T12:30:00Z' } }), ...fixture({ stream: 'abandoned', status: 'abandoned' })], input, now);
   assert.equal(result.history.length, 2);
   assert.equal(result.completedCount, 1);
   assert.equal(result.active.streamId, 'active');
   assert.equal(result.groups[0].rank, null);
+});
+
+test('late completion cannot refresh stale sets, and undated imports use workout start', () => {
+  for (const performed_at of ['2026-01-01T12:30:00Z', null, '2027-01-01T12:30:00Z', 'invalid']) {
+    const events = fixture({ date: '2026-01-01', record: { ...set(), performed_at } });
+    events[2].payload.operations[0].ended_at = '2026-12-05T11:00:00Z';
+    const result = profileSummary(events, input, now);
+    assert.equal(result.totalSets, 1);
+    assert.equal(result.groups[0].sets, 0);
+    assert.equal(result.groups[0].rank, null);
+  }
+  const recent = profileSummary(fixture({ record: { ...set(), performed_at: null } }), input, now);
+  assert.equal(recent.groups[0].sets, 1);
+  assert.equal(recent.groups[0].rank.tier, 'Intermediate');
 });
 
 test('warmups, planned, flagged and high-rep sets do not establish ranks', () => {
