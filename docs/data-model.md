@@ -155,7 +155,9 @@ not an update every second. Superset commands create multiple operations togethe
 
 A routine uses the same groups, blocks and sets, with `status=planned`, empty actual
 measurements and no performed timestamp. Its target measurements include desired
-rest via the `rest` quantity. Starting a workout embeds `routine_snapshot` in its
+rest via the `rest` quantity. An exercise block's optional `restSeconds` sets the
+automatic countdown after a set of that exercise; when absent, the app uses the
+user's default (90 seconds initially). Starting a workout embeds `routine_snapshot` in its
 creation command, then materialises copied groups/blocks/sets with fresh IDs in
 that same command. Remap references consistently. The snapshot retains the
 original routine IDs; `at_event_id` identifies the latest known event at capture,

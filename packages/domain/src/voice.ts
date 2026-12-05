@@ -24,6 +24,7 @@ export type Parsed = {
   exerciseNeedsConfirmation?: true;
 };
 type AmbiguousExercise = { options: readonly Exercise[] };
+type OneSetRequired = { multipleSets: true };
 
 const small = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const tens = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
@@ -33,8 +34,8 @@ const unitNames: Record<string, Unit> = {
 };
 
 function tokens(text: string): string[] {
-  return text.toLowerCase().match(/(?:[-−]\s*)?(?:\d*\.)?\d+|[a-z]+|%/g)
-    ?.map(word => word.replace(/^[-−]\s*/, '-')) ?? [];
+  return text.toLowerCase().match(/(?:[-−]\s*)?(?:\d*\.)?\d+|[a-z]+|[%×]/g)
+    ?.map(word => word === '×' ? 'x' : word.replace(/^[-−]\s*/, '-')) ?? [];
 }
 
 function number(words: string[]): number | null {
@@ -62,6 +63,20 @@ function number(words: string[]): number | null {
   return null;
 }
 
+function readNumber(words: readonly string[], from: number, covered?: ReadonlySet<number>) {
+  let candidate: { to: number; value: number } | undefined;
+  for (let to = from + 1; to <= Math.min(words.length, from + 8); to++) {
+    if (covered?.has(to - 1)) break;
+    const value = number(words.slice(from, to));
+    if (value !== null) candidate = { to, value };
+  }
+  return candidate;
+}
+
+function startsNumber(word: string) {
+  return /^-?(?:\d|\.\d)/.test(word) || small.includes(word) || tens.includes(word);
+}
+
 export function parseCommand(
   transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg', previous?: Metrics,
 ): Parsed | null {
@@ -73,6 +88,12 @@ const normalizeName = (name: string) => tokens(name).join(' ');
 const normalizeRequest = (text: string) => text
   .replace(/^(?:(?:okay|ok|well|um|uh|so|please|alright|can you|could you|let s|i want to) )+/, '')
   .replace(/ (?:please|thanks|thank you|now)$/, '');
+const warmupWords = '(?:warm[-\\s]?ups?|warming\\s+up)';
+const warmupMention = new RegExp(`\\b${warmupWords}\\b`, 'gi');
+const warmupPreface = new RegExp(`^\\s*after\\s+(?:(?:my|the|a)\\s+)?${warmupWords}\\b(?:\\s*[,;:]\\s*|\\s+(?=(?:i|we|log|record|actually|no|correct|change|make|update|that was)\\b))`, 'i');
+const warmupAside = new RegExp(`\\bafter (?:(?:my|the|a|i) )?${warmupWords}$`, 'i');
+const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/;
+const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correct|change|make|update|that was)\b)/;
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
@@ -118,11 +139,11 @@ function inferCorrection(value: number, previous: Metrics | undefined): 'reps' |
 
 export function parseCommandResult(
   transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg', previous?: Metrics,
-): Parsed | AmbiguousExercise | null {
+): Parsed | AmbiguousExercise | OneSetRequired | null {
   const words = tokens(transcript.text);
   const text = words.join(' ');
   const request = normalizeRequest(text);
-  if (/\b(?:don t|do not|didn t|not|never)\b/.test(request)) return null;
+  if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
   const aligned = scored.map(word => word.text).join(' ') === text;
   const coverage: Pick<Parsed, 'partialConfidence'> = {};
@@ -141,6 +162,26 @@ export function parseCommandResult(
     const command = score(0, words.length);
     return { intent, confidence: command === null ? {} : { command }, ...coverage };
   };
+  const warmups = [...transcript.text.matchAll(warmupMention)];
+  const mentionsWarmup = warmups.length > 0;
+  const preface = warmupPreface.exec(transcript.text)?.[0];
+  const unclear: OneSetRequired | null = mentionsWarmup ? { multipleSets: true } : null;
+  if (mentionsWarmup && (warmups.length !== 1 || (!preface && !warmupAside.test(request)))) return unclear;
+  const command = preface ? normalizeRequest(tokens(transcript.text.slice(preface.length)).join(' ')) : request;
+  const correctionCommand = command.replace(correctionFillers, '');
+  if (/ \bactually\b/.test(correctionCommand)) return { multipleSets: true };
+  for (let from = 0; from < words.length; from++) {
+    if (!startsNumber(words[from])) continue;
+    const count = readNumber(words, from);
+    if (!count) continue;
+    const { to, value } = count;
+    const afterCount = words.slice(to, to + 3).join(' ');
+    if ((value > 1 && words[to] === 'sets') ||
+      (mentionsWarmup && /^(?:(?:warm ?ups?|working) )?sets?\b/.test(afterCount))) return { multipleSets: true };
+    const multiplier = words[to] === 'x' ? readNumber(words, to + 1) : undefined;
+    if (multiplier && !Object.hasOwn(unitNames, words[multiplier.to])) return { multipleSets: true };
+    from = to - 1;
+  }
   if (request === 'undo' || request === 'scratch that') return action({ kind: 'undo' });
   if (/^undo (?:last )?set$/.test(request)) return action({ kind: 'undo', target: 'set' });
   if (/^(?:undo|scratch|take that back|remove|delete)\b/.test(request)) return null;
@@ -149,6 +190,7 @@ export function parseCommandResult(
   }
   const startMatch = /^(?:start|begin|switch to|move on to|moving on to) (?:exercise )?(.+)$/.exec(request);
   if (startMatch) {
+    if (mentionsWarmup) return unclear;
     const name = startMatch[1];
     if (/^(?:(?:a|the|my) )?workout$/.test(name)) return { intent: { kind: 'start' }, confidence: {} };
     if (!name) return null;
@@ -165,8 +207,8 @@ export function parseCommandResult(
     return options.length ? { intent: { kind: 'start', exercise: options[0] }, confidence: {} } : null;
   }
   if (!words.length) return null;
-  const correction = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/.test(request);
-  if (correction && ordinalSet.test(request)) return null;
+  const correction = correctionMarker.test(correctionCommand);
+  if (correction && ordinalSet.test(request)) return unclear;
   const named = correction ? undefined : findLogExercises(words, catalogue);
   const permitsBareCount = named?.options.every(exercise => exercise.repBased !== false) ?? true;
   const bareCount = named?.covered.size
@@ -179,20 +221,15 @@ export function parseCommandResult(
   let ignoredMetadata = false;
   for (let from = 0; from < words.length; from++) {
     if (named?.covered.has(from)) continue;
-    if (!/^-?\d|^-?\.\d/.test(words[from]) && !small.includes(words[from]) && !tens.includes(words[from])) continue;
+    if (!startsNumber(words[from])) continue;
     const before = words.slice(0, from).join(' ');
-    if (words[from].startsWith('-') || /\b(?:minus|negative)(?: (?:about|around|roughly))?$/.test(before)) return null;
-    let candidate: { to: number; value: number } | undefined;
-    for (let to = from + 1; to <= Math.min(words.length, from + 8); to++) {
-      if (named?.covered.has(to - 1)) break;
-      const value = number(words.slice(from, to));
-      if (value !== null) candidate = { to, value };
-    }
-    if (!candidate) return null;
+    if (words[from].startsWith('-') || /\b(?:minus|negative)(?: (?:about|around|roughly))?$/.test(before)) return unclear;
+    const candidate = readNumber(words, from, named?.covered);
+    if (!candidate) return unclear;
     const { to, value } = candidate;
     const unit = Object.hasOwn(unitNames, words[to]) ? unitNames[words[to]] : undefined;
     const setNumber = !unit && numberedSetBefore.test(before);
-    if (correction && setNumber) return null;
+    if (setNumber && (correction || mentionsWarmup)) return unclear;
     if (words[to] === '%' || metadataAfter.test(words.slice(to, to + 2).join(' ')) ||
       (to + 1 === words.length && /^(?:rpe|rir)$/.test(words[to])) ||
       setNumber || metadataBefore.test(before + ' ')) {
@@ -200,23 +237,29 @@ export function parseCommandResult(
     } else {
       const repLabel = words[from - 1] === 'to' ? words[from - 2] : words[from - 1];
       const leadingRepLabel = correction && !quantities.length && repsWords.has(repLabel);
-      if (unit && leadingRepLabel) return null;
+      if (unit && leadingRepLabel) return unclear;
       quantities.push({ from, to, value, unit, reps: leadingRepLabel || repsWords.has(words[to]) });
     }
     from = to - 1;
   }
-  if (!quantities.length || quantities.length > 2) return null;
+  if (!quantities.length || (mentionsWarmup && quantities.length !== 2)) return unclear;
+  if (quantities.length > 2 || quantities.filter(value => value.unit).length > 1 ||
+    quantities.filter(value => value.reps).length > 1) return { multipleSets: true };
   let [first, second] = quantities;
   if (second) {
     const between = words.slice(first.to, second.from)
       .filter((_, offset) => !named?.covered.has(first.to + offset)).join(' ');
+    if (mentionsWarmup && /\b(?:after|before|following|then)\b/.test(between)) return unclear;
+    if (/\bor\b/.test(between) || (/\band\b/.test(between) &&
+      !(first.unit && second.reps || first.reps && second.unit))) return { multipleSets: true };
     const weightConnector = /^for(?: (?:about|around|roughly|a solid|a good))?$/.test(between);
     const repsConnector = /^(?:(?:rep|reps|repetitions) )?(?:at|with)(?: (?:about|around|roughly|a weight of))?$/.test(between);
     const weightFirst = Boolean(first.unit || weightConnector);
     const repsFirst = Boolean(second.unit || repsConnector);
-    if (weightFirst === repsFirst) return null;
+    if (weightFirst === repsFirst) return { multipleSets: true };
     if (repsFirst) [first, second] = [second, first];
-    if (first.reps || second.unit || !Number.isSafeInteger(second.value) || second.value <= 0) return null;
+    if (first.reps || second.unit) return { multipleSets: true };
+    if (!Number.isSafeInteger(second.value) || second.value <= 0) return unclear;
     metrics.weight = { value: first.value, unit: first.unit ?? defaultUnit };
     confidence.weight = score(first.from, first.to);
     metrics.reps = second.value;

@@ -1,14 +1,15 @@
 import {
-  decideTranscript, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
+  decideTranscript, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommandResult,
   type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform } from 'react-native';
-import { defaultPreferences, type Preferences } from './ui/preferences';
-import { loadPreferences, savePreferences } from './ui/storage';
+import { AccessibilityInfo, AppState, Platform } from 'react-native';
+import { canOpenWorkout, defaultPreferences, type Preferences } from './ui/preferences';
+import { loadPreferences, loadRestDeadline, savePreferences } from './ui/storage';
+import { useRestTimer } from './ui/useRestTimer';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
@@ -68,6 +69,19 @@ export function useWorkoutController(openVoice?: () => void) {
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
   const tone = useFeedbackTone();
   const echoGuard = useRef(createFeedbackEchoGuard());
+  const restChime = useAudioPlayer(require('../assets/rest-chime.wav'), {
+    keepAudioSessionActive: listeningSessionStarted || phase === 'starting' || phase === 'recording',
+  });
+  const rest = useRestTimer(() => {
+    if (Platform.OS === 'ios' && AppState.currentState === 'active') {
+      AccessibilityInfo.announceForAccessibilityWithOptions('Rest complete', { queue: true });
+    }
+    if (!feedbackEnabled.current) return;
+    void restChime.seekTo(0).then(() => {
+      if (feedbackEnabled.current) restChime.play();
+    }).catch(() => {});
+  });
+  const restoreRest = rest.restore;
   const busy = useRef(false);
   const realtime = useRef<RealtimeSession | null>(null);
   const localContinuous = useRef<Capture | null>(null);
@@ -142,18 +156,27 @@ export function useWorkoutController(openVoice?: () => void) {
 
   useEffect(() => {
     let active = true;
+    let unsubscribe: (() => void) | undefined;
     openStore().then(async repository => {
+      if (!active) return;
+      unsubscribe = repository.subscribeToRemoteWrites(() => {
+        void repository.listEvents().then(saved => { if (active) setEvents(saved); }).catch(() => {});
+      });
+      const savedRest = await loadRestDeadline().catch(() => null);
       const saved = await repository.listEvents();
       if (!active) return;
-      setWorkout({ store: repository, commands: makeWorkoutCommands(repository, {
+      const commands = makeWorkoutCommands(repository, {
         uuid: randomUUID, now: () => new Date().toISOString(),
         timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-      }) });
+      });
+      restoreRest(savedRest, commands.project(saved));
+      setWorkout({ store: repository, commands });
       setEvents(saved);
       setStatus('Ready.');
     }).catch(error => { if (active) setStatus(message(error)); });
     return () => {
       active = false;
+      unsubscribe?.();
       voiceAbort.current?.abort();
       clearTimeout(captureTimeout.current);
       void capture.current?.stop(true).catch(() => {});
@@ -161,7 +184,7 @@ export function useWorkoutController(openVoice?: () => void) {
       realtime.current?.stop(true);
       void Speech.stop();
     };
-  }, []);
+  }, [restoreRest]);
 
   function stopFeedback() {
     tone.stop();
@@ -195,9 +218,18 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
+  async function saveIntent(intent: Intent, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
+    if (!workout) return;
+    const next = await commitCommand(workout.store, workout.commands, intent, source, review);
+    const projection = workout.commands.project(next);
+    setEvents(next);
+    rest.afterCommit(next[next.length - 1], projection, preferences?.restSeconds ?? defaultPreferences.restSeconds);
+    return projection;
+  }
+
   async function commit(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
     if (!workout) return;
-    setEvents(await commitCommand(workout.store, workout.commands, command.intent, source, review));
+    await saveIntent(command.intent, source, review);
     const saved = review === 'check_me' ? 'Saved · check me' : 'Saved on this device.';
     setStatus(saved);
     if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(saved);
@@ -223,6 +255,13 @@ export function useWorkoutController(openVoice?: () => void) {
       return;
     }
     const outcome = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
+    if (outcome && 'multipleSets' in outcome) {
+      setParsed(null);
+      const prompt = 'What were the reps and weight for one set? Log each set separately.';
+      setStatus(prompt);
+      if (source === 'voice') void speak(prompt);
+      return;
+    }
     if (outcome && 'options' in outcome) {
       setParsed(null);
       const prompt = `Which exercise? Try “start” followed by one of: ${outcome.options.map(exercise => exercise.name).join(', ')}.`;
@@ -483,8 +522,8 @@ export function useWorkoutController(openVoice?: () => void) {
         },
         deleteAudio,
         result => {
-          const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', prior);
-          return !!command && decideTranscript(command, result, priorFor(command.intent)) === 'reask';
+          const command = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
+          return !!command && 'intent' in command && decideTranscript(command, result, priorFor(command.intent)) === 'reask';
         },
         false,
       );
@@ -516,9 +555,7 @@ export function useWorkoutController(openVoice?: () => void) {
     const saved = await workout.store.listEvents();
     const latest = workout.commands.project(saved);
     if (latest && latest.workout.status === 'active' && !latest.archived) return latest;
-    const next = await commitCommand(workout.store, workout.commands, { kind: 'start' }, 'manual', 'unreviewed');
-    setEvents(next);
-    return workout.commands.project(next);
+    return await saveIntent({ kind: 'start' }, 'manual', 'unreviewed') ?? null;
   }
 
   async function submit(text = input) {
@@ -546,7 +583,7 @@ export function useWorkoutController(openVoice?: () => void) {
     try {
       setTranscript(describe(intent));
       setParsed({ command: { intent, confidence: {} }, source: 'manual' });
-      setEvents(await commitCommand(workout.store, workout.commands, intent, 'manual', 'confirmed'));
+      await saveIntent(intent, 'manual', 'confirmed');
       setStatus('Saved on this device.');
       return true;
     } catch (error) { setStatus(message(error)); return false; }
@@ -571,12 +608,14 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
+  const activationRequired = Platform.OS === 'ios';
+  const workoutAccess = canOpenWorkout(preferences, activationRequired);
   useWorkoutNative({
     state, phase, listeningSessionStarted, weightUnit: preferences?.weightUnit ?? 'kg',
-    shortcutReady: Boolean(workout && preferences?.onboarded && wakeReady),
+    shortcutReady: Boolean(workout && workoutAccess && wakeReady),
     stopListening: endVoice,
     async onStartWorkoutIntent() {
-      if (!workout || busy.current || pending) return;
+      if (!workout || !workoutAccess || busy.current || pending) return;
       try { if (!await startWorkoutIfNeeded()) return; }
       catch (error) { setStatus(message(error)); return; }
       if (listeningSessionStarted) { openVoice?.(); return; }
@@ -585,7 +624,7 @@ export function useWorkoutController(openVoice?: () => void) {
       await startVoice(true);
     },
     async onBackgroundWorkoutIntent(prepare, complete) {
-      if (!workout || busy.current || pending || capture.current) { await complete(false); return; }
+      if (!workout || !workoutAccess || busy.current || pending || capture.current) { await complete(false); return; }
       await startBackgroundWorkout({
         weightUnit: preferences?.weightUnit ?? 'kg',
         startWorkout: startWorkoutIfNeeded, prepare, complete,
@@ -600,12 +639,15 @@ export function useWorkoutController(openVoice?: () => void) {
     state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,
+    activationRequired,
+    restTimer: rest.timer, adjustRest: rest.adjust, skipRest: rest.skip,
     disabled: !commands || phase !== 'idle' || !!pending,
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
     cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,
     setCloud(value: boolean) { setProxyStatus(null); setCloud(value); },
     toggleFeedback() {
       stopFeedback();
+      if (restChime.playing) restChime.pause();
       const enabled = !feedbackEnabled.current;
       feedbackEnabled.current = enabled;
       if (enabled) tone.prepare();
