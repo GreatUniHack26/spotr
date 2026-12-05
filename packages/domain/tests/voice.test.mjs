@@ -118,7 +118,7 @@ test('asks for clarification when there is more than one weight or rep value', (
 test('logs a warm-up mention only when the whole utterance supplies one weight and one rep value', () => {
   const intent = { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } };
   for (const text of ['After my warm-up I did 60 kg for 8 reps', 'I did 60 kg for 8 reps after my warmup',
-    '60 kg for 8 reps after I warm up', 'I did 60 kg for 8 reps while warming up']) {
+    '60 kg for 8 reps after I warm up', 'After warming up, I did 60 kg for 8 reps']) {
     assert.deepEqual(parse(text)?.intent, intent, text);
   }
   for (const text of ['60 kg for 8 reps after 2 sets of warmups',
@@ -132,12 +132,24 @@ test('logs a warm-up mention only when the whole utterance supplies one weight a
     'actually 3 warm-up sets of 8 reps', 'warmup 2x5, then 3 sets of 8 at 60 kg',
     'warm-up 40 kg for 5, then 60 kg for 8', '60 kg for eight after two sets of five while warming up',
     'after my warmup I did one set of 8 at 60 kg', 'after my warmup I did one warm-up set of 8 at 60 kg',
-    '8 reps after a warmup', 'warm up at 60 kg', 'warming up']) {
+    '8 reps after a warmup', 'warm up at 60 kg', 'warming up', 'I did 60 kg for 8 reps while warming up']) {
     assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
     assert.equal(parse(text), null, text);
   }
   assert.deepEqual(parse('After my warm-up I did 60 kg for 8 reps',
     [1, 1, 1, 1, 1, 98, 1, 1, 96, 1]).confidence, { weight: 98, reps: 96 });
+});
+
+test('does not borrow weights, reps, or exercises from a warm-up', () => {
+  for (const text of ['Warm up at 40 kg, then log 8 reps', 'Warm up for 8 reps, then log 40 kg',
+    'After my warm-up at 40 kg, log 8 reps', 'After my warm-up, at 40 kg, then log 8 reps',
+    'After my bench press warm-up, log 60 kg for 8 reps', 'After my warm-up on bench press, log 60 kg for 8 reps',
+    'Warm up on bench press, then log 60 kg for 8 reps']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
+  assert.deepEqual(parse('After my warm-up, log bench press 60 kg for 8 reps')?.intent,
+    { kind: 'log', exercise: bench, metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } });
 });
 
 test('never writes when an utterance contains a negation or cancellation', () => {

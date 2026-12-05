@@ -87,6 +87,10 @@ const normalizeName = (name: string) => tokens(name).join(' ');
 const normalizeRequest = (text: string) => text
   .replace(/^(?:(?:okay|ok|well|um|uh|so|please|alright|can you|could you|let s|i want to) )+/, '')
   .replace(/ (?:please|thanks|thank you|now)$/, '');
+const warmupWords = '(?:warm[-\\s]?ups?|warming\\s+up)';
+const warmupMention = new RegExp(`\\b${warmupWords}\\b`, 'gi');
+const warmupPreface = new RegExp(`^\\s*after\\s+(?:(?:my|the|a)\\s+)?${warmupWords}\\b(?:\\s*[,;:]\\s*|\\s+(?=(?:i|we|log|record|actually|no|correct|change|make|update|that was)\\b))`, 'i');
+const warmupAside = new RegExp(`\\bafter (?:(?:my|the|a|i) )?${warmupWords}$`, 'i');
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
@@ -137,8 +141,11 @@ export function parseCommandResult(
   const text = words.join(' ');
   const request = normalizeRequest(text);
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
-  const mentionsWarmup = /\b(?:warm ?ups?|warming up)\b/.test(request);
+  const warmups = [...transcript.text.matchAll(warmupMention)];
+  const mentionsWarmup = warmups.length > 0;
+  const preface = warmupPreface.exec(transcript.text)?.[0];
   const unclear: OneSetRequired | null = mentionsWarmup ? { multipleSets: true } : null;
+  if (mentionsWarmup && (warmups.length !== 1 || (!preface && !warmupAside.test(request)))) return unclear;
   for (let from = 0; from < words.length; from++) {
     if (!startsNumber(words[from])) continue;
     const count = readNumber(words, from);
@@ -225,6 +232,7 @@ export function parseCommandResult(
   if (second) {
     const between = words.slice(first.to, second.from)
       .filter((_, offset) => !named?.covered.has(first.to + offset)).join(' ');
+    if (mentionsWarmup && /\b(?:after|before|following|then)\b/.test(between)) return unclear;
     if (/\bor\b/.test(between) || (/\band\b/.test(between) &&
       !(first.unit && second.reps || first.reps && second.unit))) return { multipleSets: true };
     const weightConnector = /^for(?: (?:about|around|roughly|a solid|a good))?$/.test(between);
