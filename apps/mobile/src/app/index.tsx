@@ -3,12 +3,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Tabs, Wordmark } from '../ui/components';
 import { CurrentExercise, ExercisePicker, SetTable } from '../ui/WorkoutLog';
+import { workoutExercises } from '../workoutPresentation';
 
 export default function WorkoutScreen() {
   const app = useWorkout();
   if (!app.preferences) return <Screen><Wordmark /><Text style={s.muted}>Getting your workout ready…</Text></Screen>;
   if (!app.preferences.onboarded) return <Redirect href="/onboarding" />;
   const { state, phase } = app;
+  const unit = app.preferences.weightUnit;
   const recording = phase === 'recording';
   const sets = state?.sets.length ?? 0;
   return <Screen footer={<Tabs active="workout" />}>
@@ -22,9 +24,9 @@ export default function WorkoutScreen() {
     </View> : <View style={s.gap}>
       {state.blocks.length === 0 && <Text style={s.muted}>No exercises yet.</Text>}
       <CurrentExercise />
-      {state.blocks.filter(block => block.id !== state.activeBlock?.id).map(block => <View key={block.id} style={[s.gap, { paddingVertical: 12, borderTopWidth: 1, borderColor: colors.line }]}>
-        <Text style={s.caption}>Earlier in this workout</Text><Text style={s.heading}>{block.exercise_name}</Text>
-        <SetTable state={state} blockId={block.id} />
+      {workoutExercises(state).filter(exercise => exercise.exerciseId !== state.activeBlock?.exercise_id).map(exercise => <View key={exercise.exerciseId} style={[s.gap, { paddingVertical: 12, borderTopWidth: 1, borderColor: colors.line }]}>
+        <Text style={s.heading}>{exercise.name}</Text>
+        <SetTable state={state} exerciseId={exercise.exerciseId} unit={unit} />
       </View>)}
     </View>}
     <ExercisePicker />

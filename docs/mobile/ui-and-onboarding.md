@@ -33,8 +33,10 @@ screenshots are bundled in the app.
   No cloud voice is enabled by onboarding.
 - `/`: manual logging only: projected exercises/sets, searchable exercise picker,
   and inline weight/reps/check rows. Draft rows are marked New and excluded from
-  the saved-set count. Previous columns use the immediately preceding visit to that
-  exercise, including the original weight unit, never a future visit.
+  the saved-set count. All visits to an exercise share one section, with each set
+  shown once. Previous columns still use the immediately preceding visit, never a
+  future visit. All displayed weights use the selected kg/lb unit, including
+  Previous, Voice and the Live Activity; original values/units stay in events.
   The current exercise and its table follow the projection's active block;
   earlier exercises remain visible below it.
 - `/activity`: real recent event history, including corrections and undo.
