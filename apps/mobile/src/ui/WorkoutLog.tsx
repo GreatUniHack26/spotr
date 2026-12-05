@@ -2,13 +2,15 @@ import { defaultExerciseCatalogue, plannedReps, type Exercise, type Projection, 
 import { exerciseNameKey, exerciseNameMatches, searchExercises } from '@spotr/domain/exerciseLookup';
 import type { CustomEquipment } from '@spotr/domain/loadGuidance';
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Animated, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Animated, FlatList, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { openStore } from '../data';
 import { Button, colors, s } from './components';
+import { activeExerciseTarget, displayMetricsFor, exerciseSetRows, historicalTargetWeight, weightText, type WeightUnit } from '../workoutPresentation';
+import { MotionEntry, MotionPressable as Pressable } from './motion';
+import { createSetDraft, presentSetDraft, setDraftMetrics } from './setDraft';
 import { EquipmentOptions, ExerciseLabel } from './ExerciseLabel';
 import { ExerciseRestPicker } from './ExerciseRestPicker';
-import { activeExerciseTarget, exerciseSetRows, historicalTargetWeight, metricsInUnit, weightText, type WeightUnit } from '../workoutPresentation';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
 export function CurrentExercise({ compact = false }: { compact?: boolean }) {
@@ -46,9 +48,9 @@ export function SetTable({ state, exerciseId, unit, compact = false }: { state: 
 }
 
 function SetLine({ record, number, previous, compact, unit }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean; unit: WeightUnit }) {
-  const { reps, weight } = metricsInUnit(record, unit);
+  const { reps, weight } = displayMetricsFor(record, unit);
   const planned = record.status === 'planned';
-  const prior = previous?.status === 'completed' ? metricsInUnit(previous, unit) : null;
+  const prior = previous?.status === 'completed' ? displayMetricsFor(previous, unit) : null;
   const [entry] = useState(() => new Animated.Value(1));
   useEffect(() => {
     let mounted = true;
@@ -70,27 +72,29 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
 
 function QuickSet() {
   const app = useWorkout();
-  const [weight, setWeight] = useState<string | null>(null);
-  const [reps, setReps] = useState('');
+  const [open, setOpen] = useState(false);
   const unit = app.preferences?.weightUnit ?? 'kg';
-  const working = app.workingWeight;
-  const suggestedWeight = working ? weightText(working.unit === unit ? working.value :
-    unit === 'kg' ? working.value * 0.45359237 : working.value / 0.45359237) : '';
-  const weightInput = weight ?? suggestedWeight;
-  const normalizedWeight = weightInput.trim().replace(',', '.');
-  const valid = /^\d+(\.\d+)?$/.test(normalizedWeight) && Number.isFinite(Number(normalizedWeight)) && /^\d+$/.test(reps) && Number(reps) > 0;
+  const [draft, setDraft] = useState(() => createSetDraft(undefined, unit));
+  const shown = presentSetDraft(draft, unit);
+  const metrics = setDraftMetrics(shown);
+  const valid = metrics !== null;
   async function save() {
-    if (valid && await app.submitIntent({ kind: 'log', metrics: { weight: weight === null && working ? working :
-      { value: Number(normalizedWeight), unit }, reps: Number(reps) } })) { setWeight(null); setReps(''); }
+    if (metrics && await app.submitIntent({ kind: 'log', metrics })) { setDraft(createSetDraft(undefined, unit)); setOpen(false); }
   }
   return <View style={{ gap: 8 }}>
-    <View style={[styles.columns, styles.draftRow]}>
+    {open && <MotionEntry><View style={[styles.columns, styles.draftRow]}>
       <Text style={[s.body, styles.setNumber]}>+</Text><Text style={[s.caption, styles.previous]}>New</Text>
-      <TextInput value={weightInput} onChangeText={setWeight} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
-      <TextInput value={reps} onChangeText={setReps} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <TextInput value={shown.weight} onChangeText={weight => setDraft({ ...shown, weight, sourceWeight: null })} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <TextInput value={shown.reps} onChangeText={reps => setDraft({ ...shown, reps })} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
       <Pressable accessibilityRole="button" accessibilityLabel="Save set" disabled={app.disabled || !valid} onPress={save} style={[styles.tickSpace, styles.saveSet, (!valid || app.disabled) && { opacity: 0.35 }]}><Text style={s.accent}>✓</Text></Pressable>
-    </View>
-    <View style={s.spread}><Pressable accessibilityRole="button" accessibilityLabel={`Weight unit ${unit}. Switch unit`} disabled={app.disabled} onPress={() => { void app.updatePreferences({ weightUnit: unit === 'kg' ? 'lb' : 'kg' }); }} style={styles.unit}><Text style={s.caption}>{unit} ⇅</Text></Pressable><Pressable accessibilityRole="button" disabled={app.disabled || !valid} onPress={save} style={styles.addSet}><Text style={valid && !app.disabled ? s.accent : s.caption}>+ Add set</Text></Pressable></View>
+    </View></MotionEntry>}
+    <Button secondary label={open ? 'Cancel new set' : '+ Add set'} disabled={app.disabled} onPress={() => {
+      if (open) { setOpen(false); return; }
+      const rows = app.state?.activeBlock ? exerciseSetRows(app.state, app.state.activeBlock.exercise_id) : [];
+      const last = rows.filter(row => row.record.status === 'completed').at(-1) ?? rows.find(row => row.record.status === 'planned');
+      setDraft(createSetDraft(last?.record, unit, app.workingWeight ?? undefined)); setOpen(true);
+    }} />
+    <Pressable accessibilityRole="button" accessibilityLabel={`Weight unit ${unit}. Switch unit`} disabled={app.disabled} onPress={() => { void app.updatePreferences({ weightUnit: unit === 'kg' ? 'lb' : 'kg' }); }} style={styles.unit}><Text style={s.caption}>{unit} ⇅</Text></Pressable>
   </View>;
 }
 
@@ -172,7 +176,7 @@ const styles = StyleSheet.create({
   previous: { width: 60, textAlign: 'center' },
   metric: { flex: 1, textAlign: 'center' },
   tickSpace: { width: 24, textAlign: 'center', fontSize: 16 },
-  setRow: { minHeight: 44, paddingVertical: 6, backgroundColor: 'rgba(180,242,46,0.10)', borderRadius: 8 },
+  setRow: { minHeight: 48, paddingVertical: 8, backgroundColor: '#111411', borderRadius: 10 },
   draftRow: { minHeight: 48, paddingVertical: 4, backgroundColor: '#101012', borderRadius: 8 },
   empty: { paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line },
   numberInput: { textAlign: 'center', borderRadius: 6, fontVariant: ['tabular-nums'], minWidth: 0, minHeight: 38, color: colors.text, backgroundColor: '#242427', fontSize: 16, paddingHorizontal: 3 },

@@ -3,6 +3,8 @@ import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { BackgroundListeningSettings } from '../native/BackgroundListeningSettings';
 import { Back, Button, colors, Screen, s, Tabs } from '../ui/components';
+import { VoicePicker } from '../ui/VoicePicker';
+import { feedback, setHapticsEnabled } from '../ui/haptics';
 import { canOpenWorkout } from '../ui/preferences';
 
 export default function Settings() {
@@ -20,6 +22,8 @@ export default function Settings() {
         <Switch value={app.preferences.feedbackEnabled} onValueChange={app.toggleFeedback} accessibilityLabel="Sound feedback" trackColor={switchColors} thumbColor={colors.text} /></View>
       {!!app.preferenceError && <Text accessibilityLiveRegion="polite" style={s.muted}>{app.preferenceError}</Text>}
     </View>
+    <View style={s.spread}><Text style={s.heading}>Haptics</Text><Switch value={app.preferences.hapticsEnabled} accessibilityLabel="Haptic feedback" trackColor={switchColors} thumbColor={colors.text} onValueChange={value => { setHapticsEnabled(value); if (value) feedback('selection'); void app.updatePreferences({ hapticsEnabled: value }).then(saved => { if (!saved) setHapticsEnabled(app.preferences?.hapticsEnabled ?? true); }); }} /></View>
+    <VoicePicker compact disabled={locked} />
     <View style={s.divider} />
     <View style={s.gap}>
       <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>ElevenLabs voice</Text>
@@ -35,10 +39,8 @@ export default function Settings() {
     </View>
     <View style={s.divider} />
     <View style={s.gap}>
-      <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>Hands-free listening</Text>
-        <Switch value={app.handsFree} onValueChange={app.setHandsFree} disabled={locked} accessibilityLabel="Enable hands-free listening" trackColor={switchColors} thumbColor={colors.text} /></View>
-      <Text style={s.muted}>Start listening, then say “{app.wakePhrase}” before each command. Spotr tries on-device speech first, then ElevenLabs if enabled and supported.</Text>
-      <Text style={s.caption}>Only commands after the wake phrase are acted on. If cloud listening is active, audio streams before the wake phrase.</Text>
+      <Text style={s.muted}>{app.handsFree ? `Start listening, then say “${app.wakePhrase}” before each message.` : 'Tap the microphone and say your message. You can include your wake phrase.'}</Text>
+      <Text style={s.caption}>{app.handsFree ? 'Only messages after the wake phrase are acted on. If cloud listening is active, audio streams before the wake phrase.' : 'Spotr tries on-device speech first, then ElevenLabs if enabled and supported.'}</Text>
       <BackgroundListeningSettings />
       <Text style={s.body}>Wake phrase</Text>
       <TextInput style={s.input} value={app.wakeInput} onChangeText={app.setWakeInput} maxLength={60} autoCorrect={false}
@@ -52,6 +54,5 @@ export default function Settings() {
       <Text style={s.muted}>Workouts save on this device first. If a sync server is configured, workouts sync automatically in the background. Clearing app data or browser storage removes your local workout log. You can change microphone and speech permissions in your device settings.</Text>
       <Link href="/onboarding" style={StyleSheet.flatten([s.body, { paddingVertical: 14, minHeight: 44 }])}>See how spotr works  ↗</Link>
     </View>
-    <Text style={s.caption}>spotr · Built around your workout.</Text>
   </Screen>;
 }

@@ -17,6 +17,7 @@ const exports = {};
 runInNewContext(outputText, {
   exports,
   require: name => name === 'react-native' ? web :
+    name === './motion' ? { MotionPressable: web.Pressable } :
     ['expo-router', 'react-native-safe-area-context', './Glass'].includes(name) ? {} : require(name),
 });
 
@@ -36,7 +37,7 @@ test('shared buttons expose selected and busy states in React Native Web markup'
   assert.doesNotMatch(render(undefined), /aria-(?:pressed|busy)=/);
 });
 
-test('Routines back and Voice toolbar controls have at least 48×48 layout targets', () => {
+test('Routines back and Voice buttons have at least 48×48 layout targets', () => {
   const voice = {};
   const voiceSource = readFileSync(new URL('../src/app/voice.tsx', import.meta.url), 'utf8');
   runInNewContext(ts.transpileModule(voiceSource, {
@@ -52,6 +53,7 @@ test('Routines back and Voice toolbar controls have at least 48×48 layout targe
       if (name === 'react-native-safe-area-context') return { SafeAreaView: web.View };
       if (name === '../App') return { useWorkout: () => ({ preferences: {}, events: [], input: 'test', status: 'Ready.' }) };
       if (name === '../ui/components') return exports;
+      if (name === '../ui/motion') return { MotionPressable: web.Pressable };
       if (name === '../ui/preferences') return { canOpenWorkout: () => true };
       return name.startsWith('../') ? {} : require(name);
     },
@@ -60,7 +62,7 @@ test('Routines back and Voice toolbar controls have at least 48×48 layout targe
     if (Array.isArray(node)) {
       for (const child of node) yield* controls(child);
     } else if (node?.props) {
-      if (typeof node.type === 'function' && node.type.name === 'VoiceControls') {
+      if (typeof node.type === 'function' && node.type !== web.Pressable && ['VoiceControls', 'Pressable'].includes(node.type.name)) {
         yield* controls(node.type(node.props));
         return;
       }
@@ -73,7 +75,7 @@ test('Routines back and Voice toolbar controls have at least 48×48 layout targe
     ...controls(voice.default()),
   ];
   assert.deepEqual(targets.map(props => props.accessibilityLabel),
-    [undefined, 'Voice settings', 'Send message', 'Start listening', 'End voice session', undefined]);
+    [undefined, 'Voice settings', 'Start voice agent', 'Send message', 'Start listening', 'End voice session', undefined]);
   for (const props of targets) {
     const style = web.StyleSheet.flatten(props.style);
     const name = props.accessibilityLabel ?? props.children.props.children;

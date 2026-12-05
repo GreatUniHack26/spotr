@@ -1,5 +1,5 @@
-import { buildCoachHistory, coachTarget, defaultExerciseCatalogue, metricsFor, plannedReps,
-  type Projection, type SetRecord, type Weight, type WorkoutEvent } from '@spotr/domain';
+import { buildCoachHistory, coachTarget, defaultConfidence, defaultExerciseCatalogue, metricsFor, plannedReps,
+  type Metrics, type Projection, type SetRecord, type Weight, type WorkoutEvent } from '@spotr/domain';
 
 export type WeightUnit = 'kg' | 'lb';
 
@@ -11,8 +11,12 @@ function weightInUnit(weight: Weight, unit: WeightUnit): Weight {
 
 /** Convert only the view/parser context; event records retain their entered units. */
 export function metricsInUnit(record: SetRecord, unit: WeightUnit) {
-  const metrics = metricsFor(record);
-  return metrics.weight ? { ...metrics, weight: weightInUnit(metrics.weight, unit) } : metrics;
+  return convertMetrics(metricsFor(record), unit);
+}
+
+export function convertMetrics(metrics: Metrics, unit: WeightUnit) {
+  if (!metrics.weight || metrics.weight.unit === unit) return metrics;
+  return { ...metrics, weight: weightInUnit(metrics.weight, unit) };
 }
 
 export function historicalTargetWeight(
@@ -29,8 +33,26 @@ export function historicalTargetWeight(
   }
 }
 
+/** Practical plates for converted display only; parsing and stored events stay exact. */
+export function displayMetrics(metrics: Metrics, unit: WeightUnit) {
+  const converted = convertMetrics(metrics, unit);
+  if (!converted.weight || metrics.weight?.unit === unit) return converted;
+  const increment = unit === 'kg' ? defaultConfidence.kgIncrement : defaultConfidence.lbIncrement;
+  const rounded = Math.round(converted.weight.value / increment) * increment;
+  return { ...converted, weight: { unit, value: rounded || converted.weight.value } };
+}
+export function displayMetricsFor(record: SetRecord, unit: WeightUnit) { return displayMetrics(metricsFor(record), unit); }
+
 export function weightText(value: number) {
   return String(Number(value.toFixed(2)));
+}
+
+/** Never round-trip the canonical weight before confidence/jump comparisons. */
+export function commandMetricContext(record: SetRecord | undefined, unit: WeightUnit) {
+  return {
+    canonical: record ? metricsFor(record) : undefined,
+    preferred: record ? metricsInUnit(record, unit) : undefined,
+  };
 }
 
 function nextPlannedSet(state: Projection, blockIds: ReadonlySet<string>): SetRecord | undefined {
@@ -78,7 +100,7 @@ export function exerciseSetSummary(state: Projection, exerciseId: string, unit: 
   const rows = exerciseSetRows(state, exerciseId);
   const latest = rows.filter(({ record }) => record.status === 'completed').at(-1);
   return {
-    latest: latest ? metricsInUnit(latest.record, unit) : null,
+    latest: latest ? displayMetricsFor(latest.record, unit) : null,
     planned: rows.filter(({ record }) => record.status === 'planned').length,
   };
 }

@@ -10,7 +10,13 @@ import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, shouldRequireActivation, type Preferences } from './ui/preferences';
-import { loadPreferences, loadRestDeadline, loadWorkingWeights, savePreferences, saveWorkingWeights } from './ui/storage';
+import { feedback as hapticFeedback, setHapticsEnabled } from './ui/haptics';
+import { continuousVoiceEntry, singleCommandTranscript } from './ui/voiceEntry';
+import { isWakePhraseDraftValid } from './ui/wakePhraseDraft';
+import { resolveDeviceVoiceIdentifier } from './ui/deviceVoice';
+import type { VoiceCheckResult } from './voice/check';
+import type { PermissionKind, VoicePermission } from './voice/permissions';
+import { loadOnboardingStep, loadPreferences, loadRestDeadline, loadWorkingWeights, saveOnboardingStep, savePreferences, saveWorkingWeights } from './ui/storage';
 import { describeWorkingWeightConfirmation, recordWorkingWeight, replaceWorkingWeight, undoWorkingWeight, workingWeightFor,
   type SavedWorkingWeight, type SavedWorkingWeights, type WorkingWeightConfirmation } from './ui/workingWeight';
 import { useRestTimer } from './ui/useRestTimer';
@@ -36,9 +42,9 @@ import { allowRecordingHaptics } from './voice/recordingHaptics';
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, commandTranscript, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
 import { confirmationReply, shouldRenewSession } from './voice/session';
+import { commandMetricContext } from './workoutPresentation';
 import { useFeedbackTone } from './voice/useFeedbackTone';
 import { commandDiscarded, workoutConversation } from './workoutConversation';
-import { metricsInUnit } from './workoutPresentation';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
 type Pending = { source: InputSource } & ({ command: Parsed } | { workingWeight: WorkingWeightConfirmation });
@@ -58,9 +64,16 @@ function describe(intent: Intent) {
 
 export function useWorkoutController(openVoice?: () => void) {
   const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [onboardingStep, setOnboardingStep] = useState(1);
+  const rememberOnboardingStep = useCallback((step: number) => {
+    setOnboardingStep(step);
+    return saveOnboardingStep(step);
+  }, []);
   const [preferenceError, setPreferenceError] = useState('');
   const feedbackEnabled = useRef(true);
   const [onboardingSound, setOnboardingSound] = useState(true);
+  const [onboardingVoiceCheck, setOnboardingVoiceCheck] = useState<VoiceCheckResult | null>(null);
+  const [onboardingPermissions, setOnboardingPermissions] = useState<Partial<Record<PermissionKind, VoicePermission>>>({});
   const [workout, setWorkout] = useState<{ store: WorkoutStore; commands: WorkoutCommands } | null>(null);
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
@@ -76,7 +89,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const [cloud, setCloud] = useState(false);
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const [token, setToken] = useState('');
-  const [handsFree, setHandsFree] = useState(false);
+  const [handsFree, setHandsFree] = useState(true);
   const [wakePhrase, setWakePhrase] = useState(defaultWakePhrase);
   const [wakeReady, setWakeReady] = useState(false);
   const [wakeInput, setWakeInput] = useState(defaultWakePhrase);
@@ -183,14 +196,22 @@ export function useWorkoutController(openVoice?: () => void) {
   const activeTarget = targetText(state, currentHistory, workingWeight ?? undefined);
   const plans = useMemo(() => savedPlans(events).map(plan => ({ ...plan, nextDay: nextPlanDay(plan, events) })), [events]);
   const previous = lastSet(state);
-  const prior = previous ? metricsInUnit(previous.record, preferences?.weightUnit ?? 'kg') : undefined;
+  const { canonical: prior, preferred: parsePrior } = commandMetricContext(previous?.record, preferences?.weightUnit ?? 'kg');
   const priorFor = (intent: Intent) => intent.kind === 'log' && intent.exercise &&
     intent.exercise.id !== state?.activeBlock?.exercise_id ? undefined : prior;
+  function prepareSingleCommand(result: Transcript) {
+    return singleCommandTranscript(result, wakePhrase,
+      candidate => parseCommandResult(candidate, exercises, weightUnit, parsePrior));
+  }
   const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL ||
     (Platform.OS === 'web' ? globalThis.location.origin : '');
   const testerToken = token.trim();
   const cloudIssue = cloudVoiceIssue(endpoint, testerToken, proxyStatus);
   const settings: CloudSettings | null = cloud && !cloudIssue ? { endpoint, token: testerToken } : null;
+  const handsFreeAvailable = continuousVoiceEntry(handsFree, Platform.OS, !!settings && supportsPcm());
+
+  useEffect(() => { setHapticsEnabled(preferences?.hapticsEnabled ?? true); }, [preferences?.hapticsEnabled]);
+  useEffect(() => { if (phase === 'recording') hapticFeedback('start'); }, [phase]);
 
   useEffect(() => {
     let active = true;
@@ -200,8 +221,9 @@ export function useWorkoutController(openVoice?: () => void) {
 
   useEffect(() => {
     let active = true;
-    void loadPreferences().then(value => {
+    void Promise.all([loadPreferences(), loadOnboardingStep().catch(() => 1)]).then(([value, step]) => {
       if (active) {
+        setOnboardingStep(step);
         feedbackEnabled.current = value.feedbackEnabled;
         setOnboardingSound(value.feedbackEnabled);
         setPreferences(value);
@@ -220,7 +242,7 @@ export function useWorkoutController(openVoice?: () => void) {
     try {
       await savePreferences(next);
       feedbackEnabled.current = next.feedbackEnabled;
-      setOnboardingSound(next.feedbackEnabled);
+      if (typeof patch.feedbackEnabled === 'boolean') setOnboardingSound(patch.feedbackEnabled);
       setPreferences(next);
       setPreferenceError('');
       return true;
@@ -303,10 +325,15 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  function speak(text: string, options?: FeedbackSpeechOptions) {
+  async function speak(text: string, { voiceIdentifier = preferences?.deviceVoiceIdentifier }: FeedbackSpeechOptions = {}) {
     cancelQueuedFeedback();
+    const version = feedbackVersion.current;
     tone.stop();
-    return feedbackEnabled.current ? feedback.speak(text, undefined, options) : feedback.stop();
+    void feedback.stop();
+    if (!feedbackEnabled.current) return;
+    const installed = await resolveDeviceVoiceIdentifier(voiceIdentifier, Speech.getAvailableVoicesAsync);
+    if (version !== feedbackVersion.current || !feedbackEnabled.current) return;
+    return feedback.speak(text, undefined, { voiceIdentifier: installed });
   }
 
   function isFeedbackPlaying() { return feedback.isPlaying() || echoGuard.current.blocksRecognition(); }
@@ -317,6 +344,7 @@ export function useWorkoutController(openVoice?: () => void) {
     const projection = workout.commands.project(next);
     setEvents(next);
     rest.afterCommit(next[next.length - 1], projection);
+    hapticFeedback(intent.kind === 'log' || intent.kind === 'same' ? 'success' : 'selection');
     return { next, projection };
   }
 
@@ -428,7 +456,7 @@ export function useWorkoutController(openVoice?: () => void) {
   async function handle(transcript: Transcript, source: InputSource, wakeHandled = false) {
     const result = wakeHandled ? transcript : commandTranscript(transcript, source, wakePhrase);
     setTranscript(result.text);
-    const confirmationHint = handsFree
+    const confirmationHint = handsFreeAvailable
       ? `Say “${wakePhrase} confirm” to save, or “${wakePhrase} discard” to cancel.`
       : 'Type yes or no, or tap Confirm or Discard.';
     if (pending && (source === 'manual' || pending.source === 'voice')) {
@@ -539,7 +567,7 @@ export function useWorkoutController(openVoice?: () => void) {
       if (source === 'voice') void speak(reply);
       return;
     }
-    const outcome = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
+    const outcome = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', parsePrior);
     if (outcome && 'multipleSets' in outcome) {
       setParsed(null);
       const prompt = 'What were the reps and weight for one set? Log each set separately.';
@@ -605,7 +633,7 @@ export function useWorkoutController(openVoice?: () => void) {
     try {
       const result = await session.stop();
       if (generation !== voiceGeneration.current) return;
-      if (result) await handle(result, 'voice');
+      if (result) await handle(prepareSingleCommand(result), 'voice', true);
       else setStatus(routineRemoval.current?.request.text ?? 'No speech recognized. Try again or type a command.');
     } catch (error) {
       if (generation === voiceGeneration.current) setStatus(routineRemoval.current?.request.text ?? message(error));
@@ -722,7 +750,8 @@ export function useWorkoutController(openVoice?: () => void) {
     setStatus(continuous ? `Listening for “${wakePhrase}”…` : 'Listening… pauses end the command.');
   }
 
-  async function startVoice(continuous = handsFree) {
+  async function startVoice(continuous = handsFreeAvailable) {
+    continuous = continuousVoiceEntry(continuous, Platform.OS, !!settings && supportsPcm());
     if (busy.current || !commands || pending || localContinuous.current || realtime.current || capture.current) return;
     if (feedbackEnabled.current) tone.prepare();
     const generation = ++voiceGeneration.current;
@@ -823,12 +852,12 @@ export function useWorkoutController(openVoice?: () => void) {
           return transcribeAudio(settings, uri);
         },
         deleteAudio,
-        transcript => {
-          const result = commandTranscript(transcript, 'voice', wakePhrase);
+        raw => {
+          const result = prepareSingleCommand(raw);
           if (!waitingForConfirm.current && (parseWorkingWeight(result.text, weightUnit, !!previous) ||
             routineConversation(result.text, plans, exercises, routinePreview.current, !!planDraft.current, routineRemoval.current?.request) ||
             workoutConversation(result.text, planDraft.current, state?.activeBlock, coachFocus.current, coachHistory, weightUnit))) return false;
-          const command = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', prior);
+          const command = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', parsePrior);
           return !!command && 'intent' in command && decideTranscript(command, result, priorFor(command.intent)) === 'reask';
         },
         false,
@@ -979,11 +1008,13 @@ export function useWorkoutController(openVoice?: () => void) {
     },
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,
+    onboardingStep, rememberOnboardingStep,
+    onboardingVoiceCheck, setOnboardingVoiceCheck, onboardingPermissions, setOnboardingPermissions,
     activationRequired,
     restTimer: rest.timer, adjustRest: rest.adjust, skipRest: rest.skip,
     disabled: !commands || phase !== 'idle' || !!pending,
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
-    cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,
+    cloud, cloudIssue, endpoint, token, setToken, handsFree: phase === 'recording' ? listeningSessionStarted : handsFreeAvailable, setHandsFree, wakePhrase, wakeInput, setWakeInput,
     setCloud(value: boolean) { setProxyStatus(null); setCloud(value); },
     toggleFeedback() {
       void stopFeedback();
@@ -995,10 +1026,11 @@ export function useWorkoutController(openVoice?: () => void) {
         if (!saved) feedbackEnabled.current = preferences?.feedbackEnabled ?? true;
       });
     },
-    async saveWake() {
-      const phrase = normalizeWakePhrase(wakeInput);
-      try { await saveWakePhrase(phrase); setWakePhrase(phrase); setWakeInput(phrase); setStatus('Wake phrase saved.'); }
-      catch (error) { setStatus(message(error)); }
+    async saveWake(value = wakeInput) {
+      if (!isWakePhraseDraftValid(value)) { setStatus('Use English letters or numbers for the wake phrase.'); return false; }
+      const phrase = normalizeWakePhrase(value);
+      try { await saveWakePhrase(phrase); setWakePhrase(phrase); setWakeInput(phrase); setStatus('Wake phrase saved.'); return true; }
+      catch (error) { setStatus(message(error)); return false; }
     },
     submit, submitIntent, accept, startVoice, stopVoice, endVoice,
     switchToChat: () => endVoice('chat'),
