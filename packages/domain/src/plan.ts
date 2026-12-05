@@ -2,8 +2,8 @@ import type { Exercise } from './voice.ts';
 import { currentWorkout, eventOrder, measurements, replay, type EventBody, type Operation, type RoutineSnapshot,
   type SetRecord, type Source, type WorkoutEvent, type WorkoutStore } from './workout.ts';
 
-export type PlanExercise = { exercise: Exercise; sets: number; reps: number };
-export type PlanDay = { name: string; exercises: PlanExercise[] };
+export type PlanExercise = { exercise: Exercise; sets: number; reps?: number; maxReps?: number; failure?: boolean; restSeconds?: number };
+export type PlanDay = { name: string; exercises: PlanExercise[]; routineId?: string };
 export type WorkoutPlan = { name: string; days: PlanDay[] };
 export type SavedPlan = { id: string; name: string; days: (RoutineSnapshot & { dayName: string })[] };
 type PlanDayInfo = { planId: string; planName: string; day: number; dayName: string };
@@ -11,32 +11,83 @@ const header = 'spotr-plan-day-v1:';
 const command = (operations: Operation[], source: Source): EventBody =>
   ({ event_type: 'command', target_event_id: null, payload: { source, operations } });
 
-export async function savePlan(store: WorkoutStore, plan: WorkoutPlan, uuid: () => string, source: Source) {
-  if (!plan.name.trim() || !plan.days.length || plan.days.length > 7 || plan.days.some(day =>
-    !day.name.trim() || !day.exercises.length || day.exercises.some(({ sets, reps }) =>
-      !Number.isInteger(sets) || sets < 1 || sets > 20 || !Number.isInteger(reps) || reps < 1 || reps > 100))) {
-    throw new Error('Each day needs an exercise with a target of 1–20 sets and 1–100 reps.');
+export async function savePlan(store: WorkoutStore, plan: WorkoutPlan, uuid: () => string, source: Source, prior?: SavedPlan) {
+  if (!plan.name.trim() || !plan.days.length || plan.days.length > 7) throw new Error('Name the routine and include 1–7 days.');
+  for (const day of plan.days) {
+    if (!day.name.trim() || !day.exercises.length) throw new Error('Name each day and add at least one exercise.');
+    if (new Set(day.exercises.map(item => item.exercise.id)).size !== day.exercises.length) {
+      throw new Error('Each exercise can appear once per day. Add sets to the existing exercise instead.');
+    }
+    for (const { sets, reps, maxReps, failure, restSeconds } of day.exercises) {
+      if (!Number.isInteger(sets) || sets < 1 || sets > 20) throw new Error('Enter 1–20 sets for each exercise.');
+      if (failure ? reps !== undefined || maxReps !== undefined : !validReps(reps) ||
+          (maxReps !== undefined && (!validReps(maxReps) || maxReps < reps))) {
+        throw new Error('Enter 1–100 reps, an ascending rep range, or choose failure.');
+      }
+      if (restSeconds !== undefined && (!Number.isInteger(restSeconds) || restSeconds < 0 || restSeconds > 3600)) {
+        throw new Error('Rest must be 0–3600 seconds.');
+      }
+    }
   }
-  const planId = uuid();
-  return store.appendBatch(plan.days.map((day, index) => {
+  const planId = prior?.id ?? uuid();
+  const remaining = new Map(prior?.days.map(day => [day.routine_id, day]));
+  const entries = plan.days.map((day, index) => {
+    const existing = day.routineId ? remaining.get(day.routineId) : undefined;
+    if (day.routineId && !existing) throw new Error('This routine has changed. Reopen it before saving.');
+    if (existing) remaining.delete(existing.routine_id);
     const notes = header + JSON.stringify({ planId, planName: plan.name, day: index, dayName: day.name } satisfies PlanDayInfo);
-    const operations: Operation[] = [{ op: 'routine.create', name: `${plan.name} · ${day.name}`, notes }];
+    const operations: Operation[] = [{ op: existing ? 'routine.update' : 'routine.create',
+      name: `${plan.name} · ${day.name}`, notes }];
+    for (const set of existing?.sets ?? []) operations.push({ op: 'entity.remove', entity_type: 'set', entity_id: set.id });
+    for (const block of existing?.blocks ?? []) operations.push({ op: 'entity.remove', entity_type: 'block', entity_id: block.id });
     let setPosition = 0;
-    day.exercises.forEach(({ exercise, sets, reps }, position) => {
+    day.exercises.forEach(({ exercise, sets, reps, maxReps, failure, restSeconds }, position) => {
       const blockId = uuid();
       operations.push({ op: 'block.put', block: { id: blockId, exercise_id: exercise.id, exercise_name: exercise.name,
-        category: exercise.category, position, group_id: null, notes: '' } });
+        category: exercise.category, position, group_id: null, notes: '', restSeconds } });
+      const targets = reps === undefined ? [] : measurements({ reps });
+      if (reps !== undefined && maxReps !== undefined && maxReps > reps) {
+        targets.push({ ...targets[0], measurement_id: '00000000-0000-4000-8000-000000000009',
+          code: 'reps_max', label: 'Maximum repetitions', value: maxReps });
+      }
       for (let n = 0; n < sets; n++) {
         operations.push({ op: 'set.put', corrects_event_id: null, set: {
-          id: uuid(), block_id: blockId, position: setPosition++, status: 'planned', set_type: 'working',
-          targets: measurements({ reps }), actual: [], performed_at: null, review_state: 'unreviewed', notes: '',
+          id: uuid(), block_id: blockId, position: setPosition++, status: 'planned', set_type: failure ? 'failure' : 'working',
+          targets, actual: [], performed_at: null, review_state: 'unreviewed', notes: '',
         } });
       }
     });
-    return { streamId: uuid(), body: command(operations, source) };
-  }));
+    return { streamId: existing?.routine_id ?? uuid(), body: command(operations, source) };
+  });
+  for (const streamId of remaining.keys()) entries.push({ streamId, body: command([{ op: 'stream.archive' }], source) });
+  return store.appendBatch(entries);
 }
 
+const validReps = (reps: number | undefined): reps is number =>
+  reps !== undefined && Number.isInteger(reps) && reps >= 1 && reps <= 100;
+
+export function plannedReps(set: SetRecord) {
+  if (set.set_type === 'failure') return 'Failure';
+  const reps = set.targets.find(target => target.code === 'reps')?.value;
+  const max = set.targets.find(target => target.code === 'reps_max')?.value;
+  return max !== undefined ? `${reps}–${max}` : reps?.toString() ?? '—';
+}
+
+export function editablePlan(plan: SavedPlan, catalogue: readonly Exercise[]): WorkoutPlan {
+  return { name: plan.name, days: plan.days.map(day => ({
+    name: day.dayName, routineId: day.routine_id, exercises: day.blocks.map(block => {
+      const sets = day.sets.filter(set => set.block_id === block.id);
+      const set = sets[0];
+      return {
+        exercise: catalogue.find(item => item.id === block.exercise_id) ??
+          { id: block.exercise_id, name: block.exercise_name, category: block.category, aliases: [] },
+        sets: sets.length, reps: set?.targets.find(target => target.code === 'reps')?.value,
+        maxReps: set?.targets.find(target => target.code === 'reps_max')?.value,
+        failure: set?.set_type === 'failure', restSeconds: block.restSeconds,
+      };
+    }),
+  })) };
+}
 function dayInfo(notes: string): PlanDayInfo | null {
   if (!notes.startsWith(header)) return null;
   try {
@@ -47,20 +98,27 @@ function dayInfo(notes: string): PlanDayInfo | null {
 }
 
 export function savedPlans(events: readonly WorkoutEvent[]): SavedPlan[] {
+  const days = new Map<string, { planId: string; planName: string; day: SavedPlan['days'][number] & { index: number } }>();
   const plans = new Map<string, { id: string; name: string; days: (SavedPlan['days'][number] & { index: number })[] }>();
   for (const event of [...events].sort(eventOrder)) {
     if (event.event_type !== 'command') continue;
-    const create = event.payload.operations.find(op => op.op === 'routine.create');
+    if (event.payload.operations.some(op => op.op === 'stream.archive')) days.delete(event.stream_id);
+    const create = event.payload.operations.find(op => op.op === 'routine.create' || op.op === 'routine.update');
     const info = create && 'notes' in create && dayInfo(create.notes);
     if (!create || !('name' in create) || !info) continue;
-    const plan = plans.get(info.planId) ?? { id: info.planId, name: info.planName, days: [] };
-    plan.days.push({ index: info.day, dayName: info.dayName, routine_id: event.stream_id, at_event_id: event.id,
+    days.delete(event.stream_id);
+    days.set(event.stream_id, { planId: info.planId, planName: info.planName, day: {
+      index: info.day, dayName: info.dayName, routine_id: event.stream_id, at_event_id: event.id,
       name: create.name, notes: create.notes,
       groups: event.payload.operations.flatMap(op => op.op === 'group.put' ? [op.group] : []),
       blocks: event.payload.operations.flatMap(op => op.op === 'block.put' ? [op.block] : []),
       sets: event.payload.operations.flatMap(op => op.op === 'set.put' ? [op.set] : []),
-    });
-    plans.set(info.planId, plan);
+    } });
+  }
+  for (const { planId, planName, day } of days.values()) {
+    const plan = plans.get(planId) ?? { id: planId, name: planName, days: [] };
+    plan.days.push(day);
+    plans.set(planId, plan);
   }
   return [...plans.values()].reverse().map(plan => ({
     ...plan, days: plan.days.sort((a, b) => a.index - b.index).map(({ index, ...day }) => day),

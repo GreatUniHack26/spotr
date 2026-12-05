@@ -120,6 +120,11 @@
         },
         "notes": {
           "type": "string"
+        },
+        "restSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
         }
       },
       "required": [

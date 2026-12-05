@@ -1,7 +1,7 @@
 import {
   decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
-  finishWorkout, nextPlanDay, planAction, planConversation, savedPlans, savePlan, startPlanDay,
-  type Intent, type Parsed, type PlanDraft, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
+  finishWorkout, nextPlanDay, planAction, planConversation, restPrompt, routineConversation, savedPlans, savePlan, startPlanDay,
+  type Intent, type Parsed, type PlanDraft, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutPlan, type WorkoutStore,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
@@ -74,6 +74,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const latestVoiceHandler = useRef<((result: Transcript) => Promise<void>) | null>(null);
   const waitingForConfirm = useRef(false);
   const planDraft = useRef<PlanDraft | null>(null);
+  const routinePreview = useRef<WorkoutPlan | null>(null);
   const audioUri = useRef<string | null>(null);
   const capture = useRef<Awaited<ReturnType<FallbackRecognizer['start']>>>(null);
   const captureTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -254,6 +255,18 @@ export function useWorkoutController(openVoice?: () => void) {
     return 'Workout finished.';
   }
 
+  async function persistRoutine(plan: WorkoutPlan, source: Source, id?: string, version?: string) {
+    if (!workout) throw new Error('Routine storage is not ready.');
+    const saved = await workout.store.listEvents();
+    const prior = id ? savedPlans(saved).find(candidate => candidate.id === id) : undefined;
+    if (id && (!prior || (version !== undefined && version !== prior.days.map(day => day.at_event_id).join(',')))) {
+      throw new Error('This routine changed. Reopen it before saving.');
+    }
+    const created = await savePlan(workout.store, plan, randomUUID, source, prior);
+    setEvents([...saved, ...created]);
+    return `${prior ? 'Updated' : 'Saved'} ${plan.name}.`;
+  }
+
   async function handle(result: Transcript, source: InputSource) {
     setTranscript(result.text);
     const confirmationHint = handsFree
@@ -272,23 +285,35 @@ export function useWorkoutController(openVoice?: () => void) {
       else { setStatus('Command discarded.'); void speak('Discarded.'); }
       return;
     }
-    const plan = planConversation(result.text, planDraft.current, exercises);
-    const action = plan ? null : planAction(result.text);
-    if (workout && (plan || action)) {
+    const routine = routineConversation(result.text, plans, exercises, routinePreview.current, !!planDraft.current);
+    const plan = routine ? null : planConversation(result.text, planDraft.current, exercises);
+    const action = routine || plan ? null : planAction(result.text);
+    if (workout && (routine || plan || action)) {
       setParsed(null);
       let reply: string;
-      if (plan?.kind === 'ask') {
+      if (routine?.kind === 'say') {
+        reply = routine.text;
+      } else if (routine?.kind === 'preview') {
+        planDraft.current = null;
+        routinePreview.current = routine.plan;
+        reply = routine.text;
+      } else if (routine?.kind === 'save') {
+        reply = await persistRoutine(routine.plan, source, routine.prior?.id, routine.prior?.days.map(day => day.at_event_id).join(','));
+        if (!routine.prior) routinePreview.current = null;
+      } else if (routine?.kind === 'cancel') {
+        routinePreview.current = null;
+        reply = 'Routine discarded.';
+      } else if (plan?.kind === 'ask') {
+        routinePreview.current = null;
         planDraft.current = plan.draft;
         reply = plan.prompt;
       } else if (plan?.kind === 'cancel') {
         planDraft.current = null;
         reply = 'Plan discarded.';
       } else if (plan?.kind === 'save') {
-        const saved = await workout.store.listEvents();
-        const created = await savePlan(workout.store, plan.plan, randomUUID, source);
         planDraft.current = null;
-        setEvents([...saved, ...created]);
-        reply = `Saved ${plan.plan.name} · ${plan.plan.days.length} training ${plan.plan.days.length === 1 ? 'day' : 'days'}. Say or type “start today's workout” to begin.`;
+        routinePreview.current = plan.plan;
+        reply = restPrompt;
       } else {
         reply = action?.kind === 'start' ? await startSavedPlan(undefined, action.index, action.label) : await completeWorkout(source);
       }
@@ -564,7 +589,8 @@ export function useWorkoutController(openVoice?: () => void) {
         },
         deleteAudio,
         result => {
-          if (!waitingForConfirm.current && (planConversation(result.text, planDraft.current, exercises) || planAction(result.text))) return false;
+          if (!waitingForConfirm.current && (routineConversation(result.text, plans, exercises, routinePreview.current, !!planDraft.current) ||
+            planConversation(result.text, planDraft.current, exercises) || planAction(result.text))) return false;
           const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', prior);
           return !command || Object.values(command.confidence).some(score => score === null) ||
             decide(command, priorFor(command.intent)) === 'reask';
@@ -693,6 +719,7 @@ export function useWorkoutController(openVoice?: () => void) {
   return {
     state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
     plans,
+    saveRoutine: (plan: WorkoutPlan, id?: string, version?: string) => persistRoutine(plan, 'manual', id, version),
     startPlan: (id: string) => runPlanButton(() => startSavedPlan(id)),
     finishWorkout: () => runPlanButton(() => completeWorkout('manual')),
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
