@@ -100,6 +100,43 @@ test('active workout rest changes the current block without changing its routine
   }
 });
 
+test('new exercise visits inherit the latest workout rest, including Off, before routine rest', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const plan = routinePreset('Full body', 'Rep range');
+    const [first, second] = plan.days[0].exercises;
+    await savePlan(store, { ...plan, days: [{ name: 'Day 1', exercises: [
+      { ...first, sets: 1, restSeconds: 120 }, { ...second, sets: 1 },
+    ] }] }, randomUUID, 'manual');
+    const events = await store.listEvents();
+    const [routine] = savedPlans(events);
+    await startPlanDay(store, events, routine.days[0], { uuid: randomUUID, now: now(), timezone: 'UTC' });
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const run = async intent => commands.project(await commitCommand(store, commands, intent, 'manual', 'confirmed'));
+    const state = await run({ kind: 'log', metrics: { reps: 8 } });
+    await setActiveExerciseRest(store, state.activeBlock.id, 90);
+    assert.equal((await run({ kind: 'start', exercise: second.exercise })).activeBlock.restSeconds, undefined);
+    const returned = await run({ kind: 'log', exercise: first.exercise, metrics: { reps: 8 } });
+    assert.notEqual(returned.activeBlock.id, state.activeBlock.id);
+    assert.equal(returned.activeBlock.restSeconds, 90);
+    assert.equal(returned.sets.at(-1).record.block_id, returned.activeBlock.id);
+
+    await setActiveExerciseRest(store, returned.activeBlock.id, undefined);
+    await run({ kind: 'start', exercise: second.exercise });
+    const off = await run({ kind: 'start', exercise: first.exercise });
+    assert.equal(off.activeBlock.restSeconds, undefined);
+
+    await store.append(off.streamId, { event_type: 'command', target_event_id: null, payload: {
+      source: 'manual', operations: off.blocks.filter(block => block.exercise_id === first.exercise.id)
+        .map(block => ({ op: 'entity.remove', entity_type: 'block', entity_id: block.id })),
+    } });
+    assert.equal((await run({ kind: 'start', exercise: first.exercise })).activeBlock.restSeconds, 120);
+  } finally {
+    db.close();
+  }
+});
+
 test('creates a plan from chat, reopens SQLite, and starts separate workouts from its planned targets', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'spotr-plan-'));
   const path = join(directory, 'workout.db');
