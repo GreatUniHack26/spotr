@@ -88,8 +88,14 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
       found.intent.exercise : undefined;
   };
   const addition = /^(.+?)(?:\s+(\d+)\s*(?:[x×]|sets?(?:\s+of|\s*,)?)\s*(\d+(?:\s*(?:-|–|to)\s*\d+)?(?:\s+reps?)?|(?:to\s+)?failure))?$/i;
+  const additionParts = (value: string) => {
+    const normalized = normalizeNumbers(value);
+    const repsOnly = /^(.+?)\s+for\s+(.+\s+reps?)$/i.exec(normalized);
+    const match = addition.exec(normalized);
+    return { name: repsOnly?.[1] ?? match?.[1] ?? value, sets: Number(match?.[2] ?? 3), target: repsOnly?.[2] ?? match?.[3] ?? '8–12' };
+  };
   if ((verb === 'add' || verb === 'remove') && !setChange && !dayChange && !requestedRoutine && !dayName &&
-      !/^exercise\s+/i.test(detail) && (drafting || !plans.length || !resolve(addition.exec(normalizeNumbers(detail))?.[1] ?? detail))) {
+      !/^exercise\s+/i.test(detail) && (drafting || (verb === 'remove' && (!plans.length || !resolve(detail))))) {
     return null;
   }
   if (!requestedRoutine && plans.length > 1) return say('Which routine? Add “in routine” and its name to your request.');
@@ -107,10 +113,10 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     return save();
   }
   const addExercise = (value: string) => {
-    const match = addition.exec(normalizeNumbers(value));
-    const exercise = match && resolve(match[1]);
-    const target = routineTarget(match?.[3] ?? '8–12');
-    return exercise && target ? { exercise, sets: Number(match?.[2] ?? 3), ...target, restSeconds: defaultRestSeconds } : undefined;
+    const parts = additionParts(value);
+    const exercise = resolve(parts.name);
+    const target = routineTarget(parts.target);
+    return exercise && target ? { exercise, sets: parts.sets, ...target, restSeconds: defaultRestSeconds } : undefined;
   };
   if (verb === 'add' && dayChange) {
     const [, name, exercise] = /^(.+?)\s+with\s+(.+)$/i.exec(dayChange[1]) ?? [];

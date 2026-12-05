@@ -129,7 +129,7 @@ export function parseCommandResult(
   if (/\b(?:don t|do not|didn t|not|never)\b/.test(request)) return null;
   if (request === 'undo' || request === 'scratch that') return { intent: { kind: 'undo' }, confidence: {} };
   if (/^undo (?:last )?set$/.test(request)) return { intent: { kind: 'undo', target: 'set' }, confidence: {} };
-  if (/^(?:undo|scratch|take that back|remove|delete)\b/.test(request)) return null;
+  if (/^(?:undo|scratch|take that back|add|remove|delete)\b/.test(request)) return null;
   if (/^(?:(?:do|log|repeat) (?:the )?)?same(?: set)? again$|^repeat (?:that|the last set)$/.test(request)) {
     return { intent: { kind: 'same' }, confidence: {} };
   }

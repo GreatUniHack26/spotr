@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  defaultExerciseCatalogue as catalogue, editablePlan, planConversation, routineConversation,
+  defaultExerciseCatalogue as catalogue, editablePlan, parseCommand, planConversation, routineConversation,
   routinePreset, routineSplits, routineStyles, savedPlans, savePlan,
 } from '@spotr/domain';
 
@@ -48,6 +48,18 @@ test('adding a numbered day while drafting does not edit a saved routine', async
   assert.equal(reply?.kind, 'save');
   assert.equal(reply.plan.name, 'Strength');
   assert.equal(reply.plan.days[0].exercises[0].sets, 3);
+});
+
+test('adding an exercise for eight reps defaults its planned sets and never logs a workout set', async () => {
+  const { store, uuid, events } = memory();
+  await savePlan(store, routinePreset('Full body', 'Rep range'), uuid, 'manual');
+  const text = 'Add Incline Dumbbell Press for 8 reps';
+  const reply = routineConversation(text, savedPlans(events), catalogue, null);
+  assert.equal(reply?.kind, 'save');
+  const added = reply.plan.days[0].exercises.at(-1);
+  assert.deepEqual([added.exercise.name, added.sets, added.reps], ['Incline Dumbbell Press', 3, 8]);
+  assert.equal(parseCommand({ text }, catalogue), null);
+  assert.equal(routineConversation(text, [], catalogue, null)?.kind, 'say');
 });
 
 test('the bot suggests a complete routine; rest choices do not swallow workout logging', () => {
