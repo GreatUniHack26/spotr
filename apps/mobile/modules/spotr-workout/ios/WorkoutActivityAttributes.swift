@@ -5,6 +5,7 @@ import Foundation
 struct WorkoutActivityAttributes: ActivityAttributes {
   struct ContentState: Codable, Hashable {
     var exercise: String
+    var nextExercise: String?
     var lastSet: String?
     var setCount: Int
     var listening: String
