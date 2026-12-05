@@ -30,15 +30,15 @@ export function Button({ label, onPress, disabled = false, secondary = false }: 
   </Pressable>;
 }
 
-export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' | '/onboarding'; label?: string }) {
+export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' | '/onboarding' | '/profile'; label?: string }) {
   return <Pressable accessibilityRole="button" style={s.back} onPress={() => router.dismissTo(href)}>
     <Text style={s.body}>‹  {label}</Text>
   </Pressable>;
 }
 
-export function Tabs({ active }: { active: 'workout' | 'activity' | 'settings' }) {
+export function Tabs({ active }: { active: 'workout' | 'activity' | 'profile' | 'settings' }) {
   return <Glass radius={999} style={s.tabBar}>
-    {([{ key: 'workout', href: '/', label: 'Workout' }, { key: 'activity', href: '/activity', label: 'Activity' },
+    {([{ key: 'workout', href: '/', label: 'Workout' }, { key: 'profile', href: '/profile', label: 'Profile' },
       { key: 'settings', href: '/settings', label: 'Settings' }] as const).map(tab =>
       <Link key={tab.key} href={tab.href} replace asChild>
         <Pressable accessibilityRole="tab" accessibilityState={{ selected: active === tab.key }} style={StyleSheet.flatten([s.tab, active === tab.key && s.activeTab])}>
