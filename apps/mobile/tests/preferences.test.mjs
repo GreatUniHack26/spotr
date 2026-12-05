@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canFinishOnboarding, canOpenWorkout, parsePreferences, resolveOnboardingStep } from '../src/ui/preferences.ts';
+import { canFinishOnboarding, canOpenWorkout, parsePreferences, resolveOnboardingStep, shouldRequireActivation } from '../src/ui/preferences.ts';
 
 test('first run and corrupted preferences never bypass onboarding or opt into cloud voice', () => {
   for (const value of [null, 'invalid', 'null', '[]', '42', '{"onboarded":"true"}']) {
@@ -31,4 +31,23 @@ test('iOS blocks direct navigation and finishing until server activation is save
 
   assert.equal(canOpenWorkout(legacy, false), true);
   assert.deepEqual(resolveOnboardingStep('6', legacy, false), { step: 6, lastStep: 6, setupStep: 6, activationStep: false });
+});
+
+test('an iOS build without an activation endpoint skips the gate but still requires setup', () => {
+  const firstRun = parsePreferences(null);
+  for (const url of [undefined, '', ' \t ']) {
+    const required = shouldRequireActivation('ios', url);
+    assert.equal(required, false);
+    assert.equal(canFinishOnboarding(null, required), false);
+    assert.equal(canFinishOnboarding(firstRun, required), true);
+    assert.equal(canOpenWorkout(firstRun, required), false);
+    assert.equal(canOpenWorkout({ ...firstRun, onboarded: true }, required), true);
+    for (let step = 1; step <= 6; step++) {
+      assert.deepEqual(resolveOnboardingStep(String(step), firstRun, required), {
+        step, lastStep: 6, setupStep: step, activationStep: false,
+      });
+    }
+  }
+  assert.equal(shouldRequireActivation('ios', ' https://spotr.example '), true);
+  assert.equal(shouldRequireActivation('web', 'https://spotr.example'), false);
 });

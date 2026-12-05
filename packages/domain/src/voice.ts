@@ -15,10 +15,14 @@ export type Intent =
   | { kind: 'same' }
   | { kind: 'undo'; target?: 'set' };
 export type Word = { text: string; confidence: number | null };
-export type Transcript = { text: string; words?: readonly Word[]; recognition?: 'on_device' };
+export type Transcript = {
+  text: string; words?: readonly Word[]; confidenceSource?: 'elevenlabs'; recognition?: 'on_device';
+};
 export type Parsed = {
   intent: Intent;
   confidence: { reps?: number | null; weight?: number | null; command?: number };
+  weightUnitConfidence?: number | null;
+  exerciseQualifierConfidence?: number | null;
   partialConfidence?: true;
   inferredCorrection?: true;
   exerciseNeedsConfirmation?: true;
@@ -94,6 +98,13 @@ export function parseCommand(
 }
 
 const normalizeName = (name: string) => tokens(name).join(' ');
+const unorderedName = (name: string) => tokens(name).sort().join(' ');
+const withoutDefaultGrip = (name: string) => name.replace(/\s+[-–—]\s+Medium Grip$/i, '');
+function exerciseAliases(exercise: Exercise): readonly string[] {
+  const baseName = withoutDefaultGrip(exercise.name);
+  return baseName === exercise.name ? exercise.aliases : [...exercise.aliases, baseName];
+}
+
 const normalizeRequest = (text: string) => text
   .replace(/^(?:(?:okay|ok|well|um|uh|so|please|alright|can you|could you|let s|i want to) )+/, '')
   .replace(/ (?:please|thanks|thank you|now)$/, '');
@@ -122,11 +133,12 @@ const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|re
 const performedSetCount = /\b(?:did|finished|completed|performed|logged)(?: (?:the|my|our|last|final|remaining))*$/;
 const metadataAfter = /^(?:percent(?:age)?|per cent|seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/;
 const exerciseQualifier = /^(?:incline[ds]?|decline[ds]?|flat|seated|standing|lying|kneeling|assisted|weighted|bodyweight|barbells?|dumbbells?|kettlebells?|cables?|machine|smith|wide|narrow|neutral|close|reverse|grip|unilateral|single|alternating|arms?|legs?)$/;
+const gripVariant = /\b(?:medium|close|wide|narrow|neutral|reverse|pronated|supinated|mixed|hammer|clean|overhand|underhand) grip\b/;
 
 function findLogExercises(words: readonly string[], catalogue: readonly Exercise[]) {
   const matches: { exercise: Exercise; from: number; to: number; exact: boolean }[] = [];
   for (const exercise of catalogue) {
-    for (const [index, name] of [exercise.name, ...exercise.aliases].entries()) {
+    for (const [index, name] of [exercise.name, ...exerciseAliases(exercise)].entries()) {
       const phrase = tokens(name);
       if (!phrase.length) continue;
       for (let from = 0; from <= words.length - phrase.length; from++) {
@@ -148,7 +160,30 @@ function findLogExercises(words: readonly string[], catalogue: readonly Exercise
       if (!options.has(key)) options.set(key, exercise);
     }
   }
-  return { covered, options: [...options.values()] };
+  const grips = words.flatMap((word, i) => {
+    const phrase = `${words[i - 1]} ${word}`;
+    return word === 'grip' && gripVariant.test(phrase) ? [{ phrase, i }] : [];
+  });
+  const statedGrips = new Set(grips.map(({ phrase }) => phrase));
+  const conflictingGrips = statedGrips.size > 1;
+  if (options.size === 1 && statedGrips.size === 1 && grips.some(({ i }) => !covered.has(i) || !covered.has(i - 1))) {
+    const [baseName] = options.keys();
+    const [grip] = statedGrips;
+    const base = unorderedName(baseName.replace(gripVariant, ''));
+    const variants = catalogue.filter(exercise => {
+      const label = normalizeName(exercise.name);
+      return label.match(gripVariant)?.[0] === grip && unorderedName(label.replace(gripVariant, '')) === base;
+    });
+    if (variants.length) {
+      options.clear();
+      for (const variant of variants) {
+        const label = normalizeName(variant.name);
+        if (!options.has(label)) options.set(label, variant);
+      }
+      for (const { i } of grips) { covered.add(i - 1); covered.add(i); }
+    }
+  }
+  return { covered, options: [...options.values()], conflictingGrips };
 }
 
 function inferCorrection(value: number, previous: Metrics | undefined): 'reps' | 'weight' | null {
@@ -279,13 +314,21 @@ export function parseCommandResult(
     if (!name) return null;
     const exact = catalogue.find(exercise => normalizeName(exercise.name) === name);
     if (exact) return { intent: { kind: 'start', exercise: exact }, confidence: {} };
-    const matches = new Map<string, Exercise>();
-    for (const exercise of catalogue) {
-      if (!exercise.aliases.some(alias => normalizeName(alias) === name)) continue;
-      const label = normalizeName(exercise.name);
-      if (!matches.has(label)) matches.set(label, exercise);
+    function collectMatches(matchesName: (exercise: Exercise) => boolean) {
+      const matches = new Map<string, Exercise>();
+      for (const exercise of catalogue) {
+        if (!matchesName(exercise)) continue;
+        const label = normalizeName(exercise.name);
+        if (!matches.has(label)) matches.set(label, exercise);
+      }
+      return [...matches.values()];
     }
-    const options = [...matches.values()];
+    let options = collectMatches(exercise => exerciseAliases(exercise).some(alias => normalizeName(alias) === name));
+    if (!options.length) {
+      const key = unorderedName(name);
+      options = collectMatches(exercise =>
+        unorderedName(exercise.name) === key || unorderedName(withoutDefaultGrip(exercise.name)) === key);
+    }
     if (options.length > 1) return { options };
     return options.length ? { intent: { kind: 'start', exercise: options[0] }, confidence: {} } : null;
   }
@@ -382,14 +425,22 @@ export function parseCommandResult(
     metrics.reps = first.value;
     confidence.reps = score(first.from, first.to);
   } else return null;
-  if (correction) return { intent: { kind: 'correct', metrics }, confidence, ...coverage };
+  const unitConfidence = first.unit ? { weightUnitConfidence: score(first.to, first.to + 1) } : {};
+  if (correction) return { intent: { kind: 'correct', metrics }, confidence, ...unitConfidence, ...coverage };
   if (named && named.options.length > 1) return { options: named.options };
   const exercise = named?.options[0];
-  const exerciseNeedsConfirmation = named && words.some((word, i) => exerciseQualifier.test(word) &&
-    !named.covered.has(i) && (named.covered.has(i + 1) || named.covered.has(i - 1) ||
-      (words[i - 1] === 'with' && named.covered.has(i - 2))));
+  const qualifierConfidence = exercise && named?.covered.size
+    ? { exerciseQualifierConfidence: [...named.covered].reduce<number | null>((lowest, i) => {
+      const value = score(i, i + 1);
+      return lowest === null || value === null ? null : Math.min(lowest, value);
+    }, Infinity) }
+    : {};
+  const exerciseNeedsConfirmation = named && (named.conflictingGrips || words.some((word, i) =>
+    !named.covered.has(i) && (word === 'grip' || (exercise && exerciseQualifier.test(word)))));
   return metrics.reps === undefined ? null : {
     intent: { kind: 'log', metrics: { ...metrics, reps: metrics.reps }, ...(exercise && { exercise }) }, confidence,
+    ...unitConfidence,
+    ...qualifierConfidence,
     ...coverage,
     ...(exerciseNeedsConfirmation && { exerciseNeedsConfirmation: true }),
   };
@@ -412,15 +463,18 @@ export function decide(parsed: Parsed, previous?: Metrics, config = defaultConfi
   const score = Math.min(...known);
   if (score < config.confirmAt) return 'reask';
   if (known.length !== scores.length || parsed.partialConfidence || needsReview(parsed, previous, config)) return 'confirm';
-  return score < config.checkAt ? 'confirm' : score <= config.beepAbove ? 'check_me' : 'beep';
+  const modifierScores = [parsed.weightUnitConfidence, parsed.exerciseQualifierConfidence];
+  if (modifierScores.some(value => value === null || (value !== undefined && value < config.checkAt))) return 'confirm';
+  if (score < config.checkAt) return 'confirm';
+  return Math.min(score, ...modifierScores.map(value => value ?? score)) <= config.beepAbove ? 'check_me' : 'beep';
 }
 
-export function decideTranscript(parsed: Parsed, transcript: Transcript, previous?: Metrics): Decision {
+export function decideTranscript(parsed: Parsed, transcript: Transcript, previous?: Metrics, config = defaultConfidence): Decision {
   if (transcript.recognition !== 'on_device' || transcript.words?.some(word =>
     typeof word.confidence === 'number' && Number.isFinite(word.confidence))) {
-    return decide(parsed, previous);
+    return decide(parsed, previous, config);
   }
-  return parsed.intent.kind === 'log' && !needsReview(parsed, previous, defaultConfidence) ? 'beep' : 'confirm';
+  return parsed.intent.kind === 'log' && !needsReview(parsed, previous, config) ? 'beep' : 'confirm';
 }
 
 function needsReview(parsed: Parsed, previous: Metrics | undefined, config: ConfidenceConfig): boolean {
