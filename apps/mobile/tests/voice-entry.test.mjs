@@ -128,3 +128,65 @@ test('named exercises keep their identity but do not inherit weights from the wa
   assert.equal(parsed.intent.metrics.weight, undefined);
   assert.deepEqual(prepared.words, spoken.words.slice(4));
 });
+
+test('an explicit named set is not changed into a correction of another active exercise', () => {
+  const spoken = { text: 'log bench press, that was eight reps' };
+  const prior = { reps: 10, weight: { value: 60, unit: 'kg' } };
+  const bare = parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior);
+  assert.equal(bare.intent.kind, 'log');
+  assert.ok(bare.intent.exercise);
+  assert.equal(prepare(spoken, 'log bench press', prior), spoken);
+});
+
+test('addressed assistant phrases are invocations, not exercise references in the command', () => {
+  const prior = { reps: 10, weight: { value: 60, unit: 'kg' } };
+  for (const greeting of ['hey', 'hello', 'hi', 'yo', 'ok', 'okay']) {
+    const wake = `${greeting} squat`;
+    for (const body of ['that was eight reps', 'log bench press eight reps']) {
+      const text = `${wake}, ${body}`;
+      const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+      const prepared = prepare(spoken, wake, prior);
+      assert.equal(prepared.text, body);
+      assert.deepEqual(prepared.words, spoken.words.slice(2));
+      const parsed = parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior);
+      assert.equal(parsed.intent.kind, body.startsWith('that') ? 'correct' : 'log');
+      if (parsed.intent.kind === 'log') assert.match(parsed.intent.exercise.name, /Bench/);
+    }
+  }
+});
+
+test('an optional wake prefix cannot split a spoken metric into a different value', () => {
+  for (const [wake, text] of [
+    ['twenty', 'twenty five kilos for eight reps'],
+    ['twenty', 'twenty-five kilos for eight reps'],
+    ['twenty', 'twenty five reps'],
+    ['one', 'one point five kilos for eight reps'],
+  ]) {
+    const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+    const bare = parseCommandResult(spoken, defaultExerciseCatalogue);
+    assert.equal(bare.intent.kind, 'log');
+    assert.equal(prepare(spoken, wake), spoken);
+  }
+});
+
+test('an empty unknown-exercise clarification cannot become an implicit active-exercise log', () => {
+  const spoken = { text: 'add a set of eight reps to moon jumps' };
+  assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { options: [] });
+  assert.equal(prepare(spoken, 'add a set'), spoken);
+});
+
+test('a metric wake phrase cannot turn a rejected multi-set into a single set', () => {
+  const spoken = { text: 'eight reps, ten reps' };
+  assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { multipleSets: true });
+  for (const wake of ['eight reps', 'eight']) assert.equal(prepare(spoken, wake), spoken);
+});
+
+test('an inert non-greeting prefix before an explicit correction still trims safely', () => {
+  const prior = { reps: 8, weight: { value: 60, unit: 'kg' } };
+  const spoken = { text: 'spotr, actually six reps' };
+  assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior), { multipleSets: true });
+  const prepared = prepare(spoken, 'spotr', prior);
+  assert.equal(prepared.text, 'actually six reps');
+  assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent,
+    { kind: 'correct', metrics: { reps: 6 } });
+});
