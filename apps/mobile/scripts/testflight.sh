@@ -23,7 +23,7 @@ apple_id_auth() {
 
 if [[ "$mode" == --list-providers ]]; then
   apple_id_auth
-  unset APPLE_DIST_P12_BASE64 APPLE_DIST_P12_PASSWORD APPLE_PROVISIONING_PROFILE_BASE64
+  unset APPLE_DIST_P12_BASE64 APPLE_DIST_P12_PASSWORD APPLE_PROVISIONING_PROFILE_BASE64 APPLE_LIVE_ACTIVITY_PROFILE_BASE64
   APPLE_APP_SPECIFIC_PASSWORD="$upload_password" xcrun altool --list-providers "${delivery_auth[@]}"
   exit
 fi
@@ -62,29 +62,35 @@ elif [[ "$mode" != --dry-run ]]; then
   : "${APPLE_DIST_P12_BASE64:?Set APPLE_DIST_P12_BASE64 to the encrypted Apple Distribution .p12}"
   : "${APPLE_DIST_P12_PASSWORD:?Set APPLE_DIST_P12_PASSWORD to the .p12 password}"
   : "${APPLE_PROVISIONING_PROFILE_BASE64:?Set APPLE_PROVISIONING_PROFILE_BASE64 to the App Store Connect distribution profile}"
+  if [[ "${SPOTR_IOS_ENABLE_LIVE_ACTIVITY:-}" == 1 ]]; then
+    : "${APPLE_LIVE_ACTIVITY_PROFILE_BASE64:?Set APPLE_LIVE_ACTIVITY_PROFILE_BASE64 to the Live Activity App Store distribution profile}"
+  fi
 fi
 if [[ "$signing_style" != manual ]]; then
-  unset APPLE_APP_SPECIFIC_PASSWORD APPLE_DIST_P12_BASE64 APPLE_DIST_P12_PASSWORD APPLE_PROVISIONING_PROFILE_BASE64
+  unset APPLE_APP_SPECIFIC_PASSWORD APPLE_DIST_P12_BASE64 APPLE_DIST_P12_PASSWORD APPLE_PROVISIONING_PROFILE_BASE64 APPLE_LIVE_ACTIVITY_PROFILE_BASE64
 fi
 
 [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "Use a valid reverse-DNS BUNDLE_ID."
 [[ "$LAST_TESTFLIGHT_BUILD_NUMBER" =~ ^[0-9]{1,9}$ ]] || fail "Use an integer LAST_TESTFLIGHT_BUILD_NUMBER."
 export SPOTR_IOS_BUNDLE_ID="$BUNDLE_ID"
 export SPOTR_IOS_BUILD_NUMBER="$((10#$LAST_TESTFLIGHT_BUILD_NUMBER + 1))"
-unset SPOTR_IOS_PROFILE_UUID SPOTR_IOS_MANUAL_TEAM_ID
+unset SPOTR_IOS_PROFILE_UUID SPOTR_IOS_MANUAL_TEAM_ID SPOTR_IOS_LIVE_ACTIVITY_PROFILE_UUID
+extension_bundle_id="$BUNDLE_ID.LiveActivity"
 
 signing=(CODE_SIGNING_ALLOWED=NO)
 if [[ "$signing_style" == manual ]]; then
   signing_dir="$(mktemp -d "${TMPDIR:-/tmp}/spotr-signing.XXXXXX")"
   keychain="$signing_dir/signing.keychain-db"
-  installed_profile=''
+  installed_profiles=()
   changed_search_list=false
   cleanup() {
     if "$changed_search_list"; then
       security list-keychains -d user -s "${original_keychains[@]}" ||
         printf 'Warning: could not restore the user keychain search list.\n' >&2
     fi
-    if [[ -n "$installed_profile" ]]; then rm -f "$installed_profile"; fi
+    for installed_profile in ${installed_profiles[@]+"${installed_profiles[@]}"}; do
+      rm -f "$installed_profile"
+    done
     if [[ -f "$keychain" ]]; then security delete-keychain "$keychain" || true; fi
     rm -rf "$signing_dir"
   }
@@ -98,7 +104,12 @@ if [[ "$signing_style" == manual ]]; then
     fail "Could not decode APPLE_DIST_P12_BASE64."
   printf '%s' "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 -D > "$profile" ||
     fail "Could not decode APPLE_PROVISIONING_PROFILE_BASE64."
-  unset APPLE_DIST_P12_BASE64 APPLE_PROVISIONING_PROFILE_BASE64
+  extension_profile="$signing_dir/live-activity.mobileprovision"
+  if [[ "${SPOTR_IOS_ENABLE_LIVE_ACTIVITY:-}" == 1 ]]; then
+    printf '%s' "$APPLE_LIVE_ACTIVITY_PROFILE_BASE64" | base64 -D > "$extension_profile" ||
+      fail "Could not decode APPLE_LIVE_ACTIVITY_PROFILE_BASE64."
+  fi
+  unset APPLE_DIST_P12_BASE64 APPLE_PROVISIONING_PROFILE_BASE64 APPLE_LIVE_ACTIVITY_PROFILE_BASE64
   p12_password="$APPLE_DIST_P12_PASSWORD"
   unset APPLE_DIST_P12_PASSWORD
 
@@ -131,16 +142,30 @@ if [[ "$signing_style" == manual ]]; then
     "${APPLE_TEAM_ID:-DNP3J4YTXL}" "$signing_dir/identities")"
   read -r APPLE_TEAM_ID SPOTR_IOS_PROFILE_UUID <<< "$profile_settings"
   export SPOTR_IOS_PROFILE_UUID SPOTR_IOS_MANUAL_TEAM_ID="$APPLE_TEAM_ID"
+  if [[ -f "$extension_profile" ]]; then
+    security cms -D -i "$extension_profile" -o "$signing_dir/live-activity.plist" ||
+      fail "Could not decode the signed Live Activity provisioning profile."
+    extension_settings="$(python3 scripts/testflight-profile.py "$signing_dir/live-activity.plist" \
+      "$extension_bundle_id" "$APPLE_TEAM_ID" "$signing_dir/identities")"
+    read -r _ SPOTR_IOS_LIVE_ACTIVITY_PROFILE_UUID <<< "$extension_settings"
+    export SPOTR_IOS_LIVE_ACTIVITY_PROFILE_UUID
+  fi
   delivery_auth+=(--provider-public-id "${ASC_PROVIDER_PUBLIC_ID:-69a6de83-949f-47e3-e053-5b8c7c11a4d1}")
 
   profile_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
   mkdir -p "$profile_dir"
-  profile_path="$profile_dir/$SPOTR_IOS_PROFILE_UUID.mobileprovision"
-  if [[ -e "$profile_path" ]]; then
-    cmp -s "$profile" "$profile_path" || fail "A different provisioning profile with this UUID is already installed."
-  else
-    installed_profile="$profile_path"
-    cp "$profile" "$installed_profile"
+  install_profile() {
+    local source="$1" profile_path="$profile_dir/$2.mobileprovision"
+    if [[ -e "$profile_path" ]]; then
+      cmp -s "$source" "$profile_path" || fail "A different provisioning profile with this UUID is already installed."
+    else
+      installed_profiles+=("$profile_path")
+      cp "$source" "$profile_path"
+    fi
+  }
+  install_profile "$profile" "$SPOTR_IOS_PROFILE_UUID"
+  if [[ -n "${SPOTR_IOS_LIVE_ACTIVITY_PROFILE_UUID:-}" ]]; then
+    install_profile "$extension_profile" "$SPOTR_IOS_LIVE_ACTIVITY_PROFILE_UUID"
   fi
   signing=()
 elif [[ "$mode" != --dry-run ]]; then
@@ -183,12 +208,27 @@ if [[ "$signing_style" == manual ]]; then
   /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles dict' \
     -c "Add :provisioningProfiles:$BUNDLE_ID string $SPOTR_IOS_PROFILE_UUID" \
     -c 'Add :signingCertificate string Apple Distribution' "$options"
+  if [[ -n "${SPOTR_IOS_LIVE_ACTIVITY_PROFILE_UUID:-}" ]]; then
+    /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$extension_bundle_id string $SPOTR_IOS_LIVE_ACTIVITY_PROFILE_UUID" "$options"
+  fi
 fi
 xcodebuild -exportArchive -archivePath "$archive" -exportPath "$output_dir/export" \
   -exportOptionsPlist "$options" ${auth[@]+"${auth[@]}"}
 
 ipas=("$output_dir/export/"*.ipa)
 [[ ${#ipas[@]} == 1 && -f "${ipas[0]}" ]] || fail "Expected exactly one exported IPA."
+if [[ "${SPOTR_IOS_ENABLE_LIVE_ACTIVITY:-}" == 1 ]]; then
+  extension="Payload/Spotr.app/PlugIns/SpotrLiveActivity.appex"
+  [[ "$(unzip -p "${ipas[0]}" Payload/Spotr.app/Info.plist | plutil -extract NSSupportsLiveActivities raw -o - -)" == true ]] ||
+    fail "The exported IPA is missing NSSupportsLiveActivities."
+  [[ "$(unzip -p "${ipas[0]}" "$extension/Info.plist" | plutil -extract CFBundleIdentifier raw -o - -)" == "$extension_bundle_id" ]] ||
+    fail "The exported IPA is missing the expected Live Activity extension."
+  if [[ "$signing_style" == manual ]]; then
+    unzip -p "${ipas[0]}" "$extension/embedded.mobileprovision" | cmp -s "$extension_profile" - ||
+      fail "The exported Live Activity does not embed the selected provisioning profile."
+  fi
+  printf 'Verified Live Activity extension: %s\n' "$extension_bundle_id"
+fi
 delivery_command=--upload-app
 if [[ "$mode" == --validate-only ]]; then delivery_command=--validate-app; fi
 APPLE_APP_SPECIFIC_PASSWORD="${upload_password:-}" xcrun altool "$delivery_command" -f "${ipas[0]}" -t ios "${delivery_auth[@]}"
