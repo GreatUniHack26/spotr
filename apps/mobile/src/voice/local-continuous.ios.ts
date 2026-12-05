@@ -61,11 +61,15 @@ export function createLocalContinuousRecognizer({
           native.start({
             lang: 'en-US', continuous: true, interimResults: true, maxAlternatives: 1,
             requiresOnDeviceRecognition: true, contextualStrings: keyterms ?? [phrase],
-            iosVoiceProcessingEnabled: true,
+            // No voice processing and no voiceChat mode: both make iOS duck other apps' audio for
+            // as long as the mic is open, and music should only dip while Spotr talks. Echo
+            // cancellation isn't needed because speech is ignored while Spotr talks (no barge-in).
+            iosVoiceProcessingEnabled: false,
             recordingOptions: { persist: false },
             iosCategory: {
               category: 'playAndRecord',
-              mode: 'voiceChat',
+              mode: 'default',
+              // allowBluetooth (HFP) lets the AirPods mic be the input, so the phone can stay in a pocket.
               categoryOptions: ['defaultToSpeaker', 'allowBluetooth', ducking ? 'duckOthers' : 'mixWithOthers'],
             },
           });

@@ -107,15 +107,17 @@ test('only final, wake-gated commands are emitted, using the same tolerant match
   assert.deepEqual(shown, commands);
 });
 
-test('iOS hands-free uses voice processing and keeps a reply window across recognition restarts', async t => {
+test('iOS hands-free leaves music alone while listening, takes the AirPods mic and keeps a reply window across recognition restarts', async t => {
   const conversation = createConversation(() => {});
   const keyterms = ['hey spotr', 'bench press', 'four'];
   const { commands } = await start(t, { keyterms, conversation: {
     acceptSpeech: () => true,
     command: result => conversation.final(result, 'hey spotr'),
   } });
-  assert.equal(calls.started[0].iosVoiceProcessingEnabled, true);
-  assert.equal(calls.started[0].iosCategory.mode, 'voiceChat');
+  assert.equal(calls.started[0].iosVoiceProcessingEnabled, false);
+  assert.equal(calls.started[0].iosCategory.mode, 'default');
+  assert.ok(calls.started[0].iosCategory.categoryOptions.includes('allowBluetooth'));
+  assert.ok(!calls.started[0].iosCategory.categoryOptions.includes('duckOthers'));
   assert.deepEqual(calls.started[0].contextualStrings, keyterms);
   say('hey spot her log six reps');
   conversation.expectReply(); // Spotr asked a follow-up question.
