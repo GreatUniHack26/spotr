@@ -123,7 +123,7 @@ test('finishing a plan for a named day fills the draft instead of logging a set'
   assert.deepEqual(day.exercises.map(({ exercise, sets, reps }) => [exercise.name, sets, reps]), [['Barbell Bench Press - Medium Grip', 3, 8]]);
 });
 
-test('questions never start the saved plan', () => {
+test('information questions never start the saved plan', () => {
   for (const text of [
     'What exercises do I have in my training split?',
     'Which day should I start in my plan',
@@ -132,9 +132,19 @@ test('questions never start the saved plan', () => {
     'Why start my plan',
     'Do I start my plan',
     'Does this start my plan',
-    'Start my plan?',
   ]) assert.equal(planAction(text), null, text);
   assert.equal(planAction('Start my training split')?.kind, 'start');
+});
+
+test('polite workout requests still run when punctuated as questions', () => {
+  for (const text of [
+    "Could you start today's workout?",
+    'Can you please begin day two?',
+    'Would you start my training split?',
+    'Please start my plan?',
+    'Start my plan?',
+  ]) assert.equal(planAction(text)?.kind, 'start', text);
+  assert.equal(planAction('Could you please finish my workout?')?.kind, 'finish');
 });
 
 test('reporting a routine performed on a named day never completes an open plan', () => {
