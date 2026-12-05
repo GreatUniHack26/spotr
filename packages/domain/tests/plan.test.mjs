@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultExerciseCatalogue, planAction, planConversation } from '@spotr/domain';
+import { defaultExerciseCatalogue, parseCommand, planAction, planConversation } from '@spotr/domain';
 
 const turn = (text, draft = null) => planConversation(text, draft, defaultExerciseCatalogue);
 
@@ -49,5 +49,16 @@ for (const text of ["I didn't finish my workout", 'How do I finish this workout?
   test(`does not finish a workout in response to "${text}"`, () => {
     assert.equal(planAction(text), null);
     assert.deepEqual(planAction('Could you please finish my workout?'), { kind: 'finish' });
+  });
+}
+
+for (const text of ['finish workout', '60 kg for 8']) {
+  test(`defers "${text}" to workout handling while a plan draft is open`, () => {
+    const initial = turn('Create a one day plan with bench press');
+    assert.equal(initial.kind, 'ask');
+    assert.equal(turn(text, initial.draft), null);
+    assert.equal(planAction(text)?.kind ?? parseCommand({ text }, defaultExerciseCatalogue)?.intent.kind,
+      text === 'finish workout' ? 'finish' : 'log');
+    assert.equal(turn('3x8', initial.draft).kind, 'save');
   });
 }

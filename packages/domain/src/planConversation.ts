@@ -64,6 +64,12 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
     return { kind: 'cancel' };
   }
   if (negated(raw) || (!creating && /^(?:start|begin|switch to|move on to|log|undo|same again|that was)\b/i.test(raw.trim()))) return null;
+  if (!creating) {
+    if (planAction(raw)) return null;
+    const isDayCount = !previous?.count && /^\d+[.!]?$/.test(text);
+    const isPlanTarget = targetPattern.test(text) || /\b\d+\s+sets?\s+and\s+\d+\s+reps?\b/.test(text);
+    if (!isDayCount && !isPlanTarget && !dayPattern().test(text) && parseCommandResult({ text: raw }, catalogue)) return null;
+  }
   const draft: PlanDraft = previous ? { ...previous, days: previous.days.map(day => ({
     ...day, exercises: day.exercises.map(exercise => ({ ...exercise })), unknown: [...day.unknown],
   })) } : { name: 'Workout plan', days: [] };
