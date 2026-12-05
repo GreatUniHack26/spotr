@@ -11,6 +11,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, V
 import { exercises, openStore } from './data';
 import { commitCommand } from './data/commands';
 import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
+import { realtimeKeyterms } from './voice/keyterms';
 import { hasLocalRecognition, localRecognizer } from './voice/local';
 import { supportsPcm } from './voice/mic';
 import { cloudVoiceIssue, confidenceLabel, type InputSource, type ProxyStatus } from './voice/presentation';
@@ -240,6 +241,7 @@ export default function App() {
     let received = false;
     const session = await startRealtime(cloudSettings, {
       continuous: handsFree,
+      keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
       onPartial(text) {
         if (!handsFree || armedUntil > Date.now() || afterWakePhrase({ text }, wakePhrase)) setTranscript(text);
       },

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import test from 'node:test';
+import { decide, parseCommand } from '@spotr/domain';
+import { realtimeKeyterms } from '../src/voice/keyterms.ts';
 import { pcm16, silenceDetector } from '../src/voice/pcm.ts';
+import { normalizeConfidence } from '../src/voice/recognizer.ts';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from '../src/voice/wake.ts';
 
 test('encodes signed 16-bit little-endian PCM for the speech service', () => {
@@ -33,4 +36,43 @@ test('gates commands on the configured wake phrase and retains confidence on the
   assert.equal(afterWakePhrase({ text: 'Hey Spotr, scratch that' }, 'hey coach'), null);
   assert.equal(afterWakePhrase({ text: 'hey coach, scratch that' }, 'HEY Coach!').text, 'scratch that');
   assert.equal(normalizeWakePhrase(''), defaultWakePhrase);
+});
+
+test('matches nearby wake-word pronunciations without accepting unrelated words', () => {
+  for (const name of ['Spotter', 'Spotr', 'Spoder', 'spot r', 'Spot-R', 'Spotra']) {
+    assert.equal(afterWakePhrase({ text: `Hey, ${name}! sixty kilos for eight` }, defaultWakePhrase)?.text,
+      'sixty kilos for eight', name);
+  }
+  for (const name of ['speaker', 'spider', 'sports', 'spot', 'sporter', 'coach', 'spoders']) {
+    assert.equal(afterWakePhrase({ text: `Hey ${name}, sixty kilos for eight` }, defaultWakePhrase), null, name);
+  }
+  assert.equal(afterWakePhrase({ text: 'Okay Spoder, scratch that' }, defaultWakePhrase), null);
+  assert.equal(afterWakePhrase({ text: 'Okay, Skater, scratch that' }, 'okay skatr')?.text, 'scratch that');
+  assert.equal(afterWakePhrase({ text: 'Hey Spoder, scratch that' }, 'hey coach'), null);
+});
+
+test('numeric word log probabilities stay attached when the provider renders digits', () => {
+  const text = 'Hey, Spoder. 60 kilos for eight.';
+  const logprobs = [0, -0.2, -0.635, 0, 0, -0.416];
+  const words = text.split(' ').map((word, index) => ({
+    text: word, confidence: normalizeConfidence(Math.exp(logprobs[index])),
+  }));
+  const result = parseCommand(afterWakePhrase({ text, words }, defaultWakePhrase), []);
+  assert.deepEqual(result.intent.metrics, { weight: { value: 60, unit: 'kg' }, reps: 8 });
+  assert.deepEqual([Math.round(result.confidence.weight), Math.round(result.confidence.reps)], [53, 66]);
+  assert.equal(decide(result), 'reask');
+});
+
+test('prioritizes the configured wake word and current exercise within the provider keyterm limits', () => {
+  const active = { id: 'active', name: 'Smith Machine Bench Press', aliases: [] };
+  const bench = { id: 'bench', name: 'Barbell Bench Press', aliases: ['bench press', 'BENCH PRESS'] };
+  assert.deepEqual(realtimeKeyterms('Hey Coach!', [bench, active], active.id),
+    ['hey coach', 'coach', 'Smith Machine Bench Press', 'bench press', 'Barbell Bench Press']);
+  const names = Array.from({ length: 120 }, (_, i) => `e${i}`);
+  const terms = realtimeKeyterms('spotr', [{ ...bench, aliases: names }]);
+  assert.equal(terms[0], 'spotr');
+  assert.equal(terms.length, 100);
+  const longTerms = realtimeKeyterms('hey coach', [{ ...bench, aliases: names.map(name => `exercise variation ${name}`) }]);
+  assert.ok(longTerms.join('').length <= 1000);
+  assert.ok(longTerms.length < 100);
 });

@@ -60,6 +60,8 @@ silence detector end each utterance (`EXPO_PUBLIC_VOICE_SILENCE_MS` defaults to 
 Use **Hands-free wake phrase** and **Start listening** to require “hey spotr” before a command, or save
 a custom phrase. Hands-free streams audio even before the wake phrase; it ignores commands without
 activation, and sessions end after at most five minutes. Before enabling, review provider retention.
+Realtime recognition biases toward the configured wake phrase, the active exercise, and catalogue aliases.
+ElevenLabs charges 20% more for realtime transcription with keyterms.
 ElevenLabs sends feedback audio incrementally; the PWA can play as it arrives if the browser supports
 MP3 Media Source playback. Other clients play the completed clip, and system speech remains available.
 Without the proxy, typed commands and supported on-device speech continue to work. Spotr does not save

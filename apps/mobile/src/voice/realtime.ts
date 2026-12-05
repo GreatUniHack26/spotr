@@ -12,6 +12,7 @@ export type RealtimeSession = { stop(cancel?: boolean): void };
 type Callbacks = {
   continuous: boolean;
   silenceMs?: number;
+  keyterms: readonly string[];
   onPartial(text: string): void;
   onFinal(transcript: Transcript): void;
   onEnd(error?: Error): void;
@@ -115,13 +116,14 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
     if (finished) throw startupError ?? new Error('The microphone stopped.');
     const ticket = await realtimeTicket(settings);
     if (finished) throw startupError ?? new Error('The microphone stopped.');
-    const url = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + new URLSearchParams({
+    const query = new URLSearchParams({
       token: ticket.token, model_id: 'scribe_v2_realtime', language_code: 'eng',
       audio_format: 'pcm_16000', commit_strategy: 'vad', include_timestamps: 'true',
       vad_silence_threshold_secs: String(Math.max(0.3, Math.min(3, silenceMs / 1000 - 0.2))),
       enable_logging: String(!ticket.zeroRetention),
-    }).toString();
-    socket = new WebSocket(url);
+    });
+    for (const term of callbacks.keyterms) query.append('keyterms', term);
+    socket = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + query.toString());
     await new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('ElevenLabs realtime connection timed out.')), 6000);
       const unavailable = () => {

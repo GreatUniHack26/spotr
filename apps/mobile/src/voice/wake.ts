@@ -1,22 +1,35 @@
 import type { Transcript } from '@spotr/domain';
 
 export const defaultWakePhrase = 'hey spotr';
-const wakeAliases = [defaultWakePhrase, 'hey spotter', 'hey spot r'];
 const parts = (text: string) => [...text.matchAll(/[a-z0-9]+/gi)];
 const normalize = (text: string) => parts(text).map(word => word[0].toLowerCase()).join(' ');
+const phoneticKey = (word: string) => word
+  .replace(/([b-df-hj-np-tv-z])\1+/g, '$1')
+  .replace(/([aeiou])[td](?:e?r|ra)$/, '$1tr');
+
+function matchesWakeWord(expected: string, heard: string) {
+  const key = phoneticKey(expected);
+  return heard === expected || (key.length >= 5 && phoneticKey(heard) === key);
+}
 
 export function normalizeWakePhrase(text: string) {
   return normalize(text.slice(0, 60)) || defaultWakePhrase;
 }
 
 export function afterWakePhrase(transcript: Transcript, phrase: string): Transcript | null {
-  const normalized = normalizeWakePhrase(phrase);
-  const patterns = (normalized === defaultWakePhrase ? wakeAliases : [normalized]).map(value => value.split(' '));
+  const phraseWords = normalizeWakePhrase(phrase).split(' ');
+  const wakeWord = phraseWords.pop()!;
   const tokens = parts(transcript.text);
+  const heard = tokens.map(token => token[0].toLowerCase());
   for (let start = 0; start < tokens.length; start++) {
-    const pattern = patterns.find(words => words.every((word, index) => tokens[start + index]?.[0].toLowerCase() === word));
-    if (!pattern) continue;
-    const end = start + pattern.length;
+    if (!phraseWords.every((word, index) => heard[start + index] === word)) continue;
+    const wakeIndex = start + phraseWords.length;
+    const candidate = heard[wakeIndex];
+    if (!candidate) continue;
+    const split = candidate.length >= 4 && heard[wakeIndex + 1] === 'r' &&
+      matchesWakeWord(wakeWord, candidate + 'r');
+    if (!split && !matchesWakeWord(wakeWord, candidate)) continue;
+    const end = wakeIndex + (split ? 2 : 1);
     const last = tokens[end - 1];
     const text = transcript.text.slice(last.index! + last[0].length).replace(/^(?:[\s,:;!?]|\.(?!\d)|-(?![.\d]))+/, '');
     let words: Transcript['words'];
