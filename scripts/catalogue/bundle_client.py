@@ -1,4 +1,4 @@
-"""Build the checked-in client asset from the accepted schema and pinned catalogue."""
+"""Build the checked-in mobile migration and shared exercise catalogue."""
 import importlib
 import json
 import sys
@@ -23,8 +23,14 @@ exercises = [
 schema = (root / "database/sqlite/001_initial.sql").read_text()
 target = root / "apps/mobile/src/data/clientAssets.json"
 target.write_text(
-    '{"migration":' + json.dumps(schema) + ',"exercises":[\n'
+    '{"migration":' + json.dumps(schema) + '}\n',
+    encoding="utf-8",
+)
+target = root / "packages/domain/src/exercises.ts"
+target.write_text(
+    "import type { Exercise } from './voice.ts';\n\n"
+    + "export const defaultExerciseCatalogue: readonly Exercise[] = [\n"
     + ",\n".join(json.dumps(exercise, ensure_ascii=False, separators=(",", ":")) for exercise in exercises)
-    + "\n]}\n",
+    + "\n];\n",
     encoding="utf-8",
 )

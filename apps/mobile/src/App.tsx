@@ -1,5 +1,5 @@
 import {
-  decide, lastSet, makeWorkoutCommands, metricsFor, parseCommand, parseCommandResult,
+  decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, metricsFor, parseCommand, parseCommandResult,
   type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
@@ -8,7 +8,7 @@ import * as Speech from 'expo-speech';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { exercises, openStore } from './data';
+import { openStore } from './data';
 import { commitCommand } from './data/commands';
 import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
 import { realtimeKeyterms } from './voice/keyterms';

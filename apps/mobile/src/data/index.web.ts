@@ -1,10 +1,8 @@
-import type { Exercise } from '@spotr/domain';
 import { randomUUID } from 'expo-crypto';
 import initSqlJs, { type Database as SqlDatabase, type SqlValue } from 'sql.js';
 import assets from './clientAssets.json';
 import { createStore, type Database } from './store';
 
-export const exercises = assets.exercises as Exercise[];
 const filename = 'spotr.db';
 const storeName = 'sqlite';
 const wasm = require('sql.js/dist/sql-wasm.wasm') as string;

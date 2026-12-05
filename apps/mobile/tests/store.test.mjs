@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { makeWorkoutCommands, metricsFor, parseCommand } from '@spotr/domain';
+import { defaultExerciseCatalogue, makeWorkoutCommands, metricsFor, parseCommand } from '@spotr/domain';
 import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
 
@@ -41,7 +41,7 @@ test('applies the accepted migration, reopens durable data and replays correctio
   try {
     const store = await createStore(db, assets.migration, randomUUID, now);
     const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
-    const run = async text => commands.execute(parseCommand({ text }, assets.exercises).intent,
+    const run = async text => commands.execute(parseCommand({ text }, defaultExerciseCatalogue).intent,
       commands.project(await store.listEvents()), 'manual', 'confirmed');
     const start = await run('start bench press');
     const set = await run('60 kg for 8');
@@ -77,7 +77,7 @@ test('committing uses corrections saved by another client since the last render'
     const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
     const commands = makeWorkoutCommands(store, clock);
     const otherCommands = makeWorkoutCommands(store, clock);
-    const intent = text => parseCommand({ text }, assets.exercises).intent;
+    const intent = text => parseCommand({ text }, defaultExerciseCatalogue).intent;
     await commitCommand(store, commands, intent('start bench press'), 'manual', 'confirmed');
     const before = await commitCommand(store, commands, intent('60 kg for 8'), 'manual', 'confirmed');
     const correction = await otherCommands.execute(intent('that was 7 reps'), otherCommands.project(before), 'manual', 'confirmed');
@@ -94,7 +94,7 @@ test('undo last set skips a newer exercise start and keeps plain undo unchanged'
   try {
     const store = await createStore(db, migration, randomUUID, now);
     const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
-    const run = text => commitCommand(store, commands, parseCommand({ text }, assets.exercises).intent, 'manual', 'confirmed');
+    const run = text => commitCommand(store, commands, parseCommand({ text }, defaultExerciseCatalogue).intent, 'manual', 'confirmed');
     await run('start bench press');
     const firstSet = (await run('60 kg for 8')).at(-1);
     const correction = (await run('that was 7 reps')).at(-1);

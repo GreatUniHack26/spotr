@@ -74,12 +74,14 @@ Use synthetic audio when testing with logging enabled; keep zero retention on fo
 and complete the provider privacy/consent review before enabling cloud voice for a pilot.
 
 **Integration:** `packages/domain/src/voice.ts` turns recognition results into typed intents and decisions.
+Browser clients can import `parseCommand` and `defaultExerciseCatalogue` from `@spotr/domain`
+and call `parseCommand({ text }, defaultExerciseCatalogue)`.
 `apps/mobile/src/voice` handles capture, fallback, confidence normalization, and cloud feedback.
 `WorkoutCommands` in `packages/domain/src/workout.ts` is where the teammate’s logging service
 can replace the tester’s basic command compiler and projection; the UI calls `execute` and `project`.
 `WorkoutStore` is the persistence boundary; its SQLite implementation in `apps/mobile/src/data/store.ts`
 uses the accepted v1 migration on both surfaces (Expo SQLite on iOS, sql.js persisted to IndexedDB on web).
-Regenerate its bundled migration/catalogue with
+Regenerate the bundled migration and shared exercise catalogue with
 `python3 scripts/catalogue/bundle_client.py <verified-Free-Exercise-DB-snapshot>`.
 The tester does not implement sign-in, sync, or background listening.
 
