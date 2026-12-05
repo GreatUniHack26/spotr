@@ -10,7 +10,16 @@ test('voice removal survives chat focus but not closing or leaving the voice scr
   assert.match(screen, /useFocusEffect\(useCallback\(\(\) => \(\) => \{ void stop\.current\(\);/);
   assert.match(screen, /async function leave\(\) \{[^}]*await app\.endVoice\(\);/);
   assert.match(controller, /switchToChat: \(\) => endVoice\('chat'\)/);
-  assert.match(controller, /async function endVoice\(mode[^\n]*= 'close'\)[^]*?if \(mode !== 'chat'\) clearRoutineRemoval\(\);/);
+  assert.match(controller, /async function endVoice\(mode[^\n]*= 'close'\)[^]*?if \(mode === 'close'\) clearRoutineRemoval\(\);/);
+});
+
+test('muting stops capture without dropping or hiding the pending removal', () => {
+  const screen = readFileSync(new URL('../src/app/voice.tsx', import.meta.url), 'utf8');
+  const controller = readFileSync(new URL('../src/workoutController.ts', import.meta.url), 'utf8');
+  assert.match(screen, /recording \? app\.stopVoice\(\) : app\.startVoice\(\)/);
+  assert.match(controller, /if \(localContinuous\.current\) \{ await endVoice\('mute'\);/);
+  assert.match(controller, /if \(mode === 'close'\) clearRoutineRemoval\(\);/);
+  assert.match(controller, /setStatus\(routineRemoval\.current\?\.request\.text \?\?\s*\(mode === 'close' \?/);
 });
 
 test('only explicit spoken answers resolve a save, never another exercise command', () => {

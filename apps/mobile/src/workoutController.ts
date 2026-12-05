@@ -407,9 +407,9 @@ export function useWorkoutController(openVoice?: () => void) {
       const result = await session.stop();
       if (generation !== voiceGeneration.current) return;
       if (result) await handle(result, 'voice');
-      else setStatus('No speech recognized. Try again or type a command.');
+      else setStatus(routineRemoval.current?.request.text ?? 'No speech recognized. Try again or type a command.');
     } catch (error) {
-      if (generation === voiceGeneration.current) setStatus(message(error));
+      if (generation === voiceGeneration.current) setStatus(routineRemoval.current?.request.text ?? message(error));
     } finally {
       if (generation === voiceGeneration.current) { setPhase('idle'); busy.current = false; }
     }
@@ -419,7 +419,7 @@ export function useWorkoutController(openVoice?: () => void) {
     setListeningSessionStarted(false);
     const generation = ++voiceGeneration.current;
     if (mode !== 'mute') setPending(current => current?.source === 'voice' ? null : current);
-    if (mode !== 'chat') clearRoutineRemoval();
+    if (mode === 'close') clearRoutineRemoval();
     clearTimeout(captureTimeout.current);
     stopFeedback();
     beep.pause();
@@ -438,7 +438,7 @@ export function useWorkoutController(openVoice?: () => void) {
       if (generation === voiceGeneration.current && !startingCapture.current) {
         busy.current = false;
         setPhase('idle');
-        setStatus((mode === 'chat' ? routineRemoval.current?.request.text : null) ??
+        setStatus(routineRemoval.current?.request.text ??
           (mode === 'close' ? 'Voice session closed. Your saved sets are still here.' : 'Microphone off.'));
       }
     }
@@ -501,7 +501,8 @@ export function useWorkoutController(openVoice?: () => void) {
         if (!continuous && received) return;
         busy.current = false;
         setPhase('idle');
-        setStatus(error ? error.message : continuous ? 'Hands-free listening stopped.' : 'No speech recognized. Try again or type a command.');
+        setStatus(routineRemoval.current?.request.text ??
+          (error ? error.message : continuous ? 'Hands-free listening stopped.' : 'No speech recognized. Try again or type a command.'));
       },
     });
     if (generation !== voiceGeneration.current) { await session.stop(true); return; }
