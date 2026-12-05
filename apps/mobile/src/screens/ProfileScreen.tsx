@@ -5,18 +5,19 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Tabs } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
-import { emptyProfile, type ProfileSettings } from '../ui/profileSettings';
+import { bodyweightDraftKg, createBodyweightDraft, emptyProfile, presentBodyweightDraft, type ProfileSettings } from '../ui/profileSettings';
 import { loadProfileSettings, saveProfileSettings } from '../ui/storage';
 import { weightText } from '../workoutPresentation';
 import { workoutVolumeKg } from '@spotr/domain';
 
-export default function Profile() {
+export default function ProfileScreen() {
   const app = useWorkout();
   const unit = app.preferences?.weightUnit ?? 'kg';
   const [profile, setProfile] = useState<ProfileSettings>(emptyProfile);
   const [ready, setReady] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [bodyweight, setBodyweight] = useState('');
+  const [bodyweight, setBodyweight] = useState(() => createBodyweightDraft(null, unit));
+  const shownBodyweight = presentBodyweightDraft(bodyweight, unit);
   const [sex, setSex] = useState<ComparisonSex | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -38,8 +39,8 @@ export default function Profile() {
   const weight = (kg: number) => `${weightText(kg / (unit === 'lb' ? 0.45359237 : 1))} ${unit}`;
   const history = summary.history.filter(state => filter === 'all' || state.workout.status === 'completed');
   async function save() {
-    const kg = Number(bodyweight.replace(',', '.')) * (unit === 'lb' ? 0.45359237 : 1);
-    if (!bodyweight.trim() || !Number.isFinite(kg) || kg < 20 || kg > 500 || !sex) {
+    const kg = bodyweightDraftKg(bodyweight);
+    if (kg === null || kg < 20 || kg > 500 || !sex) {
       setError(`Enter a bodyweight from ${unit === 'kg' ? '20–500 kg' : '44.1–1102.3 lb'} and select a comparison category.`);
       return;
     }
@@ -48,7 +49,7 @@ export default function Profile() {
     catch { setError('Could not save profile details. Try again.'); }
     finally { setSaving(false); }
   }
-  return <Screen footer={<Tabs active="profile" />}>
+  return <Screen voiceOverlay footer={<Tabs active="profile" />}>
     <View style={[s.header, styles.wrap]}><Text style={s.title} accessibilityRole="header">Profile</Text>
       <Link href="/activity" asChild><Pressable style={styles.link} accessibilityRole="button"><Text style={s.muted}>Activity log</Text></Pressable></Link></View>
     {!app.historyReady ? <View style={s.card}><Text style={s.muted} accessibilityLiveRegion="polite">{app.historyError ? 'Could not load workout history. Reopen the app to try again.' : 'Loading saved workouts…'}</Text></View> : <>
@@ -74,11 +75,11 @@ export default function Profile() {
         <Text style={s.heading} accessibilityRole="header">Muscle performance</Text>
         <Text style={s.muted}>Last 90 days · completed workouts</Text>
         <View style={s.card}>
-          <View style={[s.spread, styles.wrap]}><Text style={[s.body, { flexGrow: 1, flexBasis: 140 }]}>Strength comparison</Text><Pressable disabled={!ready || saving} style={styles.link} accessibilityRole="button" accessibilityState={{ expanded: editing, disabled: !ready || saving }} onPress={() => { setBodyweight(profile.bodyweightKg === null ? '' : weightText(profile.bodyweightKg / (unit === 'lb' ? 0.45359237 : 1))); setSex(profile.comparisonSex); setEditing(!editing); setError(''); }}><Text style={s.accent}>{editing ? 'Close' : profile.bodyweightKg && profile.comparisonSex ? 'Edit details' : 'Set up'}</Text></Pressable></View>
+          <View style={[s.spread, styles.wrap]}><Text style={[s.body, { flexGrow: 1, flexBasis: 140 }]}>Strength comparison</Text><Pressable disabled={!ready || saving} style={styles.link} accessibilityRole="button" accessibilityState={{ expanded: editing, disabled: !ready || saving }} onPress={() => { setBodyweight(createBodyweightDraft(profile.bodyweightKg, unit)); setSex(profile.comparisonSex); setEditing(!editing); setError(''); }}><Text style={s.accent}>{editing ? 'Close' : profile.bodyweightKg && profile.comparisonSex ? 'Edit details' : 'Set up'}</Text></Pressable></View>
           {!editing && <Text style={s.muted}>{profile.bodyweightKg && profile.comparisonSex ? `${weight(profile.bodyweightKg)} · ${profile.comparisonSex === 'male' ? 'Male' : 'Female'} reference` : 'Add bodyweight and a comparison category to see strength ranks.'}</Text>}
           {editing && <View style={s.gap}>
             <Text style={s.body}>Bodyweight ({unit})</Text>
-            <TextInput style={s.input} value={bodyweight} onChangeText={setBodyweight} keyboardType="decimal-pad" accessibilityLabel={`Bodyweight in ${unit}`} placeholder={`Bodyweight in ${unit}`} placeholderTextColor={colors.quiet} editable={!saving} />
+            <TextInput style={s.input} value={shownBodyweight.value} onChangeText={value => setBodyweight({ ...shownBodyweight, value, sourceKg: null })} keyboardType="decimal-pad" accessibilityLabel={`Bodyweight in ${unit}`} placeholder={`Bodyweight in ${unit}`} placeholderTextColor={colors.quiet} editable={!saving} />
             <Text style={s.body}>Comparison category</Text>
             <View style={[s.row, styles.wrap]}>{(['male', 'female'] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: sex === value, disabled: saving }} disabled={saving} onPress={() => setSex(value)} style={[styles.choice, sex === value && styles.selected]}><Text style={[s.body, styles.choiceText, sex === value && { color: colors.ink }]}>{value === 'male' ? 'Male' : 'Female'}</Text></Pressable>)}</View>
             <Text style={s.caption}>These categories match the published reference, not your gender identity. Details stay on this device and are not uploaded.</Text>

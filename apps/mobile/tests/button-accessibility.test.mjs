@@ -9,17 +9,32 @@ import * as web from 'react-native-web';
 import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
-const source = readFileSync(new URL('../src/ui/components.tsx', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-});
-const exports = {};
-runInNewContext(outputText, {
-  exports,
-  require: name => name === 'react-native' ? web :
-    name === './motion' ? { MotionPressable: web.Pressable } :
-    ['expo-router', 'react-native-safe-area-context', './Glass'].includes(name) ? {} : require(name),
-});
+// Exercise the real raised button as well as its public wrapper; native-only
+// scene/voice dependencies are irrelevant to this rendered accessibility contract.
+function loadUi(file) {
+  const source = readFileSync(new URL(`../src/ui/${file}`, import.meta.url), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require: name => {
+      if (name === 'react-native') return web;
+      if (name === 'expo-linear-gradient') return { LinearGradient: web.View };
+      if (name === './colors') return loadUi('colors.ts');
+      if (name === './surfaces') return loadUi('surfaces.ts');
+      if (name === './RaisedButton') return loadUi('RaisedButton.tsx');
+      if (name === './MotionProvider') return { useMotion: () => ({ reducedMotion: true }) };
+      if (name === './haptics') return { feedback() {} };
+      if (name === './motion') return { MotionPressable: web.Pressable };
+      if (name.startsWith('./') || ['expo-router', 'react-native-safe-area-context'].includes(name)) return {};
+      return require(name);
+    },
+  });
+  return exports;
+}
+const exports = loadUi('components.tsx');
 
 test('shared buttons expose selected and busy states in React Native Web markup', () => {
   const render = accessibilityState => renderToStaticMarkup(createElement(exports.Button, {

@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Wordmark } from '../ui/components';
 import { VoiceOrb } from '../ui/VoiceOrb';
+import { VoiceWave } from '../ui/VoiceWave';
 import { Glass } from '../ui/Glass';
 import { canOpenWorkout } from '../ui/preferences';
 import { RestCountdown } from '../ui/RestCountdown';
@@ -99,14 +100,15 @@ function VoiceControls({ app, preferences }: {
         </View>}
         <View style={styles.actions}>
           <Glass radius={999} style={[styles.inputPill, typing && styles.inputFocused]}>
-            <TextInput ref={composer} accessibilityLabel="Message spotr" placeholder="Message spotr" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
+            <TextInput ref={composer} accessibilityLabel="Message spotr" placeholder="Message" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
               onFocus={() => { setTyping(true); setDetails(false); if (recording && !app.pending) void app.switchToChat(); }} onBlur={() => setTyping(false)} editable={!starting && !processing}
-              onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" allowFontScaling style={styles.input} />
+              onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" allowFontScaling
+              style={[styles.input, { height: Math.max(54, Math.ceil(20 * fontScale) + 24) }]} />
             {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={app.pending ? starting || processing : app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><ControlIcon name="send" color={colors.ink} /></Pressable>}
           </Glass>
           <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Mute microphone' : 'Start listening'} accessibilityState={{ selected: recording, disabled: leaving || app.voiceDisabled }} disabled={leaving || app.voiceDisabled}
             onPress={toggleVoice} style={[styles.circle, styles.mic, recording && styles.activeMic]}>
-            <ControlIcon name={recording ? 'pause' : 'microphone'} color={recording ? colors.ink : colors.text} />
+            {recording ? <ControlIcon name="pause" color={colors.ink} /> : <VoiceWave size={22} busy={starting || processing} />}
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="End voice session" disabled={leaving} onPress={() => { void leave(); }} style={[styles.circle, styles.end]}><ControlIcon name="close" /></Pressable>
         </View>
@@ -138,12 +140,12 @@ const styles = StyleSheet.create({
   confirm: { padding: 16, gap: 12 },
   inputPill: { flex: 1, minWidth: 0, minHeight: 56, paddingLeft: 16, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderStyle: 'solid', borderColor: 'transparent' },
   inputFocused: { borderColor: colors.lime },
-  input: { flex: 1, width: 0, minWidth: 0, color: colors.text, fontSize: 15, minHeight: 54, paddingLeft: 0, outlineWidth: 0 },
-  circle: { width: 48, height: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151517', borderWidth: 1, borderColor: '#353538' },
-  mic: { width: 54, height: 54 },
+  input: { flex: 1, flexBasis: 0, minWidth: 0, color: colors.text, fontSize: 15, minHeight: 54, paddingHorizontal: 0, paddingVertical: 12, outlineWidth: 0 },
+  circle: { width: 48, height: 48, flexShrink: 0, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151517', borderWidth: 1, borderColor: '#353538' },
+  mic: { width: 54, height: 54, backgroundColor: '#F5F5F7', borderColor: '#B6B8BC' },
   activeMic: { backgroundColor: colors.lime, borderColor: colors.lime },
   end: { width: 54, height: 54, backgroundColor: '#252528' },
   icon: { fontSize: 22, color: colors.text },
-  send: { width: 48, height: 48, marginRight: 8, backgroundColor: colors.lime, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 48, height: 48, flexShrink: 0, marginRight: 8, backgroundColor: colors.lime, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   sound: { paddingVertical: 8, paddingLeft: 16, minWidth: 48, minHeight: 48, justifyContent: 'center' },
 });

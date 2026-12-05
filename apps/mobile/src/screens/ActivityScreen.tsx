@@ -23,16 +23,16 @@ function eventLabel(event: WorkoutEvent) {
   }).filter((label, i, labels) => labels.indexOf(label) === i).join(' · ');
 }
 
-export default function Activity() {
+export default function ActivityScreen() {
   const app = useWorkout();
   const rows = useMemo(() => activityRows(app.events), [app.events]);
   if (!app.preferences) return <Screen><Text style={s.muted}>Loading activity…</Text></Screen>;
   if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
-  return <Screen footer={<Tabs active="activity" />}>
-    <Back label="Workout" />
-    <Text style={s.title} accessibilityRole="header">Activity</Text>
+  return <Screen voiceOverlay footer={<Tabs active="profile" />}>
+    <Back href="/profile" label="Profile" />
+    <View style={s.gap}><Text style={s.title} accessibilityRole="header">Activity</Text><Text style={s.muted}>Your recent activity, saved on this device.</Text></View>
     {app.phase === 'recording' && <Button label="Stop listening" onPress={() => { void app.stopVoice(); }} />}
-    {!rows.length ? <View style={[s.card, { marginTop: 24 }]}><Text style={s.heading}>No activity yet</Text>
+    {!rows.length ? <View style={s.card}><Text style={s.heading}>No activity yet</Text>
       <Text style={s.muted}>Start an exercise on the Workout tab. Your sets and corrections will show up here.</Text></View> :
       rows.map(({ event, progress, restUpdated }) => <View key={event.id} style={s.gap}>
         <Text style={s.body}>{restUpdated ? 'Rest timer updated' : eventLabel(event)}</Text>

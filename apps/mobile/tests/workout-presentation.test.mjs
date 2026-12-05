@@ -44,6 +44,17 @@ test('exact conversions remain available for parsing without altering events', (
   assert.deepEqual(state, original);
 });
 
+test('converted table loads use practical plates without rounding entered values or stored events', () => {
+  for (const [kg, lb] of [[47.5, 105], [52.5, 115]]) {
+    const record = set('saved', 'bench', kg, 'kg').record;
+    const original = structuredClone(record);
+    assert.equal(displayMetricsFor(record, 'lb').weight.value, lb);
+    assert.equal(displayMetricsFor(record, 'kg').weight.value, kg);
+    assert.deepEqual(record, original);
+  }
+  assert.equal(displayMetricsFor(set('exact', 'bench', 107.5, 'lb').record, 'lb').weight.value, 107.5);
+});
+
 test('only converted presentation rounds to practical plates; exact parser context and stored events do not', () => {
   const original = structuredClone(state);
   const rows = exerciseSetRows(state, 'bench');
