@@ -127,7 +127,9 @@ export function parseCommandResult(
   const score = (start: number, end: number) => {
     if (!aligned) return null;
     const scores = scored.slice(start, end).map(word => word.confidence);
-    return scores.length && scores.every((value): value is number => value !== null) ? Math.min(...scores) : null;
+    const known = scores.filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+    return known.length && (transcript.recognition === 'on_device' || known.length === scores.length)
+      ? Math.min(...known) : null;
   };
   const actionConfidence = (): Parsed['confidence'] => {
     const command = score(0, words.length);
@@ -253,7 +255,7 @@ export const defaultConfidence: ConfidenceConfig = {
 export function decide(parsed: Parsed, previous?: Metrics, config = defaultConfidence): Decision {
   const scores = Object.values(parsed.confidence);
   if (!scores.length) return 'confirm';
-  const known = scores.filter((value): value is number => value !== null);
+  const known = scores.filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
   const score = Math.min(...known);
   if (score < config.confirmAt) return 'reask';
   if (known.length !== scores.length || needsReview(parsed, previous, config)) return 'confirm';
@@ -261,7 +263,8 @@ export function decide(parsed: Parsed, previous?: Metrics, config = defaultConfi
 }
 
 export function decideTranscript(parsed: Parsed, transcript: Transcript, previous?: Metrics): Decision {
-  if (transcript.recognition !== 'on_device' || transcript.words?.some(word => word.confidence !== null)) {
+  if (transcript.recognition !== 'on_device' || transcript.words?.some(word =>
+    typeof word.confidence === 'number' && Number.isFinite(word.confidence))) {
     return decide(parsed, previous);
   }
   return parsed.intent.kind === 'log' && !needsReview(parsed, previous, defaultConfidence) ? 'beep' : 'confirm';

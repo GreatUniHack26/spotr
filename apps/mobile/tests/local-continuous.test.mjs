@@ -58,6 +58,21 @@ test('iOS push-to-talk previews interim text without returning it as a command',
   }
 });
 
+test('a placeholder segment does not mask a low local score within a spoken number', async () => {
+  const capture = await localRecognizer.start({ saveAudio: false, onTranscript() {} });
+  const text = 'log twenty one reps';
+  emit('result', { isFinal: true, results: [{
+    transcript: text,
+    segments: text.split(' ').map((segment, index) => ({ segment, confidence: [1, 1, 0.65, 0][index] })),
+  }] });
+  emit('end');
+  const { transcript } = await capture.stop();
+  assert.deepEqual(transcript.words.map(word => word.confidence), [null, null, 65, null]);
+  const command = parseCommand(transcript, []);
+  assert.equal(command.confidence.reps, 65);
+  assert.equal(decideTranscript(command, transcript), 'reask');
+});
+
 async function start(t, options = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   calls.started = [];
