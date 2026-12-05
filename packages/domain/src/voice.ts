@@ -92,6 +92,7 @@ const warmupMention = new RegExp(`\\b${warmupWords}\\b`, 'gi');
 const warmupPreface = new RegExp(`^\\s*after\\s+(?:(?:my|the|a)\\s+)?${warmupWords}\\b(?:\\s*[,;:]\\s*|\\s+(?=(?:i|we|log|record|actually|no|correct|change|make|update|that was)\\b))`, 'i');
 const warmupAside = new RegExp(`\\bafter (?:(?:my|the|a|i) )?${warmupWords}$`, 'i');
 const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/;
+const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correct|change|make|update|that was)\b)/;
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
@@ -148,7 +149,8 @@ export function parseCommandResult(
   const unclear: OneSetRequired | null = mentionsWarmup ? { multipleSets: true } : null;
   if (mentionsWarmup && (warmups.length !== 1 || (!preface && !warmupAside.test(request)))) return unclear;
   const command = preface ? normalizeRequest(tokens(transcript.text.slice(preface.length)).join(' ')) : request;
-  if (/ \bactually\b/.test(command)) return { multipleSets: true };
+  const correctionCommand = command.replace(correctionFillers, '');
+  if (/ \bactually\b/.test(correctionCommand)) return { multipleSets: true };
   for (let from = 0; from < words.length; from++) {
     if (!startsNumber(words[from])) continue;
     const count = readNumber(words, from);
@@ -193,7 +195,7 @@ export function parseCommandResult(
     const scores = scored.slice(start, end).map(word => word.confidence);
     return scores.length && scores.every((value): value is number => value !== null) ? Math.min(...scores) : null;
   };
-  const correction = correctionMarker.test(command);
+  const correction = correctionMarker.test(correctionCommand);
   if (correction && ordinalSet.test(request)) return unclear;
   const named = correction ? undefined : findLogExercises(words, catalogue);
   const permitsBareCount = named?.options.every(exercise => exercise.repBased !== false) ?? true;

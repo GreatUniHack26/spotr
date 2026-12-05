@@ -172,6 +172,21 @@ test('clarifies a mid-utterance actually outside a plain warm-up preface', () =>
   }
 });
 
+test('allows plain fillers before a correction marker without allowing a log preface', () => {
+  const intent = { kind: 'correct', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } };
+  for (const text of ['No, actually 8 reps at 60 kg', 'No actually 8 reps at 60 kg',
+    'Sorry, actually 8 reps at 60 kg', 'Oops, actually 8 reps at 60 kg', 'Wait, actually 8 reps at 60 kg',
+    'Wait, sorry, actually 8 reps at 60 kg', 'After my warm-up, no, actually 8 reps at 60 kg',
+    'No, 8 reps at 60 kg']) {
+    assert.deepEqual(parse(text)?.intent, intent, text);
+  }
+  for (const text of ['Log bench press, actually 8 reps at 60 kg', 'Sorry, log bench press, actually 8 reps at 60 kg',
+    'No, wait, log bench press, actually 8 reps at 60 kg', 'No, actually 8 reps at 60 kg actually']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
+});
+
 test('never writes when an utterance contains a negation or cancellation', () => {
   for (const text of ["After my warm-up, don't log 60 kg for 8 reps", 'Do not log 60 kg for 8 reps',
     'Never mind, 8x60kg', '60 kg for 8 reps, cancel', '8 reps at 60 kg, not actually',
