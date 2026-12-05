@@ -1,4 +1,4 @@
-import { Link, router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -98,17 +98,14 @@ function PreviewTabs({ active }: { active: 'workout' | 'profile' | 'settings' })
       onLayout={event => { setWidth(event.nativeEvent.layout.width); track.current?.measureInWindow(x => { left.current = x; }); }}>
       <Animated.View pointerEvents="none" style={[s.tabIndicator, { width: width / 3, opacity: width ? 1 : 0,
         transform: [{ translateX: Animated.multiply(tabPosition, width / 3) }, { scale: dragging && !reducedMotion ? 1.035 : 1 }] }]} />
-      {tabs.map((tab, i) => <Link key={tab.key} href={tab.href} replace asChild role="tab" aria-selected={active === tab.key}
-        onPress={event => { if (Date.now() < suppressClickUntil.current) event.preventDefault(); }}>
-        <Pressable accessibilityLabel={tab.label}
-          style={StyleSheet.flatten(s.tab)}>
+      {tabs.map((tab, i) => <Pressable key={tab.key} role="tab" aria-selected={active === tab.key} accessibilityLabel={tab.label}
+        onPress={() => { if (Date.now() >= suppressClickUntil.current) router.replace(tab.href); }} style={s.tab}>
           <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [
             { translateY: reducedMotion ? 0 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [0, -2, 0], extrapolate: 'clamp' }) },
             { scale: reducedMotion ? 1 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [1, 1.08, 1], extrapolate: 'clamp' }) },
           ] }}><TabIcon name={tab.key} selected={active === tab.key} /></Animated.View>
           <Text style={[s.tabText, active === tab.key && s.activeTabText]}>{tab.label}</Text>
-        </Pressable>
-      </Link>)}
+        </Pressable>)}
     </View>
   </Glass>;
 }
