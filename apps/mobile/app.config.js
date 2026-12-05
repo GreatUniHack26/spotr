@@ -1,15 +1,16 @@
 const { IOSConfig, withXcodeProject } = require('expo/config-plugins');
+const withWorkoutNative = require('./native/withWorkoutNative');
 
 module.exports = ({ config }) => {
   const profile = process.env.SPOTR_IOS_PROFILE_UUID;
-  const app = {
+  const app = withWorkoutNative({
     ...config,
     ios: {
       ...config.ios,
       bundleIdentifier: process.env.SPOTR_IOS_BUNDLE_ID || config.ios.bundleIdentifier,
       buildNumber: process.env.SPOTR_IOS_BUILD_NUMBER || config.ios.buildNumber,
     },
-  };
+  });
   if (!profile) return app;
   return withXcodeProject(app, mod => {
     const project = mod.modResults;

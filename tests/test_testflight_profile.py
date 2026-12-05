@@ -26,7 +26,7 @@ class TestTestFlightProfile(unittest.TestCase):
             "Entitlements": {"get-task-allow": False, "application-identifier": f"{TEAM}.{BUNDLE}"},
         }
 
-    def validate(self, expected_team=""):
+    def validate(self, expected_team="", bundle_id=BUNDLE):
         with tempfile.TemporaryDirectory() as directory:
             profile = Path(directory, "profile.plist")
             profile.write_bytes(plistlib.dumps(self.profile))
@@ -34,7 +34,7 @@ class TestTestFlightProfile(unittest.TestCase):
             fingerprint = hashlib.sha1(CERT).hexdigest().upper()
             identities.write_text(f'  1) {fingerprint} "Apple Distribution: Fixture"\n     1 valid identities found\n')
             return subprocess.run(
-                [sys.executable, VALIDATOR, profile, BUNDLE, expected_team, identities],
+                [sys.executable, VALIDATOR, profile, bundle_id, expected_team, identities],
                 capture_output=True, text=True,
             )
 
@@ -53,6 +53,15 @@ class TestTestFlightProfile(unittest.TestCase):
         result = self.validate()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(f"explicitly match {BUNDLE}", result.stderr)
+
+    def test_live_activity_requires_its_own_explicit_bundle_profile(self):
+        extension = f"{BUNDLE}.LiveActivity"
+        self.assertNotEqual(self.validate(TEAM, extension).returncode, 0)
+        self.profile["Entitlements"]["application-identifier"] = f"{TEAM}.{extension}"
+        self.profile["Entitlements"]["com.apple.security.application-groups"] = ["group.spotter.com"]
+        result = self.validate(TEAM, extension)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), f"{TEAM} {UUID}")
 
     def test_rejects_ad_hoc_or_enterprise_profiles(self):
         for key, value in [("ProvisionedDevices", ["device"]), ("ProvisionsAllDevices", True)]:

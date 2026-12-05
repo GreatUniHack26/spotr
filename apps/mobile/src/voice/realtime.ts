@@ -3,12 +3,13 @@ import { realtimeTicket, type CloudSettings } from './elevenlabs';
 import { microphone } from './mic';
 import { pcm16, sampleRate, silenceDetector } from './pcm';
 import { normalizeConfidence } from './recognizer';
+import { RealtimeSessionExpiredError } from './session';
 
 export const defaultSilenceMs = 900;
 const configuredSilenceMs = Number(process.env.EXPO_PUBLIC_VOICE_SILENCE_MS);
 export const voiceSilenceMs = Number.isFinite(configuredSilenceMs) && configuredSilenceMs >= 500 && configuredSilenceMs <= 3000
   ? configuredSilenceMs : defaultSilenceMs;
-export type RealtimeSession = { stop(cancel?: boolean): void };
+export type RealtimeSession = { stop(cancel?: boolean): Promise<void> };
 type Callbacks = {
   continuous: boolean;
   silenceMs?: number;
@@ -26,7 +27,8 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
   const vad = silenceDetector(silenceMs);
   const buffer: Float32Array[] = [];
   let socket: WebSocket | undefined;
-  let stopMic: (() => void) | undefined;
+  let stopMic: (() => void | Promise<void>) | undefined;
+  let micCleanup = Promise.resolve();
   let ready = false;
   let running = false;
   let finished = false;
@@ -37,17 +39,27 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
   let lastFinal = '';
   let startupError: Error | undefined;
 
+  function stopMicrophone() {
+    const stop = stopMic;
+    stopMic = undefined;
+    if (stop) {
+      try { micCleanup = Promise.resolve(stop()); }
+      catch (error) { micCleanup = Promise.reject(error); }
+    }
+    return micCleanup;
+  }
+
   function end(error?: Error) {
     if (finished) return;
     finished = true;
     callbacks.signal?.removeEventListener('abort', cancel);
     clearTimeout(commitTimeout);
     clearTimeout(finalTimeout);
-    stopMic?.();
+    const stopped = stopMicrophone();
     buffer.length = 0;
     socket?.close();
-    if (running) onEnd(error);
-    else startupError = error;
+    if (running) void stopped.then(() => onEnd(error), failure => onEnd(failure instanceof Error ? failure : new Error('Microphone cleanup failed.')));
+    else { startupError = error; void stopped.catch(() => {}); }
   }
   function cancel() { end(new Error('Voice session closed.')); }
   function deliver(transcript: Transcript) {
@@ -114,7 +126,7 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
         })),
       });
     } else if (payload.message_type === 'session_time_limit_exceeded') {
-      end(new Error('The listening session expired. Tap Start listening to reconnect.'));
+      end(new RealtimeSessionExpiredError('The listening session expired. Tap Start listening to reconnect.'));
     } else if (payload.message_type?.endsWith('error') && payload.message_type !== 'insufficient_audio_activity') {
       end(new Error('ElevenLabs ended the realtime transcription session.'));
     }
@@ -158,18 +170,17 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
     running = true;
     for (const samples of buffer.splice(0)) push(samples);
     return {
-      stop(cancel) {
+      async stop(cancel) {
         if (continuous || cancel) end();
         else {
-          stopMic?.();
-          stopMic = undefined;
+          void stopMicrophone().catch(error => end(error instanceof Error ? error : new Error('Microphone cleanup failed.')));
           requestCommit();
         }
+        await micCleanup.catch(() => {});
       },
     };
   } catch (error) {
-    stopMic?.();
-    stopMic = undefined;
+    await stopMicrophone().catch(() => {});
     end();
     throw error;
   }

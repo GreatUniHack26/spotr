@@ -80,6 +80,12 @@ class BuildTest(unittest.TestCase):
         for key, codes in expected.items():
             self.assertEqual(codes_for(c, key), codes, key)
 
+    def test_rickshaw_deadlift_is_not_a_carry(self):
+        self.assertEqual(imp.default_measurements('Rickshaw Deadlift', 'strength', 'other', 'pull', 'strongman'),
+                         ['weight', 'reps'])
+        self.assertEqual(imp.default_measurements('Rickshaw Carry', 'strength', 'other', None, 'strongman'),
+                         ['weight', 'distance'])
+
     def test_aliases_normalized_unique_and_no_air_bike_ambiguity(self):
         aliases = {a['alias']: a['exercise_id'] for a in build()['aliases']}
         self.assertEqual(len(aliases), len(build()['aliases']))

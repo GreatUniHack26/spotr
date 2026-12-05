@@ -108,6 +108,10 @@ Before running `bash apps/mobile/scripts/testflight.sh --upload`, set:
   for the matching **App Store Connect distribution** profile (not Development, Ad Hoc,
   or Enterprise). `APPLE_TEAM_ID` defaults to `DNP3J4YTXL` and must match the profile.
   Supply these through secrets; never commit the files or their Base64 contents.
+- To include the Live Activity, set `SPOTR_IOS_ENABLE_LIVE_ACTIVITY=1`. For manual
+  signing, set `APPLE_LIVE_ACTIVITY_PROFILE_BASE64` to the separate App Store
+  distribution profile for `com.sportter.com.LiveActivity`, issued for the same
+  distribution certificate and team. Leave the flag unset for an app-only build.
 - If the Mac is missing the signing certificate's intermediate, set `APPLE_WWDR_CERT_PATH`
   to the matching [Apple WWDR intermediate certificate](https://www.apple.com/certificateauthority/)
   file. The script imports it into the temporary signing keychain only.

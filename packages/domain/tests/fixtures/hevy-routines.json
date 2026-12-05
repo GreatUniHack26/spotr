@@ -1,0 +1,25 @@
+{
+  "page": 1,
+  "page_count": 2,
+  "routines": [{
+    "title": "Upper Body",
+    "exercises": [{
+      "index": 1,
+      "title": "Training partner's custom movement",
+      "rest_seconds": 0,
+      "superset_id": 0,
+      "sets": [{ "index": 0, "type": "normal", "duration_seconds": 30 }]
+    }, {
+      "index": 0,
+      "title": "Bench Press (Barbell)",
+      "rest_seconds": 90,
+      "superset_id": 0,
+      "notes": "Pause at the bottom.",
+      "sets": [{
+        "index": 1, "type": "normal", "weight_kg": 60, "reps": null, "rep_range": { "start": 8, "end": 12 }
+      }, {
+        "index": 0, "type": "warmup", "weight_kg": 20, "reps": 12
+      }]
+    }]
+  }]
+}

@@ -4,14 +4,14 @@ import { canFinishOnboarding, canOpenWorkout, parsePreferences, resolveOnboardin
 
 test('first run and corrupted preferences never bypass onboarding or opt into cloud voice', () => {
   for (const value of [null, 'invalid', 'null', '[]', '42', '{"onboarded":"true"}']) {
-    assert.deepEqual(parsePreferences(value), { onboarded: false, feedbackEnabled: true, activated: false });
+    assert.deepEqual(parsePreferences(value), { onboarded: false, feedbackEnabled: true, weightUnit: 'kg', activated: false });
   }
 });
 
 test('completed onboarding and muted feedback survive serialization', () => {
-  const preferences = { onboarded: true, feedbackEnabled: false, activated: true };
+  const preferences = { onboarded: true, feedbackEnabled: false, weightUnit: 'lb', activated: true };
   assert.deepEqual(parsePreferences(JSON.stringify(preferences)), preferences);
-  assert.deepEqual(parsePreferences('{"onboarded":true}'), { onboarded: true, feedbackEnabled: true, activated: false });
+  assert.deepEqual(parsePreferences('{"onboarded":true}'), { onboarded: true, feedbackEnabled: true, weightUnit: 'kg', activated: false });
 });
 
 test('iOS blocks direct navigation and finishing until server activation is saved', () => {
@@ -19,14 +19,15 @@ test('iOS blocks direct navigation and finishing until server activation is save
   assert.equal(canFinishOnboarding(null, true), false);
   assert.equal(canFinishOnboarding(legacy, true), false);
   assert.equal(canOpenWorkout(legacy, true), false);
-  assert.deepEqual(resolveOnboardingStep('4', legacy, true), { step: 2, lastStep: 4 });
+  assert.deepEqual(resolveOnboardingStep('7', legacy, true), { step: 2, lastStep: 7, setupStep: 2, activationStep: true });
 
   const activated = parsePreferences('{"activated":true}');
   assert.equal(canFinishOnboarding(activated, true), true);
   assert.equal(canOpenWorkout(activated, true), false);
-  assert.deepEqual(resolveOnboardingStep('4', activated, true), { step: 4, lastStep: 4 });
+  assert.deepEqual(resolveOnboardingStep('3', activated, true), { step: 3, lastStep: 7, setupStep: 2, activationStep: false });
+  assert.deepEqual(resolveOnboardingStep('7', activated, true), { step: 7, lastStep: 7, setupStep: 6, activationStep: false });
   assert.equal(canOpenWorkout({ ...activated, onboarded: true }, true), true);
 
   assert.equal(canOpenWorkout(legacy, false), true);
-  assert.deepEqual(resolveOnboardingStep('3', legacy, false), { step: 3, lastStep: 3 });
+  assert.deepEqual(resolveOnboardingStep('6', legacy, false), { step: 6, lastStep: 6, setupStep: 6, activationStep: false });
 });
