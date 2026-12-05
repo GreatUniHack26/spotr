@@ -214,6 +214,19 @@ test('explicit logging requests with plan references still log, even during a dr
   }
 });
 
+test('when a logging verb acts on a plan itself, it requests a draft rather than logging', () => {
+  for (const request of ['Record my workout plan', 'Log this routine', 'Could you track my training program']) {
+    const text = `${request}: Monday bench 3x8`;
+    const reply = turn(text);
+    assert.equal(reply?.kind, 'ask', request);
+    assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null, request);
+    const finished = turn('One day', reply.draft);
+    assert.equal(finished?.kind, 'save', request);
+    assert.equal(finished.plan.days[0].name, 'Monday', request);
+    assert.equal(finished.plan.days[0].exercises[0].reps, 8, request);
+  }
+});
+
 test('for me does not make a routine description a request', () => {
   const initial = turn('Make a one day plan called Strength');
   const text = 'A routine for me usually looks like this: Monday bench 3x8';

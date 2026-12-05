@@ -69,13 +69,13 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
     return planConversation(nextRequest, previous, catalogue);
   }
   const text = numeric(raw).trim();
-  if (loggingRequest.test(text)) return null;
+  const requestEnd = requestedPlanEnd(text);
+  if (requestEnd === undefined && loggingRequest.test(text)) return null;
   const isPlanTarget = targetPattern.test(text);
   const describedPlan = planObject.exec(text);
   if (describedPlan && /^(?:finished|completed)$/.test(describedPlan[1]) && !describedPlan[2] &&
     describedPlan[3] === 'routine' && !plannedDay.test(text.slice(describedPlan[0].length))) return null;
   if (!describedPlan && pastPerformance.test(text)) return null;
-  const requestEnd = requestedPlanEnd(text);
   const requested = requestEnd !== undefined;
   if (!describedPlan && !requested && (mentionsCreation.test(text) || describesPlanForMe.test(text))) return null;
   const matches = [...text.matchAll(dayPattern())].filter(match => !match[1] || Number(match[1]) >= 1 && Number(match[1]) <= 7);
