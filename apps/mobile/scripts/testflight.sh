@@ -48,7 +48,7 @@ output_dir="$(mktemp -d "$(cd "$output_root" && pwd)/build-$SPOTR_IOS_BUILD_NUMB
 archive="$output_dir/Spotr.xcarchive"
 printf 'Building %s (%s) in %s\n' "$BUNDLE_ID" "$SPOTR_IOS_BUILD_NUMBER" "$output_dir"
 
-pnpm exec expo prebuild --platform ios --clean --no-install
+CI=1 pnpm exec expo prebuild --platform ios --clean --no-install
 (cd ios && pod install)
 
 signing=(CODE_SIGNING_ALLOWED=NO)
