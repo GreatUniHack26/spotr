@@ -82,7 +82,13 @@ export function nextPlanDay(plan: SavedPlan, events: readonly WorkoutEvent[]) {
 
 export async function startPlanDay(store: WorkoutStore, events: readonly WorkoutEvent[],
   day: SavedPlan['days'][number], clock: { uuid: () => string; now: string; timezone: string }) {
-  if (currentWorkout(events)) throw new Error('Finish the active workout before starting a plan day.');
+  const current = currentWorkout(events);
+  // A workout started with nothing in it yet (e.g. "Hey Siri, start a Spotr workout") is
+  // replaced by the plan day the user then names.
+  if (current && (current.blocks.length || current.routineId)) {
+    throw new Error('Finish the active workout before starting a plan day.');
+  }
+  if (current) await store.append(current.streamId, command([{ op: 'stream.archive' }], 'template'));
   const { dayName, ...snapshot } = day;
   const operations: Operation[] = [{ op: 'workout.create', name: day.name, notes: '', started_at: clock.now,
     timezone: clock.timezone, routine_snapshot: snapshot }];
@@ -95,6 +101,34 @@ export async function startPlanDay(store: WorkoutStore, events: readonly Workout
   for (const set of day.sets) operations.push({ op: 'set.put', corrects_event_id: null,
     set: { ...set, id: clock.uuid(), block_id: blockIds.get(set.block_id)! } satisfies SetRecord });
   return store.append(clock.uuid(), command(operations, 'template'));
+}
+
+const ordinals = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'];
+const nextDay = /\b(?:usual|whats next|next one|next day|next workout|up next|todays?|the plan|my plan|planned|routine|scheduled|whatever|you (?:pick|choose|decide))\b/;
+const dayWords = (text: string) => text.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Which day of a saved plan an answer to "What are we training today?" names, as an index:
+ * a day name ("push", "legs day"), a number ("day two"), or "the usual" / "next" for the
+ * plan's next day. Null when it names none of them.
+ */
+export function planDayChoice(raw: string, plan: SavedPlan, events: readonly WorkoutEvent[]) {
+  const text = ` ${dayWords(raw)} `;
+  const number = /\bday (\d|one|two|three|four|five|six|seven)\b/.exec(text)?.[1];
+  if (number) {
+    const index = /\d/.test(number) ? Number(number) - 1 : ordinals.indexOf(number);
+    return index >= 0 && index < plan.days.length ? index : null;
+  }
+  let best = -1;
+  let longest = 0;
+  for (const [index, day] of plan.days.entries()) {
+    const full = dayWords(day.dayName);
+    for (const name of [full, full.replace(/\s+(?:day|session|workout)$/, '')]) {
+      if (name.length > longest && text.includes(` ${name} `)) { best = index; longest = name.length; }
+    }
+  }
+  if (best >= 0) return best;
+  return nextDay.test(text) ? nextPlanDay(plan, events) : null;
 }
 
 export async function finishWorkout(store: WorkoutStore, events: readonly WorkoutEvent[], now: string, source: Source,

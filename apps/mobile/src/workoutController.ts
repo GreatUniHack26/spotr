@@ -1,6 +1,6 @@
 import {
   defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommandResult,
-  finishWorkout, nextPlanDay, savedPlans, savePlan, startPlanDay,
+  finishWorkout, nextPlanDay, planDayChoice, savedPlans, savePlan, startPlanDay,
   buildCoachHistory, coachTargetText, parseWorkingWeight, workingWeightText, workingWeightTooHigh,
   type CloudVoiceId, type Exercise, type Intent, type Parsed, type PlanDraft, type Projection, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore, type WorkingWeight,
 } from '@spotr/domain';
@@ -38,7 +38,7 @@ import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
 import { canFinishWhileListening, confirmationReply, shouldAutoListen, voiceCaptureFallback } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
-import { commandDiscarded, workoutConversation } from './workoutConversation';
+import { commandDiscarded, greeting, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
@@ -114,6 +114,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const speechPrompt = useRef<string | undefined>(undefined);
   const speechRequest = useRef<AbortController | null>(null);
   const planDraft = useRef<PlanDraft | null>(null);
+  /** Spotr asked "What are we training today?" and the next voice command may name the day. */
+  const awaitingDay = useRef(false);
   const coachFocus = useRef<Exercise | undefined>(undefined);
   const capture = useRef<Awaited<ReturnType<FallbackRecognizer['start']>>>(null);
   const [feedback] = useState(() => createVoiceFeedback({
@@ -413,7 +415,8 @@ export function useWorkoutController(openVoice?: () => void) {
     const event = await startPlanDay(workout.store, saved, day, {
       uuid: randomUUID, now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     });
-    const next = [...saved, event];
+    // Re-read: an empty workout started by Siri is archived before the plan day starts.
+    const next = await workout.store.listEvents();
     const projection = workout.commands.project(next);
     if (shouldAutoListen(handsFree, state, projection)) autoListenPending.current = true;
     setEvents(next);
@@ -470,6 +473,7 @@ export function useWorkoutController(openVoice?: () => void) {
   async function handle(result: Transcript, source: InputSource) {
     const pending = pendingCommand.current;
     setTranscript(result.text);
+    if (await answerGreeting(result.text, source)) return;
     const confirmationHint = conversation.isActive()
       ? 'Say “confirm” to save, or “discard” to cancel.'
       : 'Type yes or no, or tap Confirm or Discard.';
@@ -817,6 +821,31 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
+  /** Asks which day to train when a workout starts empty and a plan is saved. */
+  function greet(projection: Projection | null) {
+    if (!workout || !projection || projection.blocks.length || projection.routineId) return;
+    if (!savedPlans(events).length) return;
+    awaitingDay.current = true;
+    setStatus(greeting);
+    void speak(greeting);
+  }
+
+  /** The reply to the greeting: starts the plan day it names. False if it names none. */
+  async function answerGreeting(text: string, source: InputSource) {
+    if (!awaitingDay.current || source !== 'voice' || !workout) return false;
+    awaitingDay.current = false;
+    const saved = await workout.store.listEvents();
+    const current = workout.commands.project(saved);
+    if (current && (current.blocks.length || current.routineId)) return false;
+    const plan = savedPlans(saved)[0];
+    const index = plan && planDayChoice(text, plan, saved);
+    if (!plan || index === null || index === undefined) return false;
+    const reply = await startSavedPlan(plan.id, index);
+    setStatus(reply);
+    void speak(reply);
+    return true;
+  }
+
   async function startWorkoutIfNeeded() {
     if (!workout) return null;
     const saved = await workout.store.listEvents();
@@ -904,17 +933,20 @@ export function useWorkoutController(openVoice?: () => void) {
     stopFeedback,
     async onStartWorkoutIntent() {
       if (!workout || !workoutAccess || busy.current || pending) return;
-      try { if (!await startWorkoutIfNeeded()) return; }
+      let started: Projection | null;
+      try { if (!(started = await startWorkoutIfNeeded())) return; }
       catch (error) { setStatus(message(error)); return; }
-      if (listeningSessionStarted) { openVoice?.(); return; }
       openVoice?.();
-      if (handsFree) await startVoice(true, true);
+      if (!listeningSessionStarted && handsFree) await startVoice(true, true);
+      greet(started);
     },
     async onBackgroundWorkoutIntent(prepare, complete) {
       if (!workout || !workoutAccess || busy.current || pending || capture.current) { await complete(false); return; }
+      let started: Projection | null = null;
       await startBackgroundWorkout({
         weightUnit: preferences?.weightUnit ?? 'kg',
-        startWorkout: startWorkoutIfNeeded, prepare, complete,
+        startWorkout: async () => (started = await startWorkoutIfNeeded()),
+        prepare, complete,
         isRecording: () => Boolean(realtime.current || localContinuous.current),
         async startRecording() {
           if (handsFree) await startVoice(true, true);
@@ -926,6 +958,7 @@ export function useWorkoutController(openVoice?: () => void) {
           setStatus('Microphone unavailable for the workout shortcut. Tap the microphone to speak, or type a command.');
         },
       });
+      if (realtime.current || localContinuous.current) greet(started);
     },
   });
 

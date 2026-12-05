@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { defaultExerciseCatalogue, finishWorkout, makeWorkoutCommands, metricsFor, nextPlanDay, parseCommand, parseHevyRoutinePage,
-  planConversation, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
+  planConversation, planDayChoice, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
 import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
 import { activityRows } from '../src/ui/activity.ts';
@@ -520,5 +520,44 @@ test('a named log starts or switches exercise atomically and reuses the matching
     assert.equal(undone.sets.length, 2);
   } finally {
     db.close();
+  }
+});
+
+test('the answer to "what are we training today?" picks the plan day and replaces the empty workout', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-greet-'));
+  const db = connect(join(directory, 'workout.db'));
+  try {
+    const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, clock);
+    const exercise = name => defaultExerciseCatalogue.find(candidate => candidate.name === name);
+    await savePlan(store, { name: 'PPL', days: [
+      { name: 'Push', exercises: [{ exercise: exercise('Barbell Bench Press - Medium Grip'), sets: 3, reps: 8 }] },
+      { name: 'Pull', exercises: [{ exercise: exercise('Barbell Deadlift'), sets: 3, reps: 5 }] },
+      { name: 'Legs', exercises: [{ exercise: exercise('Barbell Squat'), sets: 3, reps: 5 }] },
+    ] }, randomUUID, 'voice');
+    const [plan] = savedPlans(await store.listEvents());
+    assert.deepEqual(plan.days.map(day => day.dayName), ['Push', 'Pull', 'Legs']);
+
+    // "Hey Siri, start a Spotr workout" starts an empty workout first.
+    const empty = await commitCommand(store, commands, { kind: 'start' }, 'manual', 'unreviewed');
+    assert.equal(commands.project(empty).blocks.length, 0);
+
+    for (const [answer, day] of [['legs', 2], ['Pull day.', 1], ["let's do push", 0], ['day two', 1], ['day 3', 2],
+      ['the usual', 0], ["today's workout", 0], ['bench press 100 for 8', null], ['day 9', null]]) {
+      assert.equal(planDayChoice(answer, plan, empty), day, answer);
+    }
+
+    await startPlanDay(store, empty, plan.days[2], { ...clock, now: now(), timezone: 'UTC' });
+    const events = await store.listEvents();
+    const projection = commands.project(events);
+    assert.equal(projection.routineId, plan.days[2].routine_id);
+    assert.equal(projection.blocks[0].exercise_name, 'Barbell Squat');
+    assert.ok(commands.project(empty).streamId !== projection.streamId);
+    // A plan day in progress is never replaced.
+    await assert.rejects(startPlanDay(store, events, plan.days[0], { ...clock, now: now(), timezone: 'UTC' }), /active workout/);
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
   }
 });
