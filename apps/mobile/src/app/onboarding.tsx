@@ -36,6 +36,7 @@ export default function Onboarding() {
   const [checked, setChecked] = useState<number | null>(null);
   const [requesting, setRequesting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [voicePickerPending, setVoicePickerPending] = useState(false);
   const [notice, setNotice] = useState('');
   const incomplete = !!preferences && !preferences.onboarded;
   useEffect(() => {
@@ -133,7 +134,7 @@ export default function Onboarding() {
   const permissionButton = requesting ? 'Waiting for permission…' : checking ? 'Checking…' : ['granted', 'unavailable'].includes(permission.status) ? 'Continue' : permission.status === 'denied' && !permission.canAskAgain ? Platform.OS === 'web' ? 'Check again' : 'Open Settings' : kind === 'microphone' ? 'Allow microphone' : 'Allow speech recognition';
   const footer = <View style={o.footer}>
     {!!(notice || app.preferenceError) && <Text style={s.muted} accessibilityLiveRegion="polite">{notice || app.preferenceError}</Text>}
-    <Button label={activationStep ? activationButton : kind ? permissionButton : step === 1 ? 'Get started' : step === 8 ? saving ? 'Saving…' : 'Finish setup' : 'Continue'} disabled={requesting || saving || checking || !preferences || (step === 8 && !canFinish) || (activationStep && !preferences.activated && !redeemed && !key.trim())}
+    <Button label={activationStep ? activationButton : kind ? permissionButton : step === 1 ? 'Get started' : step === 8 ? saving ? 'Saving…' : 'Finish setup' : 'Continue'} disabled={requesting || saving || checking || !preferences || (step === 7 && voicePickerPending) || (step === 8 && !canFinish) || (activationStep && !preferences.activated && !redeemed && !key.trim())}
       onPress={() => { if (activationStep) void activate(); else if (kind) void allow(); else if (step === 8) void finish(); else { if (step === 1) { cache.current = {}; remember({}); app.setOnboardingVoiceCheck(null); } next(); } }} />
     {!!kind && permission.status !== 'granted' && <Pressable accessibilityRole="button" disabled={requesting} onPress={() => { if (permission.status === 'unavailable') void requestPermission(true); else next(); }} style={o.skip}><Text style={s.muted}>{permission.status === 'unavailable' ? 'Try again' : `Continue without ${kind === 'microphone' ? 'microphone' : 'speech'}`}</Text></Pressable>}
     {!!kind && permission.status === 'denied' && Platform.OS !== 'web' && <Button label="Check again" secondary disabled={requesting} onPress={() => { void requestPermission(false); }} />}
@@ -164,10 +165,12 @@ export default function Onboarding() {
       {permission.status === 'unavailable' && <Text style={s.muted}>{step === 4 ? 'No microphone is available in this browser or device.' : 'On-device recognition isn’t available here.'} Manual logging is still available.</Text>}
       {permission.status === 'denied' && <Text style={s.muted}>{Platform.OS === 'web' ? 'Change this site’s microphone access in browser settings, then check again.' : 'Allow access in device Settings, then return and check again.'}</Text>}
     </> : step === 7 ? <>
-      <Text style={s.title} accessibilityRole="header">Choose a voice</Text><VoicePicker />
+      <Text style={s.title} accessibilityRole="header">Voice & wake phrase</Text>
+      <Text style={s.caption}>Audio may be sent to ElevenLabs.</Text>
+      <VoicePicker disabled={saving} onPendingChange={setVoicePickerPending} />
     </> : <>
       <Text style={s.title} accessibilityRole="header">Setup</Text>
-      <View style={s.card}>{([['Microphone', label(mic)], ['Speech recognition', label(speech)], ['Voice check', app.onboardingVoiceCheck ? 'Passed ✓' : 'Not checked'], ['Weight units', unit]] as const).map(([name, value]) => <View key={name} style={s.spread}><Text style={[s.body, { flex: 1 }]}>{name}</Text><Text style={[s.body, (value === 'Allowed' || value === 'Passed ✓') && s.accent]}>{value}</Text></View>)}</View>
+      <View style={s.card}>{([['Microphone', label(mic)], ['Speech recognition', label(speech)], ['Voice check', app.onboardingVoiceCheck ? 'Passed ✓' : 'Not checked'], ['Weight units', unit], ['Wake phrase', app.wakePhrase], ['ElevenLabs', app.cloud ? 'On' : 'Off']] as const).map(([name, value]) => <View key={name} style={s.spread}><Text style={[s.body, { flex: 1 }]}>{name}</Text><Text style={[s.body, { flexShrink: 1, maxWidth: '65%', textAlign: 'right' }, (value === 'Allowed' || value === 'Passed ✓') && s.accent]}>{value}</Text></View>)}</View>
       <View style={s.spread}><Text style={s.body}>Sound feedback</Text><Switch value={sound} onValueChange={setSound} accessibilityLabel="Sound feedback" trackColor={{ false: '#353538', true: colors.lime }} thumbColor={colors.text} /></View>
       <View style={s.spread}><Text style={s.body}>Haptics</Text><Switch value={preferences?.hapticsEnabled ?? true} onValueChange={value => { void updatePreferences({ hapticsEnabled: value }); }} accessibilityLabel="Haptic feedback" trackColor={{ false: '#353538', true: colors.lime }} thumbColor={colors.text} /></View>
     </>}

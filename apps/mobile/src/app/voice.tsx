@@ -57,7 +57,7 @@ function VoiceControls({ app, preferences }: {
         {!typing && <>
         <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Pause voice agent' : 'Start voice agent'} disabled={leaving || app.voiceDisabled} onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={{ width: '100%' }}><VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} /></Pressable>
         {!!block && <Pressable accessibilityRole="button" accessibilityLabel="Show current exercise sets" onPress={() => setDetails(!details)} style={styles.exercise}>
-          <Text numberOfLines={1} style={styles.exerciseName}>{block.exercise_name}</Text>
+          <Text style={styles.exerciseName}>{block.exercise_name}</Text>
           <Text style={[s.caption, s.numbers]}>{metrics ? `${metrics.weight ? `${weightText(metrics.weight.value)} ${metrics.weight.unit} · ` : ''}${metrics.reps} reps` : summary?.planned ? `${summary.planned} planned` : '0 sets'}  {details ? '⌃' : '⌄'}</Text>
         </Pressable>}
         </>}

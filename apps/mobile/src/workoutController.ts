@@ -949,10 +949,10 @@ export function useWorkoutController(openVoice?: () => void) {
         if (!saved) feedbackEnabled.current = preferences?.feedbackEnabled ?? true;
       });
     },
-    async saveWake() {
-      const phrase = normalizeWakePhrase(wakeInput);
-      try { await saveWakePhrase(phrase); setWakePhrase(phrase); setWakeInput(phrase); setStatus('Wake phrase saved.'); }
-      catch (error) { setStatus(message(error)); }
+    async saveWake(value = wakeInput) {
+      const phrase = normalizeWakePhrase(value);
+      try { await saveWakePhrase(phrase); setWakePhrase(phrase); setWakeInput(phrase); setStatus('Wake phrase saved.'); return true; }
+      catch (error) { setStatus(message(error)); return false; }
     },
     submit, submitIntent, accept, startVoice, stopVoice, endVoice,
     readMicLevel() {

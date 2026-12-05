@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
+import { defaultCloudVoiceId } from '../src/ui/assistantVoices.ts';
 import { test } from 'node:test';
 import { canFinishOnboarding, canOpenWorkout, defaultPreferences, parsePreferences, resolveOnboardingStep, shouldRequireActivation } from '../src/ui/preferences.ts';
+
+test('cloud voice choice persists locally while invalid and missing choices use the default', () => {
+  assert.equal(parsePreferences(JSON.stringify({ cloudVoiceId: defaultCloudVoiceId })).cloudVoiceId, defaultCloudVoiceId);
+  assert.equal(parsePreferences(JSON.stringify({ cloudVoiceId: 'unknown' })).cloudVoiceId, null);
+  assert.equal(parsePreferences('{}').cloudVoiceId, null);
+});
 
 test('first run and corrupted preferences never bypass onboarding or opt into cloud voice', () => {
   for (const value of [null, 'invalid', 'null', '[]', '42', '{"onboarded":"true"}']) {
