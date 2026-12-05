@@ -70,6 +70,7 @@ function VoiceControls({ app, preferences }: {
         </Glass> : <View style={styles.response}>
           {!!app.transcript && <Text numberOfLines={2} style={styles.transcript}>{app.transcript}</Text>}
           <Text accessibilityLiveRegion="polite" numberOfLines={5} style={[s.caption, { textAlign: 'center' }]}><Text key={app.events.at(-1)?.id}>{app.status}</Text></Text>
+          {app.state?.nextExercise && <Text accessibilityLiveRegion="polite" style={[s.body, s.accent, { textAlign: 'center' }]}>Next: {app.state.nextExercise.exercise_name}</Text>}
         </View>}
         <View style={styles.actions}>
           <Glass radius={999} style={styles.inputPill}>

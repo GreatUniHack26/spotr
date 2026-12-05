@@ -20,6 +20,7 @@ export default function WorkoutScreen() {
       <Text style={[s.title, { flex: 1 }]} accessibilityRole="header">{state?.routineId ? state.workout.name : 'Workout'}</Text>
     </View>
     <RestCountdown />
+    {state?.nextExercise && <Text style={[s.body, s.accent]} accessibilityLiveRegion="polite">Next: {state.nextExercise.exercise_name}</Text>}
     <Back label="Routines" />
     {!state ? <View style={styles.empty}>
       {app.plans.length ? app.plans.map(plan => <View key={plan.id} style={s.gap}>
