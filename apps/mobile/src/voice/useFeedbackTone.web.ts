@@ -16,7 +16,7 @@ export function useFeedbackTone() {
       context.current ??= new AudioContext();
       if (context.current.state === 'suspended') void context.current.resume().catch(() => {});
     },
-    async play() {
+    async play(_keepSession: boolean) {
       const audio = context.current;
       if (audio?.state !== 'running') return;
       stop();
@@ -39,5 +39,6 @@ export function useFeedbackTone() {
       oscillator.stop(end);
     },
     stop,
+    release: stop,
   };
 }

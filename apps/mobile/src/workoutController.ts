@@ -171,7 +171,7 @@ export function useWorkoutController(openVoice?: () => void) {
     if (!feedbackEnabled.current) return;
     if (feedback.kind === 'tone') {
       stopFeedback();
-      void tone.play().catch(() => {});
+      void tone.play(!!(localContinuous.current || realtime.current)).catch(() => {});
     } else {
       speak(feedback.text, options);
     }
@@ -302,6 +302,7 @@ export function useWorkoutController(openVoice?: () => void) {
     try { await Promise.all([session?.stop(true), realtimeSession?.stop(true), localSession?.stop()]); } catch { /* Closing cancels an unsaved utterance. */ }
     finally {
       if (generation === voiceGeneration.current && !startingCapture.current) {
+        tone.release();
         busy.current = false;
         setPhase('idle');
         setStatus(discardVoiceConfirmation ? 'Voice session closed. Your saved sets are still here.' : 'Microphone off.');
@@ -355,6 +356,7 @@ export function useWorkoutController(openVoice?: () => void) {
           setStatus('Renewing hands-free listening…');
           void listenRealtime(cloudSettings, generation, true).catch(error => {
             if (generation !== voiceGeneration.current) return;
+            tone.release();
             setListeningSessionStarted(false);
             busy.current = false;
             setPhase('idle');
@@ -363,6 +365,7 @@ export function useWorkoutController(openVoice?: () => void) {
           return;
         }
         setListeningSessionStarted(false);
+        if (continuous) tone.release();
         if (!continuous && received) return;
         busy.current = false;
         setPhase('idle');
@@ -409,6 +412,7 @@ export function useWorkoutController(openVoice?: () => void) {
             ended = true;
             if (generation !== voiceGeneration.current) return;
             localContinuous.current = null;
+            tone.release();
             setListeningSessionStarted(false);
             busy.current = false;
             setPhase('idle');
@@ -500,7 +504,7 @@ export function useWorkoutController(openVoice?: () => void) {
       busy.current = false;
     } finally {
       startingCapture.current = false;
-      if (generation !== voiceGeneration.current) { setPhase('idle'); busy.current = false; }
+      if (generation !== voiceGeneration.current) { tone.release(); setPhase('idle'); busy.current = false; }
     }
   }
 
