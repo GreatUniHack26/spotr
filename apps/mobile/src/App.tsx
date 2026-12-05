@@ -5,6 +5,7 @@ import {
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
 import * as Speech from 'expo-speech';
+import { router } from 'expo-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { defaultPreferences, type Preferences } from './ui/preferences';
@@ -507,15 +508,18 @@ function useWorkoutController() {
     stopListening: endVoice,
     async onStartWorkoutIntent() {
       if (!workout || busy.current || pending) return;
-      if (!cloud || !settings || !supportsPcm()) {
-        setStatus('To start hands-free from Shortcuts, enable ElevenLabs voice in Settings and configure access first.');
-        return;
-      }
       if (!state || state.workout.status !== 'active' || state.archived) {
         try { setEvents(await commitCommand(workout.store, workout.commands, { kind: 'start' }, 'manual', 'unreviewed')); }
         catch (error) { setStatus(message(error)); return; }
       }
+      if (!cloud || !settings || !supportsPcm()) {
+        setStatus('Workout started. To listen hands-free, enable ElevenLabs voice and configure access.');
+        router.navigate('/settings');
+        return;
+      }
+      if (listeningSessionStarted) { router.navigate('/voice'); return; }
       setHandsFree(true);
+      router.navigate('/voice');
       await startVoice(true);
     },
   });
