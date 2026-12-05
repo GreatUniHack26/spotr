@@ -144,6 +144,22 @@ test('an explicit workout plan for a named day fills the draft', () => {
   assert.equal(turn('I completed my workout plan: bench press 3x8', initial.draft)?.kind, 'save');
 });
 
+test('a plan reference does not turn a past workout report into a draft answer', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const text of ['I did day one of my plan with bench press 3x8', 'I did 8 reps from my plan']) {
+    assert.equal(turn(text, initial.draft), null, text);
+  }
+  assert.equal(turn('I built my workout plan for Monday: bench press 3x8', initial.draft)?.kind, 'save');
+});
+
+test('a new routine request after a finished-workout report asks a drafting follow-up', () => {
+  const text = 'I finished my workout, make me a routine for next week';
+  const reply = turn(text);
+  assert.equal(reply?.kind, 'ask');
+  assert.match(reply.prompt, /how many/i);
+  assert.equal(planAction(text), null);
+});
+
 test('referencing my plan when answering for a day preserves the existing draft', () => {
   const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
   assert.match(initial.prompt, /Which exercises.*Day 2/);
