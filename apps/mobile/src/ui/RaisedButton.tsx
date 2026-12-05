@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text } from 'react-native';
 import { useMotion } from './MotionProvider';
+import { feedback } from './haptics';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -14,17 +15,18 @@ export function RaisedButton({ label, onPress, disabled = false, secondary = fal
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [focused, setFocused] = useState(false);
+  const shadow = pressed ? styles.down.boxShadow : secondary ? styles.secondary.boxShadow : styles.base.boxShadow;
   useEffect(() => () => travel.stopAnimation(), [travel]);
   function animate(toValue: number) {
     if (reducedMotion) { travel.setValue(0); return; }
     Animated.spring(travel, { toValue, stiffness: 520, damping: 30, mass: 0.6, useNativeDriver: true }).start();
   }
-  return <AnimatedPressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+  return <AnimatedPressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={() => { feedback('selection'); onPress(); }}
     onPressIn={() => { setPressed(true); animate(1); }} onPressOut={() => { setPressed(false); animate(0); }}
     onHoverIn={() => { if (!disabled) setHovered(true); }} onHoverOut={() => setHovered(false)}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     style={[styles.base, secondary && styles.secondary, pressed && styles.down,
-      focused && styles.focused, disabled && styles.disabled,
+      focused && { boxShadow: `${shadow}, 0 0 0 3px #FFFFFF` }, disabled && styles.disabled,
       { transform: [{ translateY: reducedMotion ? 0 : travel.interpolate({ inputRange: [0, 1], outputRange: [0, 3] }) },
         { scale: reducedMotion ? 1 : travel.interpolate({ inputRange: [0, 1], outputRange: [1, 0.985] }) }] }]}>
     <LinearGradient pointerEvents="none" colors={secondary ? ['#3C4049', '#282B32', '#1F2127'] : [hovered ? '#E2FFA5' : '#D3FF79', '#B4F22E', '#A5DF24']}
@@ -44,6 +46,5 @@ const styles = StyleSheet.create({
   label: { fontSize: 16, lineHeight: 23, fontWeight: '600', color: '#111803', textAlign: 'center' },
   secondaryLabel: { color: '#F5F5F7' },
   down: { boxShadow: '0 1px 0 #405411, 0 3px 8px rgba(0,0,0,0.45)' },
-  focused: { boxShadow: '0 0 0 3px #FFFFFF, 0 7px 16px rgba(0,0,0,0.4)' },
   disabled: { opacity: 0.4, boxShadow: 'none' },
 });

@@ -6,6 +6,8 @@ import { BackgroundListeningSettings } from '../native/BackgroundListeningSettin
 import { Button, colors, Screen, s, Tabs } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
 import { surfaces } from '../ui/surfaces';
+import { VoicePicker } from '../ui/VoicePicker';
+import { feedback, setHapticsEnabled } from '../ui/haptics';
 
 export default function SettingsScreen() {
   const app = useWorkout();
@@ -33,10 +35,8 @@ export default function SettingsScreen() {
     <Section title="Voice">
       <View style={styles.card}>
         <View style={styles.field}>
-          <Text style={styles.label}>Wake phrase</Text>
-          <TextInput style={s.input} value={app.wakeInput} onChangeText={app.setWakeInput} maxLength={60} autoCorrect={false}
-            autoCapitalize="none" accessibilityLabel="Wake phrase" editable={!locked} placeholderTextColor={colors.quiet} />
-          <Button secondary label="Save wake phrase" disabled={locked || app.wakeInput.trim() === app.wakePhrase} onPress={() => { void app.saveWake(); }} />
+          <VoicePicker compact disabled={locked} />
+          <Text style={styles.detail}>{app.handsFree ? `Start listening, then say “${app.wakePhrase}” before each message.` : 'Tap the microphone and say your message. You can include your wake phrase.'}</Text>
         </View>
         {app.handsFree && <><View style={styles.divider} /><BackgroundListeningSettings /></>}
         <Text style={styles.detail}>The microphone stays off until you start listening.</Text>
@@ -70,6 +70,13 @@ export default function SettingsScreen() {
       <View style={styles.card}>
         <Toggle title="Sounds" detail="Save confirmations and the rest timer chime." value={app.preferences.feedbackEnabled}
           onValueChange={app.toggleFeedback} accessibilityLabel="Sound feedback" />
+        <View style={styles.divider} />
+        <Toggle title="Haptics" detail="A success vibration when a completed set is saved." value={app.preferences.hapticsEnabled}
+          accessibilityLabel="Haptic feedback" onValueChange={value => {
+            setHapticsEnabled(value);
+            if (value) feedback('selection');
+            void app.updatePreferences({ hapticsEnabled: value }).then(saved => { if (!saved) setHapticsEnabled(app.preferences?.hapticsEnabled ?? true); });
+          }} />
       </View>
     </Section>
 

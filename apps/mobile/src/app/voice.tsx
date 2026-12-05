@@ -1,6 +1,6 @@
 import { Redirect, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Wordmark } from '../ui/components';
@@ -11,6 +11,8 @@ import { canOpenWorkout } from '../ui/preferences';
 import { RestCountdown } from '../ui/RestCountdown';
 import { CurrentExercise } from '../ui/WorkoutLog';
 import { exerciseSetSummary, weightText } from '../workoutPresentation';
+import { MotionPressable as Pressable } from '../ui/motion';
+import { ControlIcon } from '../ui/ControlIcon';
 
 export default function VoiceSession() {
   const app = useWorkout();
@@ -46,21 +48,24 @@ function VoiceControls({ app, preferences }: {
   const status = recording ? 'Listening' : starting ? 'Connecting' : processing ? 'Processing' : 'Microphone off';
   return <SafeAreaView style={s.page}>
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
       <View style={styles.header}>
         <Wordmark />
-        <View accessibilityLiveRegion="polite" style={styles.sessionLabel}><View style={[styles.dot, recording && { backgroundColor: colors.lime }]} /><Text style={s.caption}>{status}</Text></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Voice settings" onPress={() => router.push('/settings')} style={styles.circle}><Text style={styles.icon}>☷</Text></Pressable>
+        <View accessibilityLiveRegion="polite" style={styles.sessionLabel}><View style={[styles.dot, recording && { backgroundColor: colors.lime }]} /><Text style={[s.caption, { flexShrink: 1 }]}>{status}</Text></View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Voice settings" onPress={() => router.push('/settings')} style={styles.circle}><ControlIcon name="settings" /></Pressable>
       </View>
-      <View style={[styles.center, typing && { opacity: 0 }]} pointerEvents={typing ? 'none' : 'auto'}>
-        <VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} />
+      <View style={styles.center}>
+        {!typing && <>
+        <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Pause voice agent' : 'Start voice agent'} disabled={leaving || app.voiceDisabled} onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={{ width: '100%' }}><VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} /></Pressable>
         {!!block && <Pressable accessibilityRole="button" accessibilityLabel="Show current exercise sets" onPress={() => setDetails(!details)} style={styles.exercise}>
-          <Text numberOfLines={1} style={styles.exerciseName}>{block.exercise_name}</Text>
+          <Text style={styles.exerciseName}>{block.exercise_name}</Text>
           <Text style={[s.caption, s.numbers]}>{metrics ? `${metrics.weight ? `${weightText(metrics.weight.value)} ${metrics.weight.unit} · ` : ''}${metrics.reps} reps` : summary?.planned ? `${summary.planned} planned` : '0 sets'}  {details ? '⌃' : '⌄'}</Text>
         </Pressable>}
+        </>}
       </View>
       <View style={styles.bottom}>
         <RestCountdown />
-        {details && <Glass style={{ padding: 16, maxHeight: 180 }}><View style={s.spread}><Text style={s.caption}>Exercise</Text><Pressable accessibilityRole="button" accessibilityLabel="Hide exercise details" onPress={() => setDetails(false)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text style={s.body}>Close</Text></Pressable></View><ScrollView><CurrentExercise compact /></ScrollView></Glass>}
+        {details && <Glass style={{ padding: 16, maxHeight: 180 }}><View style={s.spread}><Text style={s.caption}>Exercise</Text><Pressable accessibilityRole="button" accessibilityLabel="Hide exercise details" onPress={() => setDetails(false)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text style={s.body}>Close</Text></Pressable></View><ScrollView nestedScrollEnabled><CurrentExercise compact /></ScrollView></Glass>}
         {!!app.pending ? <Glass style={styles.confirm}>
           <Text style={s.body}>{app.pending}</Text>
           <Text style={s.caption}>{recording && app.handsFree
@@ -68,28 +73,29 @@ function VoiceControls({ app, preferences }: {
             : 'Type yes or no, or use the buttons.'}</Text>
           <View style={styles.actions}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
         </Glass> : <View style={styles.response}>
-          {!!app.transcript && <Text numberOfLines={2} style={styles.transcript}>{app.transcript}</Text>}
-          <Text accessibilityLiveRegion="polite" numberOfLines={5} style={[s.caption, { textAlign: 'center' }]}><Text key={app.events.at(-1)?.id}>{app.status}</Text></Text>
+          {!!app.transcript && <Text style={styles.transcript}>{app.transcript}</Text>}
+          <Text accessibilityRole="text" accessibilityLabel={`Voice status: ${app.status.replace(/[.!?]+$/, '')}`} accessibilityLiveRegion="polite" style={[s.caption, { textAlign: 'center' }]}><Text key={app.events.at(-1)?.id}>{app.status}</Text></Text>
           {app.state?.nextExercise && <Text accessibilityLiveRegion="polite" style={[s.body, s.accent, { textAlign: 'center' }]}>Next: {app.state.nextExercise.exercise_name}</Text>}
         </View>}
         <View style={styles.actions}>
-          <Glass radius={999} style={styles.inputPill}>
+          <Glass radius={999} style={[styles.inputPill, typing && styles.inputFocused]}>
             <TextInput accessibilityLabel="Message spotr" placeholder="Message spotr" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
               onFocus={() => { setTyping(true); setDetails(false); if (recording && !app.pending) void app.endVoice(); }} onBlur={() => setTyping(false)} editable={!starting && !processing}
-              onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" style={styles.input} />
-            {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={app.pending ? starting || processing : app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><Text style={styles.sendText}>↑</Text></Pressable>}
+              onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" allowFontScaling style={styles.input} />
+            {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={app.pending ? starting || processing : app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><ControlIcon name="send" color={colors.ink} /></Pressable>}
           </Glass>
           <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Mute microphone' : 'Start listening'} accessibilityState={{ selected: recording, disabled: leaving || app.voiceDisabled }} disabled={leaving || app.voiceDisabled}
             onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={[styles.circle, styles.mic, recording && styles.activeMic]}>
-            {recording ? <Text style={[styles.icon, { color: colors.ink }]}>Ⅱ</Text> : <VoiceWave size={22} busy={starting || processing} />}
+            {recording ? <ControlIcon name="pause" color={colors.ink} /> : <VoiceWave size={22} busy={starting || processing} />}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="End voice session" disabled={leaving} onPress={() => { void leave(); }} style={[styles.circle, styles.end]}><Text style={styles.icon}>✕</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="End voice session" disabled={leaving} onPress={() => { void leave(); }} style={[styles.circle, styles.end]}><ControlIcon name="close" /></Pressable>
         </View>
-        <View style={s.spread}>
-          <Text style={s.caption}>{app.cloud ? 'Cloud fallback enabled' : 'On-device voice'}</Text>
+        <View style={[s.spread, { flexWrap: 'wrap' }]}>
+          <Text style={[s.caption, { maxWidth: '100%' }]}>{app.cloud ? 'Cloud fallback enabled' : 'On-device voice'}</Text>
           <Pressable accessibilityRole="button" onPress={app.toggleFeedback} style={styles.sound}><Text style={s.caption}>Sound {preferences.feedbackEnabled ? 'on' : 'off'}</Text></Pressable>
         </View>
       </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
@@ -97,7 +103,7 @@ function VoiceControls({ app, preferences }: {
 const styles = StyleSheet.create({
   page: { flex: 1, width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 20 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, gap: 8 },
-  sessionLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sessionLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
   dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.quiet },
   center: { flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   exercise: { alignItems: 'center', gap: 4, maxWidth: '100%', padding: 12 },
@@ -107,14 +113,14 @@ const styles = StyleSheet.create({
   transcript: { color: colors.text, fontSize: 17, lineHeight: 23, textAlign: 'center' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   confirm: { padding: 16, gap: 12 },
-  inputPill: { flex: 1, minWidth: 0, minHeight: 56, flexDirection: 'row', alignItems: 'center' },
-  input: { flex: 1, minWidth: 0, color: colors.text, fontSize: 15, minHeight: 54, paddingLeft: 16 },
+  inputPill: { flex: 1, minWidth: 0, minHeight: 56, paddingLeft: 16, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderStyle: 'solid', borderColor: 'transparent' },
+  inputFocused: { borderColor: colors.lime },
+  input: { flex: 1, width: 0, minWidth: 0, color: colors.text, fontSize: 15, minHeight: 54, paddingLeft: 0, outlineWidth: 0 },
   circle: { width: 44, height: 44, flexShrink: 0, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151517', borderWidth: 1, borderColor: '#353538' },
   mic: { width: 54, height: 54, backgroundColor: '#F5F5F7', borderColor: '#B6B8BC' },
   activeMic: { backgroundColor: colors.lime, borderColor: colors.lime },
   end: { width: 54, height: 54, backgroundColor: '#252528' },
   icon: { fontSize: 22, color: colors.text },
-  send: { width: 44, height: 44, flexShrink: 0, marginRight: 8, backgroundColor: colors.lime, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  sendText: { color: colors.ink, fontSize: 22 },
+  send: { width: 44, height: 44, flexShrink: 0, marginRight: 6, backgroundColor: colors.lime, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   sound: { paddingVertical: 8, paddingLeft: 16, minHeight: 44 },
 });

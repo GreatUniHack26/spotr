@@ -10,7 +10,8 @@ export function Glass({ children, style, radius = 28 }: { children: ReactNode; s
     const element = ref.current;
     if (!element || !/Chrome|Chromium|Edg\//.test(navigator.userAgent)) return;
     const observer = new ResizeObserver(() => {
-      const { width: w, height: h } = element.getBoundingClientRect();
+      // SVG userSpaceOnUse uses layout pixels, not the transformed screen box.
+      const w = element.offsetWidth, h = element.offsetHeight;
       if (w >= 2 && h >= 2) setMap({ url: displacementMap(w, h, Math.min(radius, w / 2, h / 2)), w, h });
     });
     observer.observe(element);

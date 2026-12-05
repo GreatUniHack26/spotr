@@ -2,11 +2,12 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import App from '../App';
 import { MotionProvider, useMotion } from '../ui/MotionProvider';
+import { LaunchScreen } from '../ui/LaunchScreen';
 
 export default function RootLayout() {
   return <App><MotionProvider>
     <StatusBar style="light" />
-    <Routes />
+    <LaunchScreen><Routes /></LaunchScreen>
   </MotionProvider></App>;
 }
 
