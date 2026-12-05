@@ -211,6 +211,20 @@ test('a named plan completion takes its name and parses the details after the co
   }
 });
 
+test('time and day qualifiers are not part of a plan title', () => {
+  const initial = turn('Make a one day plan called Original');
+  for (const [qualifier, day] of [['today', 'Day 1'], ['for Monday', 'Monday'], ['for day one', 'Day 1']]) {
+    const reply = turn(`I finished my workout plan called Strength ${qualifier}: bench press 3x8`, initial.draft);
+    assert.equal(reply?.kind, 'save', qualifier);
+    assert.equal(reply.plan.name, 'Strength', qualifier);
+    assert.equal(reply.plan.days[0].name, day, qualifier);
+    assert.equal(reply.plan.days[0].exercises[0].reps, 8);
+  }
+  for (const qualifier of ['yesterday', 'last week', 'this morning', 'earlier', 'two days ago', 'on Monday']) {
+    assert.equal(turn(`I finished my workout plan named Strength ${qualifier}: bench press 3x8`, initial.draft), null, qualifier);
+  }
+});
+
 test('a gerund can introduce the plan object in a draft answer', () => {
   const initial = turn('Make a one day plan called Strength');
   for (const action of ['writing', 'making', 'building', 'putting together']) {
