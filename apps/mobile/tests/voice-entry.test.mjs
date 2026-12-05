@@ -161,6 +161,12 @@ test('an optional wake prefix cannot split a spoken metric into a different valu
     ['twenty', 'twenty-five kilos for eight reps'],
     ['twenty', 'twenty five reps'],
     ['one', 'one point five kilos for eight reps'],
+    ['zero', 'zero point five kilos for eight reps'],
+    ['zero point', 'zero point five kilos for eight reps'],
+    ['zero-point', 'zero-point-five kilos for eight reps'],
+    ['zero point zero', 'zero point zero five kilos for eight reps'],
+    ['zero point five', 'zero point five six kilos for eight reps'],
+    ['one hundred and', 'one hundred and five kilos for eight reps'],
   ]) {
     const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
     const bare = parseCommandResult(spoken, defaultExerciseCatalogue);
@@ -218,5 +224,40 @@ test('an inert assistant name does not prevent an anchored explicit single-set c
       assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent,
         { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } });
     }
+  }
+});
+
+test('a fallback rep count inside an assistant name is not a standalone set prefix', () => {
+  const body = 'log bench press ten reps';
+  for (const wake of ['Coach Eight Reps', 'Orion Eight Reps']) {
+    for (const separator of [', ', ' ']) {
+      const text = `${wake}${separator}${body}`;
+      const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+      const prepared = prepare(spoken, wake);
+      assert.equal(prepared.text, body);
+      assert.deepEqual(prepared.words, spoken.words.slice(3));
+      const parsed = parseCommandResult(prepared, defaultExerciseCatalogue);
+      assert.equal(parsed.intent.kind, 'log');
+      assert.equal(parsed.intent.metrics.reps, 10);
+      assert.match(parsed.intent.exercise.name, /Bench/);
+    }
+  }
+});
+
+test('separated numeric addresses cannot fuse into metrics or block an explicit correction', () => {
+  const prior = { reps: 10, weight: { value: 60, unit: 'kg' } };
+  for (const [wake, body, expected] of [
+    ['one hundred and', 'five kilos for eight reps', { kind: 'log', metrics: { reps: 8, weight: { value: 5, unit: 'kg' } } }],
+    ['twenty', 'five kilos for eight reps', { kind: 'log', metrics: { reps: 8, weight: { value: 5, unit: 'kg' } } }],
+    ['zero', 'actually six reps', { kind: 'correct', metrics: { reps: 6 } }],
+    ['zero point five', 'actually six reps', { kind: 'correct', metrics: { reps: 6 } }],
+    ['zero', 'add one set of eight reps at sixty kilos', { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } }],
+  ]) {
+    const text = `${wake}, ${body}`;
+    const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+    const prepared = prepare(spoken, wake, prior);
+    assert.equal(prepared.text, body);
+    assert.deepEqual(prepared.words, spoken.words.slice(wake.split(' ').length));
+    assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent, expected);
   }
 });
