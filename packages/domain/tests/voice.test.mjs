@@ -115,28 +115,49 @@ test('asks for clarification when there is more than one weight or rep value', (
   }
 });
 
-test('drops warm-up clauses without borrowing their reps, weight, exercise, or confidence', () => {
+test('logs a warm-up mention only when the whole utterance supplies one weight and one rep value', () => {
   const intent = { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } };
+  for (const text of ['After my warm-up I did 60 kg for 8 reps', 'I did 60 kg for 8 reps after my warmup',
+    '60 kg for 8 reps after I warm up', 'I did 60 kg for 8 reps while warming up']) {
+    assert.deepEqual(parse(text)?.intent, intent, text);
+  }
   for (const text of ['60 kg for 8 reps after 2 sets of warmups',
     '60 kg for 8 reps after doing 2 sets of 5 reps as a warm-up',
     '60 kg for 8 reps after 2x5 to warm up', 'warm up with 3 sets then 60 kg for 8 reps',
-    'bench press warmup at 40 kg, 60 kg for 8 reps']) {
+    'bench press warmup at 40 kg, 60 kg for 8 reps',
+    '8 reps after 2 warmup sets of 5 at 40 kg', '8 reps after 2 sets of 5 at 40 kg to warm up',
+    'warm-up 3 sets of 8 on bench press at 60 kg; log 8 reps',
+    'warmup at 40 kg and 5 reps, then log 8 reps', 'warmup 40 kg for 5 and log 8 reps',
+    'actually 8 reps after 3 warm-up sets of 8 reps', 'warmup 40 kg for 5, then actually 8 reps',
+    'actually 3 warm-up sets of 8 reps', 'warmup 2x5, then 3 sets of 8 at 60 kg',
+    'warm-up 40 kg for 5, then 60 kg for 8', '60 kg for eight after two sets of five while warming up',
+    'after my warmup I did one set of 8 at 60 kg', 'after my warmup I did one warm-up set of 8 at 60 kg',
+    '8 reps after a warmup', 'warm up at 60 kg', 'warming up']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
+  assert.deepEqual(parse('After my warm-up I did 60 kg for 8 reps',
+    [1, 1, 1, 1, 1, 98, 1, 1, 96, 1]).confidence, { weight: 98, reps: 96 });
+});
+
+test('never writes when an utterance contains a negation or cancellation', () => {
+  for (const text of ["After my warm-up, don't log 60 kg for 8 reps", 'Do not log 60 kg for 8 reps',
+    'Never mind, 8x60kg', '60 kg for 8 reps, cancel', '8 reps at 60 kg, not actually',
+    'cancel the correction to 60 kg for 8 reps', 'dont log 3x8']) {
+    assert.equal(parseCommandResult({ text }, [bench]), null, text);
+  }
+});
+
+test('interprets multiplication shorthand as reps by weight only when it carries a weight unit', () => {
+  const intent = { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } };
+  for (const text of ['8 × 60 kg', '8x60kg', '8 X sixty kilos', '8x60kg after my warm-up']) {
     assert.deepEqual(parse(text)?.intent, intent, text);
   }
-  for (const text of ['8 reps after 2 warmup sets of 5 at 40 kg', '8 reps after 2 sets of 5 at 40 kg to warm up',
-    'warm-up 3 sets of 8 on bench press at 60 kg; log 8 reps',
-    'warmup at 40 kg and 5 reps, then log 8 reps', 'warmup 40 kg for 5 and log 8 reps']) {
-    assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } }, text);
+  assert.deepEqual(parse('8 × 60 kg', [96, 1, 98, 1]).confidence, { weight: 98, reps: 96 });
+  assert.deepEqual(parse('actually 8x60kg')?.intent, { ...intent, kind: 'correct' });
+  for (const text of ['3x8', '3 × 8', '8x60', '8x60kg after 3x8']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
   }
-  assert.deepEqual(parse('actually 8 reps after 3 warm-up sets of 8 reps')?.intent,
-    { kind: 'correct', metrics: { reps: 8 } });
-  assert.deepEqual(parse('warmup 40 kg for 5, then actually 8 reps')?.intent,
-    { kind: 'correct', metrics: { reps: 8 } });
-  assert.equal(parseCommandResult({ text: 'actually 3 warm-up sets of 8 reps' }, [bench]), null);
-  assert.deepEqual(parseCommandResult({ text: 'warmup 2x5, then 3 sets of 8 at 60 kg' }, [bench]),
-    { multipleSets: true });
-  assert.deepEqual(parse('warm-up 40 kg for 5, then 60 kg for 8',
-    [1, 1, 1, 1, 1, 1, 98, 1, 1, 96]).confidence, { weight: 98, reps: 96 });
 });
 
 test('re-asks rather than converting signed quantities to positive values', () => {
