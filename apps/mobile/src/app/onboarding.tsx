@@ -5,6 +5,7 @@ import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, StyleS
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Waveform, Wordmark } from '../ui/components';
 import { Glass } from '../ui/Glass';
+import { loggingExamples } from '../ui/onboarding';
 import { readVoicePermission, type PermissionKind, type VoicePermission } from '../voice/permissions';
 
 const initialPermission: VoicePermission = { status: 'undetermined', canAskAgain: true };
@@ -23,6 +24,7 @@ export default function Onboarding() {
   const [mic, setMic] = useState<VoicePermission>(initialPermission);
   const [speech, setSpeech] = useState<VoicePermission>(initialPermission);
   const [example, setExample] = useState(false);
+  const preview = loggingExamples[example ? 1 : 0];
   const [notice, setNotice] = useState('');
   const [entry] = useState(() => new Animated.Value(1));
   const kind: PermissionKind | null = step === 4 ? 'microphone' : step === 5 ? 'speech' : null;
@@ -108,11 +110,11 @@ export default function Onboarding() {
         <Glass style={styles.preview}>
           <View style={s.spread}><Text style={s.caption}>Voice</Text><Text style={s.badge}>Example</Text></View>
           <Waveform active />
-          <Text style={s.body}>{example ? '“Switch to squats. 80 kilos for 5.”' : '“Bench press. 60 kilos for 8.”'}</Text>
+          <Text style={s.body}>“{preview.text}”</Text>
           <View style={s.divider} />
-          <Text style={[s.heading, s.accent]}>{example ? 'Barbell Squat' : 'Barbell Bench Press'}</Text>
+          <Text style={[s.heading, s.accent]}>{preview.exercise}</Text>
           <View style={s.spread}><Text style={s.caption}>Set</Text><Text style={s.caption}>Weight</Text><Text style={s.caption}>Reps</Text><Text style={s.caption}>Saved</Text></View>
-          <View style={styles.exampleRow}><Text style={s.body}>1</Text><Text style={[s.body, s.numbers]}>{example ? 80 : 60} kg</Text><Text style={[s.body, s.numbers]}>{example ? 5 : 8}</Text><Text style={s.accent}>✓</Text></View>
+          <View style={styles.exampleRow}><Text style={s.body}>1</Text><Text style={[s.body, s.numbers]}>{preview.weight} kg</Text><Text style={[s.body, s.numbers]}>{preview.reps}</Text><Text style={s.accent}>✓</Text></View>
         </Glass>
         <Button label="Switch exercise in preview" secondary onPress={() => setExample(!example)} />
       </> : step === 3 ? <>
