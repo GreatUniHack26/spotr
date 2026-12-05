@@ -20,7 +20,7 @@ import { useWorkoutNative } from './native/useWorkoutNative';
 import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
 import { duckAudio, mixAudio } from './voice/audioMode';
 import { decideTranscript } from './voice/confidence';
-import { createConversation, isUnexpectedPromptEcho, stripPromptEcho } from './voice/conversation';
+import { createConversation, isLikelyEcho, isUnexpectedPromptEcho, stripPromptEcho } from './voice/conversation';
 import { deleteAudio, getProxyStatus, synthesize, synthesizePhrase, transcribeAudio, understandCommand, warmPhrases, type CloudSettings } from './voice/elevenlabs';
 import { questionText, recentWorkouts, workoutContext } from './voice/understand';
 import {
@@ -64,6 +64,18 @@ function describe(intent: Intent) {
 
 /** An active workout untouched this long is finished when a new one is started. */
 const staleWorkoutMs = 3 * 60 * 60 * 1000;
+
+/** At most two sentences and about 30 words: spoken answers stay short. */
+function shortReply(text: string) {
+  const sentences = text.replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]*/g) ?? [text];
+  let out = '';
+  for (const sentence of sentences.slice(0, 2)) {
+    const next = `${out}${out ? ' ' : ''}${sentence.trim()}`;
+    if (out && next.split(' ').length > 30) break;
+    out = next;
+  }
+  return out.split(' ').slice(0, 40).join(' ');
+}
 
 /** What Spotr says most; cached on disk per voice so it plays without a network round trip. */
 const fixedPhrases: ReadonlySet<string> = new Set([
@@ -130,6 +142,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const latestVoiceHandler = useRef<((result: Transcript) => Promise<void>) | null>(null);
   const speechPrompt = useRef<string | undefined>(undefined);
   const speechRequest = useRef<AbortController | null>(null);
+  /** What Spotr last said and when it should have finished saying it (see acceptConversationSpeech). */
+  const spokenUntil = useRef({ text: '', end: 0 });
   const planDraft = useRef<PlanDraft | null>(null);
   /** When Spotr asked "What are we training today?"; the next voice command may name the day. */
   const awaitingDay = useRef(0);
@@ -341,6 +355,8 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   function speak(text: string, options?: FeedbackSpeechOptions) {
+    // About 2.6 words a second, plus time to fetch and start the clip.
+    spokenUntil.current = { text, end: Date.now() + 1500 + text.split(/\s+/).length * 380 };
     voiceLog('speak', { text: text.slice(0, 60), enabled: feedbackEnabled.current, cloud: !!settings });
     void stopFeedback();
     if (!feedbackEnabled.current) return;
@@ -362,10 +378,12 @@ export function useWorkoutController(openVoice?: () => void) {
     if (echoGuard.current.blocksRecognition()) return false;
     // The mic is ignored while Spotr is talking (no barge-in), so its own voice can never
     // be logged as a set. The prompt-echo check then covers recognition that lags behind.
-    if (feedback.isPlaying() || speechRequest.current) return false;
-    const recentPrompt = feedback.echoPrompt();
+    // isPlaying() goes false when the app is backgrounded even though the audio keeps playing,
+    // so the clip's own state and an estimate of how long the sentence takes are checked too.
+    if (feedback.isPlaying() || speechRequest.current || spoken.playing || Date.now() < spokenUntil.current.end) return false;
+    const recentPrompt = feedback.echoPrompt() ?? (Date.now() < spokenUntil.current.end + 6000 ? spokenUntil.current.text : undefined);
     const awaitingConfirmation = pendingCommand.current?.source === 'voice';
-    if (recentPrompt && isUnexpectedPromptEcho(text, recentPrompt, awaitingConfirmation)) return false;
+    if (recentPrompt && (isUnexpectedPromptEcho(text, recentPrompt, awaitingConfirmation) || isLikelyEcho(text, recentPrompt))) return false;
     if (!isFinal) conversation.partial(text, undefined, () => {});
     return true;
   }
@@ -588,6 +606,8 @@ export function useWorkoutController(openVoice?: () => void) {
       if (source === 'voice') void speak(turn.discardedCommand);
       return;
     }
+    // Coaching questions by voice get Claude, which knows the whole workout and the history.
+    if (turn?.recommendation && source === 'voice' && settings && await claudeCommand(result.text)) return;
     if (turn?.recommendation) {
       const { recommendation } = turn;
       coachFocus.current = recommendation.focus;
@@ -1153,7 +1173,12 @@ export function useWorkoutController(openVoice?: () => void) {
       }
       if (action.type === 'answer') {
         // A coaching answer from Claude: a swap for a busy machine, a weight to try, last time's sets.
-        if (action.reply) { setStatus(action.reply); void speak(action.reply.slice(0, 280)); spoke = true; }
+        if (action.reply) {
+          const said = shortReply(action.reply);
+          setStatus(said);
+          void speak(said);
+          spoke = true;
+        }
         continue;
       }
       if (action.type === 'question') {

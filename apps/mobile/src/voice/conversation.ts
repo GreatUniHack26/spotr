@@ -36,6 +36,24 @@ export function stripPromptEcho(text: string, prompt: string) {
   return best ? parts.slice(best).join(' ') : text.trim();
 }
 
+/**
+ * Spotr's own words picked up by the mic, garbled by recognition ("tea barrow", "35Q"): four or
+ * more words in a row that Spotr just said in the same order. Naming something Spotr suggested
+ * ("seated cable row 50 for 10") isn't a run that long.
+ */
+export function isLikelyEcho(text: string, prompt: string) {
+  const heard = normalizeSpokenNumbers(text);
+  const spoken = normalizeSpokenNumbers(prompt);
+  for (let i = 0; i < heard.length; i++) {
+    for (let j = 0; j < spoken.length; j++) {
+      let run = 0;
+      while (heard[i + run] !== undefined && heard[i + run] === spoken[j + run]) run++;
+      if (run >= 4) return true;
+    }
+  }
+  return false;
+}
+
 export function isUnexpectedPromptEcho(text: string, prompt: string, awaitingConfirmation: boolean) {
   return !(awaitingConfirmation && confirmationReply(text)) && isPromptEcho(text, prompt);
 }

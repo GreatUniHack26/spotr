@@ -92,3 +92,12 @@ test('"Spot" at the start wakes Spotr; "spot me" mid-sentence does not', async (
   assert.equal(afterWakeWordAnywhere({ text: "Spot we're doing pool day" })?.text, "we're doing pool day");
   assert.equal(afterWakeWordAnywhere({ text: 'can you spot me on this' }), null);
 });
+
+test("Spotr's own long answer heard back, even garbled, is recognised as echo", async () => {
+  const { isLikelyEcho } = await import('../src/voice/conversation.ts');
+  const said = 'The lat pulldown machine is taken, so try a seated cable row or a neutral-grip pulldown on another station, around 35 kilos for 8 to 10 reps, matching your T-bar row.';
+  assert.equal(isLikelyEcho('kg for 8 to 10 reps matching your tea barrow I\'m pretty sure', said), true, 'the tail of its own answer, as heard on device');
+  assert.equal(isLikelyEcho('35 kilos for 8 to 10 reps matching your tea bar row', said), true);
+  assert.equal(isLikelyEcho('seated cable row 50 for 10', said), false);
+  assert.equal(isLikelyEcho('bench 80 for 8', 'How many reps?'), false);
+});
