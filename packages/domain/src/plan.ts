@@ -97,10 +97,14 @@ export async function startPlanDay(store: WorkoutStore, events: readonly Workout
   return store.append(clock.uuid(), command(operations, 'template'));
 }
 
-export async function finishWorkout(store: WorkoutStore, events: readonly WorkoutEvent[], now: string, source: Source) {
+export async function finishWorkout(store: WorkoutStore, events: readonly WorkoutEvent[], now: string, source: Source,
+  expectedStreamId?: string) {
   const state = currentWorkout(events);
   if (!state) throw new Error('There is no active workout to finish.');
+  if (expectedStreamId !== undefined && state.streamId !== expectedStreamId) {
+    throw new Error('The active workout changed. Try again.');
+  }
   const { name, notes, started_at, timezone } = state.workout;
   return store.append(state.streamId, command([{ op: 'workout.update', name, notes, started_at, timezone,
-    ended_at: now, status: 'completed' }], source));
+    ended_at: now, status: 'completed' }], source), events.length);
 }

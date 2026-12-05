@@ -264,6 +264,41 @@ test('creates a plan from chat, reopens SQLite, and starts separate workouts fro
   }
 });
 
+test('a concurrent workout start atomically rejects stale completion undo and finish writes', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+    const commands = makeWorkoutCommands(store, clock);
+    await commands.execute(parseCommand({ text: 'bench press, 80 kg for 8' }, defaultExerciseCatalogue).intent,
+      null, 'manual', 'confirmed');
+    const activeSnapshot = await store.listEvents();
+    const active = commands.project(activeSnapshot);
+    const finish = { event_type: 'command', target_event_id: null, payload: { source: 'manual', operations: [
+      { op: 'workout.update', name: active.workout.name, notes: '', started_at: active.workout.started_at,
+        timezone: 'UTC', status: 'completed', ended_at: now() },
+    ] } };
+    await store.append(active.streamId, finish);
+    let next;
+    const interrupted = makeWorkoutCommands({ ...store,
+      async append(stream, body, expectedCount) {
+        // Simulate another tab committing after execute's snapshot, before append's transaction.
+        next = await commands.execute(parseCommand({ text: 'start squat' }, defaultExerciseCatalogue).intent,
+          null, 'manual', 'confirmed');
+        return store.append(stream, body, expectedCount);
+      },
+    }, clock);
+    await assert.rejects(interrupted.execute({ kind: 'undo', target: 'action' }, null, 'manual', 'confirmed'), /data changed/);
+    const events = await store.listEvents();
+    assert.equal(commands.project(events).streamId, next.stream_id);
+    assert.equal(events.filter(event => event.event_type === 'undo').length, 0);
+    await assert.rejects(store.append(active.streamId, finish, events.length - 1), /data changed/);
+    await assert.rejects(finishWorkout(store, events, now(), 'manual', active.streamId), /active workout changed/);
+    await assert.rejects(finishWorkout(store, activeSnapshot, now(), 'manual', active.streamId), /data changed/);
+    assert.equal((await store.listEvents()).length, events.length);
+  } finally { db.close(); }
+});
+
 test('applies the accepted migration, reopens durable data and replays correction, same again and undo', async () => {
   assert.equal(assets.migration, migration);
   const directory = await mkdtemp(join(tmpdir(), 'spotr-sqlite-'));

@@ -8,3 +8,5 @@ export * from './coach.ts';
 export * from './strength.ts';
 export * from './routineImport.ts';
 export * from './routine.ts';
+export * from './profile.ts';
+export * from './strengthStandards.ts';

@@ -1,9 +1,12 @@
 import { createActivationDeviceIdLoader } from './activation';
 import { parsePreferences, type Preferences } from './preferences';
 import { parseSavedWorkingWeights, workingWeightKey, type SavedWorkingWeights } from './workingWeight';
+import { parseProfileSettings, type ProfileSettings } from './profileSettings';
 
 const key = 'spotr.preferences.v1';
 const restKey = 'spotr.rest-timer.v1';
+export const loadProfileSettings = async () => parseProfileSettings(localStorage.getItem('spotr.profile.v1'));
+export const saveProfileSettings = async (value: ProfileSettings) => localStorage.setItem('spotr.profile.v1', JSON.stringify(value));
 export const loadPreferences = async () => parsePreferences(localStorage.getItem(key));
 export const savePreferences = async (value: Preferences) => localStorage.setItem(key, JSON.stringify(value));
 export const loadWorkingWeights = async () => parseSavedWorkingWeights(localStorage.getItem(workingWeightKey));

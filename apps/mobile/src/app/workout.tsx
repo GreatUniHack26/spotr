@@ -41,7 +41,7 @@ export default function WorkoutScreen() {
       </View>)}
     </View>}
     <ExercisePicker />
-    {!!state && <Button label="Finish workout" secondary disabled={app.disabled} onPress={() => { void app.finishWorkout(); }} />}
+    {!!state && <Button label="Finish workout" secondary disabled={app.disabled} onPress={() => { void app.finishWorkout(state.streamId); }} />}
     {!!app.pending && <Button label="Review pending entry in Voice" onPress={() => router.push('/voice')} />}
     <Text style={s.caption} accessibilityLiveRegion="polite">{app.status}</Text>
   </Screen>;
