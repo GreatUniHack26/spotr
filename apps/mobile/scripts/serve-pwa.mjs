@@ -121,7 +121,8 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return response.writeHead(405).end();
-    const name = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
+    const appRoutes = ['/', '/index.html', '/onboarding', '/activity', '/settings'];
+    const name = decodeURIComponent(appRoutes.includes(url.pathname) ? '/index.html' : url.pathname);
     const path = resolve(root, `.${name}`);
     if (!path.startsWith(`${resolve(root)}${sep}`)) return response.writeHead(403).end();
     if (!(await stat(path).catch(() => null))?.isFile()) return response.writeHead(404).end();

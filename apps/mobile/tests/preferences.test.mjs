@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parsePreferences } from '../src/ui/preferences.ts';
+
+test('first run and corrupted preferences never bypass onboarding or opt into cloud voice', () => {
+  for (const value of [null, 'invalid', 'null', '[]', '42', '{"onboarded":"true"}']) {
+    assert.deepEqual(parsePreferences(value), { onboarded: false, feedbackEnabled: true });
+  }
+});
+
+test('completed onboarding and muted feedback survive serialization', () => {
+  const preferences = { onboarded: true, feedbackEnabled: false };
+  assert.deepEqual(parsePreferences(JSON.stringify(preferences)), preferences);
+  assert.deepEqual(parsePreferences('{"onboarded":true}'), { onboarded: true, feedbackEnabled: true });
+});

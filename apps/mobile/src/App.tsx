@@ -5,9 +5,10 @@ import {
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
 import * as Speech from 'expo-speech';
-import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Platform } from 'react-native';
+import { defaultPreferences, type Preferences } from './ui/preferences';
+import { loadPreferences, savePreferences } from './ui/storage';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
 import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
@@ -34,11 +35,13 @@ function describe(intent: Intent) {
     intent.kind === 'log' && intent.exercise ? `for ${intent.exercise.name}` : ''].filter(Boolean).join(' ');
 }
 
-export default function App() {
+function useWorkoutController() {
+  const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [preferenceError, setPreferenceError] = useState('');
   const [workout, setWorkout] = useState<{ store: WorkoutStore; commands: WorkoutCommands } | null>(null);
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
-  const [status, setStatus] = useState('Opening local SQLite…');
+  const [status, setStatus] = useState('Getting your workout ready…');
   const [input, setInput] = useState('');
   const [transcript, setTranscript] = useState('');
   const [parsed, setParsed] = useState<{ command: Parsed; source: InputSource } | null>(null);
@@ -72,6 +75,30 @@ export default function App() {
   const testerToken = token.trim();
   const cloudIssue = cloudVoiceIssue(endpoint, testerToken, proxyStatus);
   const settings: CloudSettings | null = cloud && !cloudIssue ? { endpoint, token: testerToken } : null;
+
+  useEffect(() => {
+    let active = true;
+    void loadPreferences().then(value => { if (active) setPreferences(value); }).catch(() => {
+      if (active) {
+        setPreferences({ ...defaultPreferences });
+        setPreferenceError('Preferences could not be loaded. You can retry saving them.');
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
+  async function updatePreferences(patch: Partial<Preferences>) {
+    const next = { ...(preferences ?? defaultPreferences), ...patch };
+    try {
+      await savePreferences(next);
+      setPreferences(next);
+      setPreferenceError('');
+      return true;
+    } catch {
+      setPreferenceError('Could not save preferences on this device. Please try again.');
+      return false;
+    }
+  }
 
   useEffect(() => {
     void hasLocalRecognition().then(available => { localAvailable.current = available; }).catch(() => {});
@@ -138,6 +165,7 @@ export default function App() {
 
   async function speak(text: string) {
     stopFeedback();
+    if (!preferences?.feedbackEnabled) return;
     const version = feedbackVersion.current;
     if (settings) {
       try {
@@ -203,8 +231,10 @@ export default function App() {
     } else {
       await commit(command, source, decision === 'check_me' ? 'check_me' : 'unreviewed');
       if (decision === 'beep') {
-        await beep.seekTo(0).catch(() => {});
-        beep.play();
+        if (preferences?.feedbackEnabled) {
+          await beep.seekTo(0).catch(() => {});
+          beep.play();
+        }
       } else {
         void speak('Saved. Please check that set.');
       }
@@ -405,95 +435,38 @@ export default function App() {
     }
   }
 
-  const disabled = !commands || phase !== 'idle' || !!pending;
-  return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <StatusBar style="dark" />
-      <Text style={styles.title} accessibilityRole="header">Spotr</Text>
-      <Text style={styles.muted}>Local-first workout voice tester</Text>
-      <View style={styles.card}>
-        <Text style={styles.heading} accessibilityRole="header">Command</Text>
-        <Text style={styles.muted}>{hint}</Text>
-        <Button label={phase === 'recording' ? 'Stop listening' : 'Start listening'} disabled={phase !== 'recording' && disabled}
-          action={() => { void (phase === 'recording' ? stopVoice() : startVoice()); }} />
-        <TextInput style={styles.input} placeholder="Type a workout command" accessibilityLabel="Workout command"
-          value={input} onChangeText={setInput} onSubmitEditing={() => { void submit(); }} editable={!disabled} />
-        <Button label="Run typed command" disabled={disabled || !input.trim()} action={() => { void submit(); }} />
-        <Text style={styles.muted} accessibilityLiveRegion="polite">{status}</Text>
-        {!!transcript && <Text style={styles.body}>Transcript: {transcript}</Text>}
-        {!!parsed && <Text style={styles.body}>Command: {describe(parsed.command.intent)}{confidenceLabel(parsed.source, parsed.command.confidence)}</Text>}
-        {!!pending && <View style={styles.row}>
-          <Button label="Confirm command" action={() => { void accept(); }} />
-          <Button label="Cancel" action={() => { stopFeedback(); setPending(null); setStatus('Command discarded.'); }} />
-        </View>}
-      </View>
-      <View style={styles.card}>
-        <Text style={styles.heading} accessibilityRole="header">Current workout</Text>
-        {!state && <Text style={styles.muted}>No active workout yet.</Text>}
-        {state?.blocks.map(block => <View key={block.id} style={styles.details}>
-          <Text style={styles.body}>{block.exercise_name}{state.activeBlock?.id === block.id ? ' · active' : ''}</Text>
-          {state.sets.filter(set => set.record.block_id === block.id).map(({ record }) => {
-            const { reps, weight } = metricsFor(record);
-            return <Text key={record.id} style={styles.muted}>
-              {reps} reps{weight ? ` × ${weight.value} ${weight.unit}` : ''}{record.review_state === 'check_me' ? ' · check me' : ''}
-            </Text>;
-          })}
-        </View>)}
-      </View>
-      <View style={styles.card}>
-        <Text style={styles.heading} accessibilityRole="header">Event log · {events.length}</Text>
-        {!events.length && <Text style={styles.muted}>No events yet.</Text>}
-        {[...events].reverse().slice(0, 20).map(event => <Text style={styles.muted} key={event.id}>
-          #{event.lamport} {event.event_type === 'command' ? event.payload.operations
-            .map(op => op.op === 'set.put' && op.corrects_event_id ? 'set.correct' : op.op).join(', ') : event.event_type}
-        </Text>)}
-      </View>
-      <View style={styles.card}>
-        <Text style={styles.heading} accessibilityRole="header">Optional ElevenLabs voice</Text>
-        <Text style={styles.muted}>When enabled, supported devices stream microphone audio to ElevenLabs while listening; other devices can upload a recording after push-to-talk. Spoken feedback sends the prompt text. Your workout stays in local SQLite.</Text>
-        <Switch value={cloud} onValueChange={value => { setProxyStatus(null); setCloud(value); }}
-          disabled={phase !== 'idle'} accessibilityLabel="Enable ElevenLabs voice" />
-        {cloud && <Text style={styles.muted} accessibilityLiveRegion="polite">
-          ElevenLabs: {cloudIssue ?? 'Server ready; token will be checked when used.'}
-        </Text>}
-        {cloud && !!endpoint && <TextInput style={styles.input} placeholder="Tester access token" accessibilityLabel="Tester access token"
-          secureTextEntry autoCapitalize="none" autoCorrect={false} value={token} onChangeText={setToken} editable={phase === 'idle'} />}
-        <Text style={styles.body}>Hands-free wake phrase</Text>
-        <Switch value={handsFree} onValueChange={setHandsFree} disabled={phase !== 'idle'}
-          accessibilityLabel="Enable hands-free listening" />
-        <Text style={styles.muted}>Start listening, then say “{wakePhrase}” before each command. Audio is streamed even before the wake phrase; only commands after it are acted on.</Text>
-        <TextInput style={styles.input} value={wakeInput} onChangeText={setWakeInput} maxLength={60}
-          autoCapitalize="none" accessibilityLabel="Wake phrase" editable={phase === 'idle'} />
-        <Button label="Save wake phrase" disabled={phase !== 'idle' || normalizeWakePhrase(wakeInput) === wakePhrase}
-          action={() => {
-            const phrase = normalizeWakePhrase(wakeInput);
-            void saveWakePhrase(phrase).then(() => {
-              setWakePhrase(phrase);
-              setWakeInput(phrase);
-            }).catch(error => setStatus(message(error)));
-          }} />
-      </View>
-    </ScrollView>
-  );
+  return {
+    state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
+    parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
+    preferences, preferenceError, updatePreferences,
+    disabled: !commands || phase !== 'idle' || !!pending,
+    voiceDisabled: !commands || (phase !== 'idle' && phase !== 'recording') || !!pending,
+    cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,
+    setCloud(value: boolean) { setProxyStatus(null); setCloud(value); },
+    toggleFeedback() {
+      stopFeedback();
+      beep.pause();
+      void updatePreferences({ feedbackEnabled: !preferences?.feedbackEnabled });
+    },
+    async saveWake() {
+      const phrase = normalizeWakePhrase(wakeInput);
+      try { await saveWakePhrase(phrase); setWakePhrase(phrase); setWakeInput(phrase); setStatus('Wake phrase saved.'); }
+      catch (error) { setStatus(message(error)); }
+    },
+    submit, accept, startVoice, stopVoice,
+    cancel() { stopFeedback(); setPending(null); setStatus('Command discarded.'); },
+  };
 }
 
-function Button({ label, action, disabled = false }: { label: string; action: () => void; disabled?: boolean }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={action}
-    style={[styles.button, disabled && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
+const WorkoutContext = createContext<ReturnType<typeof useWorkoutController> | null>(null);
+
+export default function App({ children }: { children: ReactNode }) {
+  const controller = useWorkoutController();
+  return <WorkoutContext.Provider value={controller}>{children}</WorkoutContext.Provider>;
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f6f7f9' },
-  content: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 62, paddingBottom: 36, gap: 14 },
-  title: { fontSize: 38, fontWeight: '800', color: '#142539' },
-  heading: { fontSize: 19, fontWeight: '700', color: '#142539' },
-  body: { fontSize: 16, color: '#142539' },
-  muted: { fontSize: 15, color: '#425268', lineHeight: 21 },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, gap: 10 },
-  row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  details: { gap: 4 },
-  input: { minHeight: 46, padding: 10, borderColor: '#78889c', borderWidth: 1, borderRadius: 8, color: '#142539' },
-  button: { minHeight: 44, padding: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: '#104b75' },
-  disabled: { opacity: 0.48 },
-  buttonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
-});
+export function useWorkout() {
+  const value = useContext(WorkoutContext);
+  if (!value) throw new Error('Workout screens must be inside the app provider.');
+  return value;
+}
