@@ -2,7 +2,8 @@ import { defaultExerciseCatalogue, plannedReps, type Exercise, type Projection, 
 import { exerciseNameKey, exerciseNameMatches, searchExercises } from '@spotr/domain/exerciseLookup';
 import type { CustomEquipment } from '@spotr/domain/loadGuidance';
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Animated, FlatList, Modal, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, FlatList, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useWorkout } from '../App';
 import { openStore } from '../data';
 import { Button, colors, s } from './components';
@@ -11,6 +12,7 @@ import { surfaces } from './surfaces';
 import { MotionEntry, MotionPressable as Pressable } from './motion';
 import { createSetDraft, presentSetDraft, setDraftMetrics } from './setDraft';
 import { EquipmentOptions, ExerciseLabel } from './ExerciseLabel';
+import { ControlIcon } from './ControlIcon';
 import { ExerciseRestPicker } from './ExerciseRestPicker';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
@@ -162,9 +164,11 @@ export function ExercisePicker({ label, onSelected }: { label?: string; onSelect
     <Button label={label ?? (app.state?.activeBlock ? 'Switch exercise  +' : 'Choose an exercise  +')} secondary disabled={app.disabled}
       onPress={() => { setQuery(''); setError(''); setReady(false); setCreating(false); setEquipment('unknown'); setOpen(true); }} />
     <Modal visible={open} animationType="fade" transparent onRequestClose={() => setOpen(false)}>
-      <View style={styles.backdrop}><View accessibilityViewIsModal style={styles.sheet}>
-        <View style={s.spread}><Text style={s.heading}>{creating ? 'Create exercise' : 'Choose an exercise'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close exercise picker" onPress={() => setOpen(false)} style={styles.dismiss}><Text style={s.body}>✕</Text></Pressable></View>
-        {creating ? <>
+      <SafeAreaProvider>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalViewport}>
+      <SafeAreaView style={styles.backdrop}><View accessibilityViewIsModal style={styles.sheet}>
+        <View style={s.spread}><Text accessibilityRole="header" style={[s.body, styles.pickerTitle]}>{creating ? 'New exercise' : 'Exercises'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close exercise picker" onPress={() => setOpen(false)} style={styles.dismiss}><ControlIcon name="close" /></Pressable></View>
+        {creating ? <ScrollView style={styles.pickerContent} contentContainerStyle={styles.createForm} keyboardShouldPersistTaps="handled">
           <Text style={s.body}>{name}</Text>
           <View style={{ gap: 8 }}>
             <Text style={s.caption}>Equipment</Text>
@@ -172,16 +176,18 @@ export function ExercisePicker({ label, onSelected }: { label?: string; onSelect
           </View>
           <Button label="Create exercise" onPress={() => { void create(); }} disabled={disabled} />
           <Button label="Back to search" secondary disabled={saving} onPress={() => setCreating(false)} />
-        </> : <>
-          <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Search exercises" placeholder="Search exercises" placeholderTextColor={colors.quiet} style={s.input} autoCorrect={false} maxLength={100} />
-          {canCreate && <Button label={`Create exercise: ${name}`} disabled={disabled} secondary onPress={() => setCreating(true)} />}
-          <FlatList data={results} keyExtractor={exercise => exercise.id} keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}
+        </ScrollView> : <>
+          <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Search exercises" placeholder="Search" placeholderTextColor={colors.quiet} style={s.input} autoCorrect={false} maxLength={100} />
+          <FlatList data={results} keyExtractor={exercise => exercise.id} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" style={styles.pickerContent}
             renderItem={({ item: exercise }) => <View style={styles.option}><ExerciseLabel id={exercise.id} name={exercise.name}
               disabled={disabled} onSelect={() => { void select(exercise); }} /></View>}
-            ListEmptyComponent={<Text style={s.muted}>No matching exercises.</Text>} />
+            ListEmptyComponent={<Text style={s.muted}>No matching exercises.</Text>}
+            ListFooterComponent={canCreate ? <View style={styles.createAction}><Button label="Create new exercise" disabled={disabled} secondary onPress={() => setCreating(true)} /></View> : undefined} />
         </>}
         {!!error && <Text style={s.caption} accessibilityLiveRegion="polite">{error}</Text>}
-      </View></View>
+      </View></SafeAreaView>
+      </KeyboardAvoidingView>
+      </SafeAreaProvider>
     </Modal>
   </>;
 }
@@ -213,8 +219,13 @@ const styles = StyleSheet.create({
   unit: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   saveSet: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
   addSet: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
-  backdrop: { flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.8)' },
-  sheet: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: 24, gap: 18, backgroundColor: '#111113', borderWidth: 1, borderColor: '#454549', borderRadius: 28 },
+  modalViewport: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)' },
+  backdrop: { flex: 1, padding: 12 },
+  sheet: { flex: 1, minHeight: 0, width: '100%', maxWidth: 480, alignSelf: 'center', padding: 16, gap: 12, backgroundColor: '#111113', borderWidth: 1, borderColor: '#454549', borderRadius: 24 },
+  pickerTitle: { flex: 1, minWidth: 0, fontSize: 17, fontWeight: '700' },
+  pickerContent: { flex: 1, minHeight: 0 },
+  createForm: { gap: 12, paddingBottom: 12 },
+  createAction: { paddingVertical: 12 },
   option: { borderBottomWidth: 1, borderColor: colors.line },
-  dismiss: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  dismiss: { width: 48, height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
 });
