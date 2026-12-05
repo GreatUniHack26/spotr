@@ -135,6 +135,16 @@ test('a weighted multi-set report never becomes a draft exercise', () => {
   assert.equal(turn('3 sets of 8 reps', initial.draft)?.kind, 'save');
 });
 
+test('finishing a routine on a day is a report, not finishing a plan for that day', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const time of ['on Monday', 'at noon', 'yesterday', '']) {
+    assert.equal(turn(`I finished my routine ${time}: bench 3x8`, initial.draft), null, time);
+  }
+  for (const answer of ['I finished making my routine on Monday: bench 3x8', 'I finished my routine for Monday: bench 3x8']) {
+    assert.equal(turn(answer, initial.draft)?.kind, 'save', answer);
+  }
+});
+
 test('an explicit workout plan for a named day fills the draft', () => {
   const initial = turn('Make a one day plan called Strength');
   const reply = turn('I finished my workout plan for Monday: bench press 3x8', initial.draft);
