@@ -176,7 +176,8 @@ test('isolates a permanently rejected exercise, syncs unrelated writes and still
     assert.equal(sender.getStatus().pendingCount, 0);
     assert.equal(rejectedRequests, 2);
     assert.equal(pullCount, 1);
-    assert.deepEqual(await db.getFirstAsync('SELECT synced_at, last_error FROM sync_exercise_outbox WHERE exercise_id = ?', [rejectedExercise.id]), {
+    const rejected = await db.getFirstAsync('SELECT synced_at, last_error FROM sync_exercise_outbox WHERE exercise_id = ?', [rejectedExercise.id]);
+    assert.deepEqual({ ...rejected }, {
       synced_at: null, last_error: 'Sync server returned HTTP 422.',
     });
     assert.equal((await store.listImportedRoutines())[0].name, 'Imported');

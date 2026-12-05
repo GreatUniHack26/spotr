@@ -13,7 +13,14 @@ from jsonschema import Draft202012Validator
 from psycopg import Connection, IntegrityError, connect
 from psycopg.rows import DictRow, dict_row
 from psycopg.types.json import Jsonb
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+)
 
 MAX_BATCH = 100
 MAX_CLOCK = 9_007_199_254_740_991
