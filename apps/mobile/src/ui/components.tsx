@@ -25,7 +25,9 @@ export function Button({ label, onPress, disabled = false, secondary = false, ac
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
   accessibilityState?: Pick<AccessibilityState, 'busy' | 'expanded' | 'selected'>;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, ...accessibilityState }} disabled={disabled} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, ...accessibilityState }}
+    aria-busy={accessibilityState?.busy} aria-pressed={Platform.OS === 'web' ? accessibilityState?.selected : undefined}
+    disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.button, secondary && s.secondaryButton, pressed && s.pressed, disabled && s.disabled]}>
     <Text style={[s.buttonText, secondary && s.secondaryButtonText]}>{label}</Text>
   </Pressable>;
