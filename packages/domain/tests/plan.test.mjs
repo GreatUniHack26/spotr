@@ -123,6 +123,20 @@ test('finishing a plan for a named day fills the draft instead of logging a set'
   assert.deepEqual(day.exercises.map(({ exercise, sets, reps }) => [exercise.name, sets, reps]), [['Barbell Bench Press - Medium Grip', 3, 8]]);
 });
 
+test('questions never start the saved plan', () => {
+  for (const text of [
+    'What exercises do I have in my training split?',
+    'Which day should I start in my plan',
+    'How do I start my plan',
+    'When should I start my plan',
+    'Why start my plan',
+    'Do I start my plan',
+    'Does this start my plan',
+    'Start my plan?',
+  ]) assert.equal(planAction(text), null, text);
+  assert.equal(planAction('Start my training split')?.kind, 'start');
+});
+
 test('reporting a routine performed on a named day never completes an open plan', () => {
   const initial = turn('Make a one day plan called Strength');
   assert.equal(turn('I performed my routine on Monday: bench press 3 sets of 8 reps', initial.draft), null);
@@ -152,6 +166,15 @@ test('finished routines for split days fill the draft, not reports on those days
     assert.equal(reply?.kind, 'save', day);
     assert.equal(reply.plan.days[0].name, day.replace(/ day$/, ''));
     assert.equal(turn(`I finished my routine on ${day}: bench 3x8`, initial.draft), null, day);
+  }
+});
+
+test('completion reports on a day leave the draft alone for every plan noun', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const noun of ['routine', 'workout plan', 'program', 'workout split', 'training split', 'PPL split', 'upper/lower split']) {
+    assert.equal(turn(`I finished my ${noun} on Monday: bench 3x8`, initial.draft), null, noun);
+    assert.equal(turn(`I completed my ${noun} at noon: bench 3x8`, initial.draft), null, noun);
+    assert.equal(turn(`I finished my ${noun} for Monday: bench 3x8`, initial.draft)?.kind, 'save', noun);
   }
 });
 
@@ -234,6 +257,18 @@ test('when a logging verb acts on a plan itself, it requests a draft rather than
     assert.equal(finished?.kind, 'save', request);
     assert.equal(finished.plan.days[0].name, 'Monday', request);
     assert.equal(finished.plan.days[0].exercises[0].reps, 8, request);
+  }
+});
+
+test('recording plan results, history, log, or progress logs a set without replacing the draft', () => {
+  const initial = turn('Make a one day plan called Strength');
+  for (const noun of ['results', 'history', 'log', 'progress']) {
+    const text = `Record my workout plan ${noun}: bench press for 8 reps`;
+    assert.equal(turn(text), null, text);
+    assert.equal(turn(text, initial.draft), null, text);
+    const command = parseCommand({ text }, defaultExerciseCatalogue);
+    assert.equal(command?.intent.kind, 'log', text);
+    assert.equal(command.intent.metrics.reps, 8, text);
   }
 });
 
