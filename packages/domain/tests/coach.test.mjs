@@ -4,7 +4,7 @@ import test from 'node:test';
 import { buildCoachHistory, coachRequest, coachTarget, coachTargetText, currentWorkout,
   defaultExerciseCatalogue, estimatedOneRepMax, finishWorkout, makeWorkoutCommands, oneRepMaxEstimates,
   parseCommand, parseWorkingWeight, percentOneRepMax, repsAtLoad, rpeToRir, savedPlans, savePlan, startPlanDay,
-  workingWeightText } from '@spotr/domain';
+  workingWeightText, workingWeightTooHigh } from '@spotr/domain';
 
 const catalogue = defaultExerciseCatalogue;
 const exercise = name => {
@@ -183,4 +183,17 @@ test('switching to a named exercise with a number does not select a weight', () 
   assert.equal(parseCommand({ text }, catalogue).intent.exercise.name, "Landmine 180's");
   assert.equal(parseWorkingWeight('switch to Level 25 kg', 'kg'), undefined);
   assert.deepEqual(parseWorkingWeight('switch to twenty-five kilos', 'lb')?.weight, { value: 25, unit: 'kg' });
+});
+
+test('rejects extreme working weights with or without comparable history', async () => {
+  const f = fixture();
+  const press = exercise('leg press');
+  const extreme = parseWorkingWeight('moving up to 9999kg', 'kg');
+  assert.equal(workingWeightTooHigh(press, extreme, buildCoachHistory([])), true);
+  assert.equal(workingWeightTooHigh(press, parseWorkingWeight('moving up to 3000 lbs', 'kg'), buildCoachHistory([])), true);
+  await f.run('start leg press');
+  await f.run('55 kg for 8');
+  const history = buildCoachHistory(f.events);
+  assert.equal(workingWeightTooHigh(press, parseWorkingWeight('moving up to 230 lbs', 'kg'), history), true);
+  assert.equal(workingWeightTooHigh(press, parseWorkingWeight('moving up to 60 kg', 'kg'), history), false);
 });

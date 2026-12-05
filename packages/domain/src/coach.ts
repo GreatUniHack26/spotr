@@ -150,17 +150,28 @@ export function parseWorkingWeight(text: string, unit: Unit, hasLastSet = false)
   return weight ? { weight, rir } : undefined;
 }
 
-export function workingWeightText(exercise: TargetExercise, request: WorkingWeight, history: CoachHistory, unit: Unit) {
-  const value = convert(request.weight, unit);
-  const label = `${Number(value.toFixed(2))} ${unit}`;
+function recentOneRepMax(exercise: TargetExercise, history: CoachHistory, unit: Unit) {
   const sets = history.get(exercise.id) ?? [];
   const estimates = exercise.category === 'strength' && exercise.repBased !== false && !/\bassisted\b/i.test(exercise.name)
     ? sets.map(session => session.metrics.flatMap(set => {
       const estimate = set.weight && estimatedOneRepMax(convert(set.weight, unit), set.reps, set.rir);
       return estimate === undefined ? [] : [estimate];
     })).find(session => session.length) : undefined;
-  if (!estimates) return `Working weight: ${label}. No comparable sets yet; start with comfortable reps.`;
-  const reps = repsAtLoad(value, Math.max(...estimates), request.rir);
+  return estimates ? Math.max(...estimates) : undefined;
+}
+
+export function workingWeightTooHigh(exercise: TargetExercise, request: WorkingWeight, history: CoachHistory) {
+  const value = convert(request.weight, 'kg');
+  const estimate = recentOneRepMax(exercise, history, 'kg');
+  return value > 1000 || (estimate !== undefined && value > estimate * 1.25);
+}
+
+export function workingWeightText(exercise: TargetExercise, request: WorkingWeight, history: CoachHistory, unit: Unit) {
+  const value = convert(request.weight, unit);
+  const label = `${Number(value.toFixed(2))} ${unit}`;
+  const estimate = recentOneRepMax(exercise, history, unit);
+  if (estimate === undefined) return `Working weight: ${label}. No comparable sets yet; start with comfortable reps.`;
+  const reps = repsAtLoad(value, estimate, request.rir);
   if (reps === undefined || reps < 3) return `Working weight: ${label}. Try a lighter load for at least 3 controlled reps.`;
   return `Working weight: ${label}. Aim for ${reps} reps with about ${request.rir} in reserve.`;
 }

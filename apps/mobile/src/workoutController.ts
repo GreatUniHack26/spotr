@@ -1,7 +1,7 @@
 import {
   decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
   finishWorkout, nextPlanDay, planAction, planConversation, savedPlans, savePlan, startPlanDay,
-  buildCoachHistory, coachRequest, coachTargetText, parseWorkingWeight, workingWeightText,
+  buildCoachHistory, coachRequest, coachTargetText, parseWorkingWeight, workingWeightText, workingWeightTooHigh,
   type Exercise, type Intent, type Parsed, type PlanDraft, type Projection, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore, type WorkingWeight,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
@@ -91,11 +91,13 @@ export function useWorkoutController(openVoice?: () => void) {
   const workingWeight = savedWorkingWeight?.blockId === state?.activeBlock?.id ? savedWorkingWeight : null;
   const coachHistory = useMemo(() => buildCoachHistory(events, streamId), [events, streamId]);
   const currentHistory = useMemo(() => workingWeight ? buildCoachHistory(events) : coachHistory, [workingWeight, events, coachHistory]);
+  const exerciseFor = (block: NonNullable<Projection['activeBlock']>) =>
+    exercises.find(candidate => candidate.id === block.exercise_id) ??
+      { id: block.exercise_id, name: block.exercise_name, category: block.category };
   const targetText = (projection: Projection | null, history = coachHistory, selectedWeight?: WorkingWeight) => {
     const block = projection?.activeBlock;
     if (!block) return '';
-    const exercise = exercises.find(candidate => candidate.id === block.exercise_id) ??
-      { id: block.exercise_id, name: block.exercise_name, category: block.category };
+    const exercise = exerciseFor(block);
     return selectedWeight ? workingWeightText(exercise, selectedWeight, history, weightUnit) : coachTargetText(exercise, history, weightUnit);
   };
   const activeTarget = targetText(state, currentHistory, workingWeight ?? undefined);
@@ -321,10 +323,15 @@ export function useWorkoutController(openVoice?: () => void) {
       const block = state?.activeBlock;
       let reply = 'Start an exercise before setting its working weight.';
       if (block && block.category === 'strength' && state.lastCommandId) {
-        const next = recordWorkingWeight({ ...newWeight, blockId: block.id }, workingWeight, state.lastCommandId);
-        await saveWorkingWeight(next);
-        setSavedWorkingWeight(next);
-        reply = targetText(state, buildCoachHistory(events), newWeight);
+        const history = buildCoachHistory(events);
+        if (workingWeightTooHigh(exerciseFor(block), newWeight, history)) {
+          reply = 'That load is unusually high. Your working weight is unchanged. Check the number and units.';
+        } else {
+          const next = recordWorkingWeight({ ...newWeight, blockId: block.id }, workingWeight, state.lastCommandId);
+          await saveWorkingWeight(next);
+          setSavedWorkingWeight(next);
+          reply = targetText(state, history, newWeight);
+        }
       } else if (block) {
         reply = 'Working weights are only available for strength exercises.';
       }
