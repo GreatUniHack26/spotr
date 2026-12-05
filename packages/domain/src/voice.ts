@@ -27,11 +27,11 @@ const unitNames: Record<string, Unit> = {
 };
 
 function tokens(text: string): string[] {
-  return text.toLowerCase().match(/-?\d+(?:\.\d+)?|[a-z]+/g) ?? [];
+  return text.toLowerCase().match(/-?(?:\d*\.)?\d+|[a-z]+/g) ?? [];
 }
 
 function number(words: string[]): number | null {
-  if (words.length === 1 && /^\d+(?:\.\d+)?$/.test(words[0])) {
+  if (words.length === 1 && /^(?:\d*\.)?\d+$/.test(words[0])) {
     const value = Number(words[0]);
     return value <= Number.MAX_SAFE_INTEGER ? value : null;
   }

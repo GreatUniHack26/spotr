@@ -34,3 +34,14 @@ test('gates threshold boundaries, unknown confidence, and implausible changes', 
   assert.equal(decide(scored(99), { reps: 2, weight: { value: 100, unit: 'kg' } }), 'confirm');
   assert.equal(decide(parse('101 kg for 8', [99, 99, 99, 99])), 'confirm');
 });
+
+test('preserves fractional weight and its confidence, with or without a leading zero', () => {
+  for (const [weight, value] of [['.5', 0.5], ['2.5', 2.5]]) {
+    const result = parse(`${weight} kg for 8`, [98, 2, 15, 94]);
+    assert.deepEqual(result.intent.metrics, { reps: 8, weight: { value, unit: 'kg' } });
+    assert.deepEqual(result.confidence, { reps: 94, weight: 98 });
+  }
+  assert.equal(parse('-.5 kg for 8'), null);
+  assert.equal(parse('2 kg for .5'), null);
+  assert.equal(parse('two point five kg for eight').intent.metrics.weight.value, 2.5);
+});
