@@ -11,8 +11,13 @@ export function canFinishWhileListening(phase: 'idle' | 'starting' | 'recording'
   return phase === 'idle' || (phase === 'recording' && handsFreeListening);
 }
 
-export function voiceCaptureFallback(realtimeAvailable: boolean, automatic: boolean, localAvailable: boolean) {
-  return realtimeAvailable && !localAvailable ? 'cloud-listening' : automatic ? 'manual-only' : 'push-to-talk';
+/**
+ * What to do when on-device wake listening can't start. Hands-free never falls back to
+ * cloud wake listening: that would stream every word to ElevenLabs before "Hey Spotr".
+ * Cloud speech is only used after the user has asked for it (push-to-talk).
+ */
+export function voiceCaptureFallback(automatic: boolean) {
+  return automatic ? 'manual-only' : 'push-to-talk';
 }
 
 /** Only explicit, whole-utterance answers can resolve a pending save. */

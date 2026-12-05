@@ -8,54 +8,44 @@ test('prompt echo matches both spoken and transcribed number formats', () => {
   assert.equal(isPromptEcho('9 reps', 'Aim for eight reps.'), false);
 });
 
-test('an exact pending confirmation can interrupt a prompt that mentions the reply', t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const prompt = 'Say confirm to save, or discard to cancel.';
-  const conversation = createConversation(() => {});
-  conversation.final({ text: 'hey spotr' }, 'hey spotr');
-  let stopped = false;
-  assert.equal(isUnexpectedPromptEcho('confirm', prompt, false), true);
-  assert.equal(isUnexpectedPromptEcho('say confirm', prompt, true), true);
-  assert.equal(isUnexpectedPromptEcho('confirm', prompt, true), false);
-  assert.equal(conversation.partial('confirm', prompt, () => { stopped = true; }, true), true);
-  assert.equal(stopped, true);
-});
-
-test('hands-free conversation dispatches follow-ups, times out after silence, and supports explicit end', t => {
+test('a wake-phrase command is handled once; background talk afterwards is ignored', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const changes = [];
   const conversation = createConversation(active => changes.push(active));
   const say = text => conversation.final({ text }, 'hey spotr');
   assert.equal(say('log 6 reps'), null);
   assert.equal(say('Hey, spotter!'), null);
-  assert.equal(say('log 6 reps')?.text, 'log 6 reps');
-  t.mock.timers.tick(19_900);
-  conversation.partial('yes', undefined, () => assert.fail());
-  t.mock.timers.tick(19_900);
-  assert.equal(conversation.isActive(), true);
-  t.mock.timers.tick(100);
-  assert.equal(say('yes'), null);
   assert.equal(say('Hey sporter, log 6 reps')?.text, 'log 6 reps');
-  assert.equal(say("that's all"), null);
-  assert.equal(say('same again'), null);
-  assert.deepEqual(changes, [true, false, true, false]);
+  assert.equal(conversation.isActive(), false);
+  assert.equal(say('same again'), null, 'no follow-up without the wake phrase or a question');
+  assert.equal(say('hey spotr same again')?.text, 'same again');
+  assert.deepEqual(changes, []);
 });
 
-test('prompt fragments do not stop speech or keep a conversation alive; real replies do', t => {
+test('after Spotr asks a question the answer needs no wake phrase, once, within the reply window', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const conversation = createConversation(() => {});
-  const prompt = 'Confirm: Log 6 reps?';
-  let interruptions = 0;
-  const partial = text => conversation.partial(text, prompt, () => interruptions++);
-  conversation.final({ text: 'hey spotr' }, 'hey spotr');
-  t.mock.timers.tick(19_000);
-  assert.equal(partial('log 6 r'), false);
-  assert.equal(isPromptEcho('CONFIRM, log 6 reps!', prompt), true);
-  assert.equal(partial('!!!'), false);
-  t.mock.timers.tick(1000);
+  const changes = [];
+  const conversation = createConversation(active => changes.push(active));
+  const say = text => conversation.final({ text }, 'hey spotr');
+  conversation.expectReply();
+  assert.equal(say('eight')?.text, 'eight');
+  assert.equal(say('and another'), null, 'the window closes after the answer');
+  conversation.expectReply();
+  t.mock.timers.tick(11_900);
+  conversation.partial('ten', undefined, () => assert.fail('nothing is speaking'));
+  t.mock.timers.tick(11_900);
+  assert.equal(conversation.isActive(), true, 'speech keeps the window open');
+  t.mock.timers.tick(100);
   assert.equal(conversation.isActive(), false);
-  conversation.final({ text: 'hey spotr' }, 'hey spotr');
-  assert.equal(partial('no, that was 7'), true);
-  assert.equal(interruptions, 1);
-  assert.equal(conversation.final({ text: 'no, that was 7' }, 'hey spotr')?.text, 'no, that was 7');
+  assert.equal(say('ten'), null);
+  conversation.expectReply();
+  assert.equal(say("that's all"), null, 'an end phrase is not a command');
+  assert.deepEqual(changes, [true, false, true, false, true, false]);
+});
+
+test('an exact confirmation reply is not mistaken for an echo of the prompt that mentions it', () => {
+  const prompt = 'Say confirm to save, or discard to cancel.';
+  assert.equal(isUnexpectedPromptEcho('confirm', prompt, false), true);
+  assert.equal(isUnexpectedPromptEcho('say confirm', prompt, true), true);
+  assert.equal(isUnexpectedPromptEcho('confirm', prompt, true), false);
 });

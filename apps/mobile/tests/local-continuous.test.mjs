@@ -107,7 +107,7 @@ test('only final, wake-gated commands are emitted, using the same tolerant match
   assert.deepEqual(shown, commands);
 });
 
-test('iOS hands-free uses voice processing and keeps the conversation across recognition restarts', async t => {
+test('iOS hands-free uses voice processing and keeps a reply window across recognition restarts', async t => {
   const conversation = createConversation(() => {});
   const keyterms = ['hey spotr', 'bench press', 'four'];
   const { commands } = await start(t, { keyterms, conversation: {
@@ -118,6 +118,7 @@ test('iOS hands-free uses voice processing and keeps the conversation across rec
   assert.equal(calls.started[0].iosCategory.mode, 'voiceChat');
   assert.deepEqual(calls.started[0].contextualStrings, keyterms);
   say('hey spot her log six reps');
+  conversation.expectReply(); // Spotr asked a follow-up question.
   emit('end');
   t.mock.timers.tick(1);
   say('same again');

@@ -27,17 +27,16 @@ import {
   type FeedbackSpeechOptions, type VoiceFeedback,
 } from './voice/feedback';
 import { realtimeKeyterms } from './voice/keyterms';
-import { hasLocalRecognition, localRecognizer } from './voice/local';
+import { localRecognizer } from './voice/local';
 import { createLocalContinuousRecognizer } from './voice/local-continuous';
-import { supportsPcm } from './voice/mic';
 import { readVoicePermission } from './voice/permissions';
 import { cloudVoiceIssue, confidenceLabel, type InputSource, type ProxyStatus } from './voice/presentation';
 import { FallbackRecognizer, type Capture } from './voice/recognizer';
-import { startRealtime, voiceSilenceMs, type RealtimeSession } from './voice/realtime';
+import { voiceSilenceMs, type RealtimeSession } from './voice/realtime';
 import { allowRecordingHaptics } from './voice/recordingHaptics';
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
-import { canFinishWhileListening, confirmationReply, shouldAutoListen, shouldRenewSession, voiceCaptureFallback } from './voice/session';
+import { canFinishWhileListening, confirmationReply, shouldAutoListen, voiceCaptureFallback } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
 import { commandDiscarded, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
@@ -316,6 +315,8 @@ export function useWorkoutController(openVoice?: () => void) {
     void stopFeedback();
     if (!feedbackEnabled.current) return;
     speechPrompt.current = text;
+    // A question opens a short window for the answer without "Hey Spotr".
+    if (/\?\s*$/.test(text)) conversation.expectReply();
     const request = new AbortController();
     speechRequest.current = request;
     const timeout = setTimeout(() => request.abort(), 12_000);
@@ -327,16 +328,14 @@ export function useWorkoutController(openVoice?: () => void) {
     });
   }
 
-  function isFeedbackPlaying() { return feedback.isPlaying() || echoGuard.current.blocksRecognition(); }
-
   function acceptConversationSpeech(text: string, isFinal: boolean) {
     if (echoGuard.current.blocksRecognition()) return false;
+    // The mic is ignored while Spotr is talking (no barge-in), so its own voice can never
+    // be logged as a set. The prompt-echo check then covers recognition that lags behind.
+    if (feedback.isPlaying() || speechRequest.current) return false;
     const recentPrompt = feedback.echoPrompt();
     const awaitingConfirmation = pendingCommand.current?.source === 'voice';
     if (recentPrompt && isUnexpectedPromptEcho(text, recentPrompt, awaitingConfirmation)) return false;
-    if (feedback.isPlaying() || speechRequest.current) {
-      return conversation.partial(text, speechPrompt.current, () => { void stopFeedback(); }, awaitingConfirmation);
-    }
     if (!isFinal) conversation.partial(text, undefined, () => {});
     return true;
   }
@@ -665,71 +664,6 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  async function listenRealtime(cloudSettings: CloudSettings, generation: number, continuous: boolean) {
-    let received = false;
-    const connectedAt = Date.now();
-    const session = await startRealtime(cloudSettings, {
-      continuous,
-      isFeedbackPlaying: continuous ? () => echoGuard.current.blocksRecognition() : undefined,
-      keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
-      signal: voiceAbort.current?.signal,
-      onLevel(level) { realtimeLevel.current = level; },
-      onPartial(text) {
-        if (generation !== voiceGeneration.current) return;
-        if (continuous && !acceptConversationSpeech(text, false)) return;
-        if (!continuous || conversation.isActive() || afterWakePhrase({ text }, wakePhrase)) setTranscript(text);
-      },
-      onFinal(result) {
-        if (generation !== voiceGeneration.current) return;
-        if (continuous ? !acceptConversationSpeech(result.text, true) : isFeedbackPlaying()) return;
-        if (continuous && busy.current) return;
-        const command = continuous ? conversation.final(result, wakePhrase) : result;
-        if (!command) return;
-        received = true;
-        busy.current = true;
-        if (!continuous) setPhase('busy');
-        void latestVoiceHandler.current?.(command).catch(error => setStatus(message(error))).finally(() => {
-          if (generation !== voiceGeneration.current) return;
-          busy.current = false;
-          if (!continuous) setPhase('idle');
-        });
-      },
-      onEnd(error) {
-        if (generation !== voiceGeneration.current) return;
-        realtime.current = null;
-        if (shouldRenewSession(error, continuous, connectedAt) && !voiceAbort.current?.signal.aborted) {
-          busy.current = true;
-          setPhase('starting');
-          setStatus('Renewing hands-free listening…');
-          void listenRealtime(cloudSettings, generation, true).catch(error => {
-            if (generation !== voiceGeneration.current) return;
-            tone.release();
-            setListeningSessionStarted(false);
-            setCloudWakeListening(false);
-            conversation.close();
-            busy.current = false;
-            setPhase('idle');
-            setStatus(message(error));
-          });
-          return;
-        }
-        setListeningSessionStarted(false);
-        setCloudWakeListening(false);
-        conversation.close();
-        if (continuous) tone.release();
-        if (!continuous && received) return;
-        busy.current = false;
-        setPhase('idle');
-        setStatus(error ? error.message : continuous ? 'Hands-free listening stopped.' : 'No speech recognized. Try again or type a command.');
-      },
-    });
-    if (generation !== voiceGeneration.current) { await session.stop(true); return; }
-    realtime.current = session;
-    setPhase('recording');
-    if (continuous) busy.current = false;
-    setStatus(continuous ? `ElevenLabs is streaming microphone audio while listening for “${wakePhrase}”.` : 'Listening… pauses end the command.');
-  }
-
   async function startVoice(continuous = handsFree, automatic = false) {
     if (busy.current || !commands || pending || localContinuous.current || realtime.current || capture.current) return;
     if (feedbackEnabled.current) tone.prepare();
@@ -791,17 +725,8 @@ export function useWorkoutController(openVoice?: () => void) {
           busy.current = false;
           return;
         }
-        const localAvailable = Platform.OS === 'ios' || Platform.OS === 'web'
-          ? await hasLocalRecognition().catch(() => true)
-          : false;
-        if (generation !== voiceGeneration.current) return;
-        const fallback = voiceCaptureFallback(!!settings && supportsPcm(), automatic, localAvailable);
-        if (fallback === 'cloud-listening' && settings) {
-          setCloudWakeListening(true);
-          setStatus('Connecting to ElevenLabs for cloud wake listening…');
-          await listenRealtime(settings, generation, true);
-          return;
-        }
+        // No cloud wake listening: it would stream everything before "Hey Spotr".
+        const fallback = voiceCaptureFallback(automatic);
         setListeningSessionStarted(false);
         if (fallback === 'manual-only') {
           tone.release();
