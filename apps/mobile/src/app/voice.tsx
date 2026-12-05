@@ -48,7 +48,7 @@ export default function VoiceSession() {
         </Pressable>}
       </View>
       <View style={styles.bottom}>
-        {details && <Glass style={{ padding: 16, maxHeight: 180 }}><View style={s.spread}><Text style={s.caption}>Exercise</Text><Pressable accessibilityRole="button" accessibilityLabel="Hide exercise details" onPress={() => setDetails(false)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text style={s.body}>Close</Text></Pressable></View><ScrollView><CurrentExercise compact /></ScrollView></Glass>}
+        {details && <Glass style={{ padding: 16, maxHeight: 180 }}><View style={s.spread}><Text style={s.caption}>Exercise</Text><Pressable accessibilityRole="button" accessibilityLabel="Hide exercise details" onPress={() => setDetails(false)} style={{ minWidth: 48, minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}><Text style={s.body}>Close</Text></Pressable></View><ScrollView><CurrentExercise compact /></ScrollView></Glass>}
         {!!app.pending ? <Glass style={styles.confirm}>
           <Text style={s.body}>{app.pending}</Text>
           {recording && app.handsFree && <Text style={s.caption}>{`Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”.`}</Text>}
@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
   sessionLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.quiet },
   center: { flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  exercise: { alignItems: 'center', gap: 4, maxWidth: '100%', padding: 12 },
+  exercise: { minWidth: 48, minHeight: 48, alignItems: 'center', gap: 4, maxWidth: '100%', padding: 12 },
   exerciseName: { color: colors.text, fontSize: 15, fontWeight: '500' },
   bottom: { paddingBottom: 8, gap: 12 },
   response: { gap: 6, paddingHorizontal: 4 },
@@ -97,12 +97,12 @@ const styles = StyleSheet.create({
   confirm: { padding: 16, gap: 12 },
   inputPill: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center' },
   input: { flex: 1, minWidth: 0, color: colors.text, fontSize: 15, minHeight: 54, paddingLeft: 16 },
-  circle: { width: 44, height: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151517', borderWidth: 1, borderColor: '#353538' },
+  circle: { width: 48, height: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151517', borderWidth: 1, borderColor: '#353538' },
   mic: { width: 54, height: 54 },
   activeMic: { backgroundColor: colors.lime, borderColor: colors.lime },
   end: { width: 54, height: 54, backgroundColor: '#252528' },
   icon: { fontSize: 22, color: colors.text },
-  send: { width: 36, height: 36, marginRight: 8, backgroundColor: colors.lime, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 48, height: 48, marginRight: 8, backgroundColor: colors.lime, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   sendText: { color: colors.ink, fontSize: 22 },
-  sound: { paddingVertical: 8, paddingLeft: 16, minHeight: 36 },
+  sound: { paddingVertical: 8, paddingLeft: 16, minWidth: 48, minHeight: 48, justifyContent: 'center' },
 });
