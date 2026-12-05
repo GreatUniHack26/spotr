@@ -72,6 +72,15 @@ test('adding a numbered day while drafting does not edit a saved routine', async
   assert.equal(reply.plan.days[0].exercises[0].sets, 3);
 });
 
+test('a generic plan rename targets the open draft, not a saved routine', async () => {
+  const plans = await renameFixture('Saved Strength');
+  const draft = planConversation('Create a one day plan called New Strength', null, catalogue).draft;
+  const text = 'Rename the plan to Morning Strength';
+  assert.equal(routineConversation(text, plans, catalogue, null, true), null);
+  assert.equal(planConversation(text, draft, catalogue).draft.name, 'Morning Strength');
+  assert.equal(routineConversation('Rename routine Saved Strength to Evening Strength', plans, catalogue, null, true)?.plan.name, 'Evening Strength');
+});
+
 test('adding an exercise for eight reps defaults its planned sets and never logs a workout set', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, routinePreset('Full body', 'Rep range'), uuid, 'manual');

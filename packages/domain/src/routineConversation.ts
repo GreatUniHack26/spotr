@@ -68,13 +68,14 @@ function resolveRenameSelector(selector: string, plans: readonly SavedPlan[]): R
   return { matches: dayRenameMatches(plans, selector, false), trailingScope: 'day' };
 }
 
-function renameRoutine(detail: string, plans: readonly SavedPlan[], catalogue: readonly Exercise[]): Reply {
+function renameRoutine(detail: string, plans: readonly SavedPlan[], catalogue: readonly Exercise[], drafting: boolean): Reply | null {
   let needsRoutine = false;
   let needsDay = false;
   for (const delimiter of detail.matchAll(/\s+to(?=\s)/gi)) {
     const selector = trimRenameName(detail.slice(0, delimiter.index));
     let replacement = detail.slice(delimiter.index + delimiter[0].length).trim();
     const resolved = resolveRenameSelector(selector, plans);
+    const unscopedName = replacement;
     if (resolved.needsRoutine || resolved.matches.length > 1) needsRoutine = true;
     let matches = resolved.matches;
     if (resolved.trailingScope) {
@@ -95,6 +96,7 @@ function renameRoutine(detail: string, plans: readonly SavedPlan[], catalogue: r
         break;
       }
     }
+    if (drafting && resolved.trailingScope === 'routine' && replacement === unscopedName) return null;
     const name = trimRenameName(replacement);
     if (matches.length !== 1 || !name) continue;
     const { prior, day } = matches[0];
@@ -212,7 +214,7 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     }
   }
   const renameCommand = /^(?:please\s+)?rename\s+(.+)$/i.exec(raw.trim());
-  if (renameCommand) return renameRoutine(renameCommand[1], plans, catalogue);
+  if (renameCommand) return renameRoutine(renameCommand[1], plans, catalogue, drafting);
   if (/\b(?:don't|don’t|do not|not|never)\b/i.test(text)) return null;
   if (/\b(?:suggest|recommend)\b.*\b(?:workout|routine|plan)\b/i.test(text)) {
     const split: RoutineSplit = /\b(?:ppl|push[ /,-]+pull[ /,-]+legs)\b/i.test(text) ? 'Push / Pull / Legs' :
