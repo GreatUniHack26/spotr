@@ -142,7 +142,7 @@ export async function createStore(db: Database, migration: string, uuid: () => s
       );
       return rows.map(readEvent);
     }),
-    appendBatch: entries => appendBatch(entries),
+    appendBatch,
     async append(streamId, body, expectedEventCount) {
       return (await appendBatch([{ streamId, body }], expectedEventCount))[0];
     },

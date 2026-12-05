@@ -39,3 +39,12 @@ test('explicit successful retry clears unavailable and releases its acquired tra
   assert.equal(stops, 1);
   assert.equal((await read('microphone')).status, 'undetermined');
 });
+test('disabled storage never prevents permission probes or successful track cleanup', async () => {
+  const blocked = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
+  const storage = { getItem: blocked, setItem: blocked, removeItem: blocked };
+  let stops = 0;
+  const read = load(storage, () => 'prompt', async () => ({ getTracks: () => [{ stop() { stops++; } }] }));
+  assert.equal((await read('microphone')).status, 'undetermined');
+  assert.equal((await read('microphone', true)).status, 'granted');
+  assert.equal(stops, 1);
+});

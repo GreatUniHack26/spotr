@@ -32,11 +32,23 @@ export function activityRows(events: readonly WorkoutEvent[]) {
   ));
   const recent = events.filter(event => !importedRoutineStreams.has(event.stream_id))
     .sort(eventOrder).reverse().slice(0, activityLimit);
+  const recentIds = new Set(recent.map(event => event.id));
   const byStream = new Map<string, WorkoutEvent[]>(recent.map(event => [event.stream_id, []]));
   for (const event of events) byStream.get(event.stream_id)?.push(event);
+  const restUpdates = new Set<string>();
+  for (const stream of byStream.values()) {
+    const ordered = [...stream].sort(eventOrder);
+    for (const [index, event] of ordered.entries()) {
+      if (!recentIds.has(event.id) || event.event_type !== 'command' || event.payload.operations.length !== 1) continue;
+      const [op] = event.payload.operations;
+      if (op.op !== 'block.put') continue;
+      const prior = replay(ordered.slice(0, index), event.stream_id)?.activeBlock;
+      if (prior?.id === op.block.id && prior.restSeconds !== op.block.restSeconds) restUpdates.add(event.id);
+    }
+  }
   return recent.map(event => {
     const stream = byStream.get(event.stream_id);
     byStream.delete(event.stream_id);
-    return { event, progress: stream ? planProgress(stream, event.stream_id) : null };
+    return { event, restUpdated: restUpdates.has(event.id), progress: stream ? planProgress(stream, event.stream_id) : null };
   });
 }

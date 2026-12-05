@@ -155,7 +155,7 @@ export const s = StyleSheet.create({
   secondaryButtonText: { color: colors.text },
   pressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
   disabled: { opacity: 0.4 },
-  back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 16 },
+  back: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 16 },
   input: { ...surfaces.inset, color: colors.text, fontSize: 16, lineHeight: 22, minHeight: 54, padding: 16, borderColor: '#454951', borderRadius: 24 },
   numbers: { fontVariant: ['tabular-nums'] },
   badge: { color: colors.muted, fontSize: 12, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: '#353538', borderRadius: 999, overflow: 'hidden' },

@@ -9,6 +9,7 @@ import { VoicePreview } from '../voice/preview';
 import { RadioChoice } from './RadioChoice';
 import { AssistantPicker } from './AssistantPicker';
 import type { CloudVoicePreview } from './assistantVoices';
+import { resolveDeviceVoiceIdentifier } from './deviceVoice';
 
 export function VoicePicker({ compact = false, disabled = false, onPendingChange, cloudPreview }: { compact?: boolean; disabled?: boolean; onPendingChange?: (pending: boolean) => void; cloudPreview?: CloudVoicePreview }) {
   const app = useWorkout();
@@ -20,7 +21,10 @@ export function VoicePicker({ compact = false, disabled = false, onPendingChange
   const [saving, setSaving] = useState(false);
   const [assistantPending, setAssistantPending] = useState(false);
   const [error, setError] = useState('');
-  const [playback] = useState(() => new VoicePreview({ stop: Speech.stop, prepare: () => setAudioModeAsync({ playsInSilentMode: true }),
+  const [playback] = useState(() => new VoicePreview({ stop: Speech.stop, prepare: async identifier => {
+    await setAudioModeAsync({ playsInSilentMode: true });
+    return resolveDeviceVoiceIdentifier(identifier, Speech.getAvailableVoicesAsync);
+  },
     speak: (identifier, done, failed) => {
       const localDefault = Platform.OS === 'web' ? globalThis.speechSynthesis?.getVoices().find(voice => voice.localService && voice.lang.toLowerCase().startsWith('en'))?.voiceURI : undefined;
       if (Platform.OS === 'web' && !identifier && !localDefault) { failed(); return; }
@@ -28,7 +32,8 @@ export function VoicePicker({ compact = false, disabled = false, onPendingChange
     } }));
   const previewState = useSyncExternalStore(playback.subscribe, playback.getSnapshot, playback.getSnapshot);
   const playing = previewState.playing;
-  const selected = app.preferences?.deviceVoiceIdentifier ?? null;
+  const saved = app.preferences?.deviceVoiceIdentifier ?? null;
+  const selected = voices.some(voice => voice.identifier === saved) ? saved : null;
   useEffect(() => {
     let mounted = true;
     const reload = () => { void Speech.getAvailableVoicesAsync().then(values => {
@@ -60,6 +65,7 @@ export function VoicePicker({ compact = false, disabled = false, onPendingChange
     </View>)}
     {!loading && !voices.length && <Text style={s.muted}>On-device voices aren’t available in this browser or device.</Text>}
     {voices.length > 4 && <Button label={expanded ? 'Show fewer voices' : 'Show all voices'} secondary onPress={() => setExpanded(!expanded)} />}
+    {!loading && saved && selected === null && <Text style={s.caption}>Your selected voice isn’t available. Using System default.</Text>}
     {!!(error || previewState.error) && <Text style={s.muted} accessibilityLiveRegion="polite">{error || previewState.error}</Text>}
   </View>;
   const content = <View style={{ gap: 32 }}><AssistantPicker disabled={disabled || saving} stopDevicePreview={stop} onPendingChange={setAssistantPending} cloudPreview={cloudPreview} />{deviceContent}</View>;
