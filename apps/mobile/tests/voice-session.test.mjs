@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { confirmationReply, RealtimeSessionExpiredError, shouldAutoListen, shouldRenewSession } from '../src/voice/session.ts';
+import { canFinishWhileListening, confirmationReply, RealtimeSessionExpiredError, shouldAutoListen, shouldRenewSession } from '../src/voice/session.ts';
+
+test('finishing allows idle or hands-free recording, not another operation or push-to-talk', () => {
+  assert.equal(canFinishWhileListening('idle', false), true);
+  assert.equal(canFinishWhileListening('recording', true), true);
+  assert.equal(canFinishWhileListening('recording', false), false);
+  assert.equal(canFinishWhileListening('starting', true), false);
+  assert.equal(canFinishWhileListening('busy', true), false);
+});
 
 test('hands-free starts only for a newly active workout and honors the opt-out', () => {
   const active = { streamId: 'workout', archived: false, workout: { status: 'active' } };

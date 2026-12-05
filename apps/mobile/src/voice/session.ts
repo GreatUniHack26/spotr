@@ -7,6 +7,10 @@ export function shouldAutoListen(handsFree: boolean, previous: WorkoutState | nu
     (previous?.streamId !== next.streamId || previous.archived || previous.workout.status !== 'active'));
 }
 
+export function canFinishWhileListening(phase: 'idle' | 'starting' | 'recording' | 'busy', handsFreeListening: boolean) {
+  return phase === 'idle' || (phase === 'recording' && handsFreeListening);
+}
+
 /** Only explicit, whole-utterance answers can resolve a pending save. */
 export function confirmationReply(text: string): 'confirm' | 'discard' | null {
   const reply = text.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().replace(/\s+/g, ' ');

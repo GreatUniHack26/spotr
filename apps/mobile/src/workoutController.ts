@@ -37,7 +37,7 @@ import { startRealtime, voiceSilenceMs, type RealtimeSession } from './voice/rea
 import { allowRecordingHaptics } from './voice/recordingHaptics';
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
-import { confirmationReply, shouldAutoListen, shouldRenewSession } from './voice/session';
+import { canFinishWhileListening, confirmationReply, shouldAutoListen, shouldRenewSession } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
 import { commandDiscarded, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
@@ -423,13 +423,21 @@ export function useWorkoutController(openVoice?: () => void) {
 
   async function completeWorkout(source: Source, expectedStreamId?: string) {
     if (!workout) throw new Error('Workout history is not ready.');
-    const saved = await workout.store.listEvents();
-    const event = await finishWorkout(workout.store, saved, new Date().toISOString(), source, expectedStreamId);
-    if (listeningSessionStarted) await endVoice();
-    setEvents(latest => [...new Map([...saved, ...latest, event].map(entry => [entry.id, entry])).values()]);
-    rest.skip();
-    coachFocus.current = undefined;
-    return 'Workout finished.';
+    const listening = !!(localContinuous.current || realtime.current);
+    if (listening) await endVoice(true, true);
+    try {
+      const saved = await workout.store.listEvents();
+      const event = await finishWorkout(workout.store, saved, new Date().toISOString(), source, expectedStreamId);
+      setEvents(latest => [...new Map([...saved, ...latest, event].map(entry => [entry.id, entry])).values()]);
+      rest.skip();
+      coachFocus.current = undefined;
+      return 'Workout finished.';
+    } finally {
+      if (listening && source === 'voice') {
+        busy.current = false;
+        setPhase('idle');
+      }
+    }
   }
 
   async function persistWorkingWeight(blockId: string, weight: SavedWorkingWeight | null) {
@@ -619,7 +627,7 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  async function endVoice(discardVoiceConfirmation = true) {
+  async function endVoice(discardVoiceConfirmation = true, keepBusy = false) {
     autoListenPending.current = false;
     setListeningSessionStarted(false);
     conversation.close();
@@ -644,9 +652,11 @@ export function useWorkoutController(openVoice?: () => void) {
     finally {
       if (generation === voiceGeneration.current && !startingCapture.current) {
         tone.release();
-        busy.current = false;
-        setPhase('idle');
-        setStatus(discardVoiceConfirmation ? 'Voice session closed. Your saved sets are still here.' : 'Microphone off.');
+        if (!keepBusy) {
+          busy.current = false;
+          setPhase('idle');
+          setStatus(discardVoiceConfirmation ? 'Voice session closed. Your saved sets are still here.' : 'Microphone off.');
+        }
       }
     }
   }
@@ -675,6 +685,7 @@ export function useWorkoutController(openVoice?: () => void) {
         busy.current = true;
         if (!continuous) setPhase('busy');
         void latestVoiceHandler.current?.(command).catch(error => setStatus(message(error))).finally(() => {
+          if (generation !== voiceGeneration.current) return;
           busy.current = false;
           if (!continuous) setPhase('idle');
         });
@@ -973,7 +984,8 @@ export function useWorkoutController(openVoice?: () => void) {
     plans, activeTarget, workingWeight: workingWeight?.weight,
     startPlan: (id: string) => runPlanButton(() => startSavedPlan(id)),
     async finishWorkout(expectedStreamId: string) {
-      if (!workout || pending || phase !== 'idle' || busy.current) return false;
+      if (!workout || pending || busy.current ||
+        !canFinishWhileListening(phase, !!(localContinuous.current || realtime.current))) return false;
       busy.current = true;
       setPhase('busy');
       void stopFeedback();
