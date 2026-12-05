@@ -52,15 +52,17 @@ function setType(type: unknown): ImportedSet['type'] {
 
 function hevySet(set: Record<string, unknown>, rest?: number): ImportedSet {
   const reps = nonnegative(set.reps, true);
-  const value = number(set.weight_kg);
+  const kg = number(set.weight_kg);
+  const value = kg ?? number(set.weight_lbs);
+  const unit = kg === undefined ? 'lb' : 'kg';
   const range = set.rep_range == null ? {} : object(set.rep_range);
   const start = nonnegative(range.start, true);
   const end = nonnegative(range.end, true);
   const custom = nonnegative(set.custom_metric);
   return {
     type: setType(set.type), reps,
-    weight: value === undefined || value < 0 ? undefined : { value, unit: 'kg' },
-    assistance: value !== undefined && value < 0 ? { value: -value, unit: 'kg' } : undefined,
+    weight: value === undefined || value < 0 ? undefined : { value, unit },
+    assistance: value !== undefined && value < 0 ? { value: -value, unit } : undefined,
     rest, distance: nonnegative(set.distance_meters), duration: nonnegative(set.duration_seconds),
     notes: [notes(set.notes), start !== undefined && end !== undefined ? `${start}–${end} reps` : '',
       custom !== undefined ? `Hevy custom metric: ${custom}` : ''].filter(Boolean).join('\n'),
@@ -151,6 +153,15 @@ function workoutTime(start: string) {
   return Date.parse(normalized);
 }
 
+function hevyCsvSet(row: Record<string, string>): ImportedSet {
+  const km = nonnegative(row.distance_km);
+  const miles = km === undefined ? nonnegative(row.distance_miles) : undefined;
+  return {
+    ...hevySet({ ...row, type: row.set_type, distance_meters: km !== undefined ? km * 1000 : miles !== undefined ? miles * 1609.344 : undefined }),
+    rpe: exertion(row.rpe),
+  };
+}
+
 export function parseWorkoutCsv(text: string, strongUnit: WeightUnit): ImportedRoutine[] {
   const contents = text.replace(/^\uFEFF/, '');
   const headerLine = contents.split(/\r?\n/, 1)[0];
@@ -184,10 +195,7 @@ export function parseWorkoutCsv(text: string, strongUnit: WeightUnit): ImportedR
     if (exercise !== prior) session.routine.exercises.push(exercise);
     if (fields.exerciseNotes && !exercise.notes) exercise.notes = notes(row[fields.exerciseNotes]);
     session.lastOrder = order ?? (exercise === prior ? session.lastOrder : undefined);
-    const distanceKm = fields === hevyFields ? nonnegative(row.distance_km) : undefined;
-    exercise.sets.push(fields === hevyFields ? { ...hevySet({ ...row, type: row.set_type,
-      distance_meters: distanceKm === undefined ? undefined : distanceKm * 1000 }), rpe: exertion(row.rpe) }
-      : strongSet(row, strongUnit));
+    exercise.sets.push(fields === hevyFields ? hevyCsvSet(row) : strongSet(row, strongUnit));
   }
   const latest = new Map<string, { time: number; routine: ImportedRoutine }>();
   for (const session of sessions.values()) {

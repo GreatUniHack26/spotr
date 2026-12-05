@@ -42,6 +42,16 @@ test('converts Hevy workout exports without substituting Strong units', async ()
   assert.deepEqual(routine.exercises[0].sets[0].weight, { value: 80, unit: 'kg' });
 });
 
+test('keeps Hevy imperial weights in pounds and converts distances to meters', () => {
+  const [routine] = parseWorkoutCsv([
+    'title,start_time,exercise_title,set_index,weight_lbs,distance_miles',
+    'Circuit,2026-12-05T10:00:00Z,Barbell Squat,0,155,',
+    'Circuit,2026-12-05T10:00:00Z,Treadmill,0,,1.5',
+  ].join('\n'), 'kg');
+  assert.deepEqual(routine.exercises[0].sets[0].weight, { value: 155, unit: 'lb' });
+  assert.equal(routine.exercises[1].sets[0].distance, 2414.016);
+});
+
 test('rejects unrecognized and broken inputs without returning a partial import', () => {
   assert.throws(() => parseWorkoutCsv('Date,Weight\n2026-12-01,80', 'kg'), /Hevy or Strong/);
   assert.throws(() => parseWorkoutCsv('Date,Workout Name,Exercise Name,Set Order\n"broken', 'kg'), /invalid routine data/);
