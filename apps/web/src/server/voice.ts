@@ -188,7 +188,8 @@ export function createVoiceHandler({
       try {
         const understood = await understand(input.text, input.context);
         return understood ? json(200, understood) : reply(400);
-      } catch {
+      } catch (error) {
+        console.error('voice/understand failed:', error instanceof Error ? `${error.name}: ${error.message}` : error);
         return reply(502);
       }
     }

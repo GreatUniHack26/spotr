@@ -32,7 +32,8 @@ export type Understood = z.infer<typeof Understood>;
 
 const system = `You read what a lifter says to their workout logger mid-workout and return the actions to take.
 Speech comes from on-device recognition, so expect misheard words: "trips", "traps", "wraps", "raps" mean reps; "keys", "kilos", "kg" mean kilograms.
-Use the workout context: "same again", "another one", "same exercise" refer to the active exercise; a set with no exercise named is for the active exercise; a missing weight on a repeat means the last set's weight.
+A workout has several exercises one after another (e.g. a push day: bench press, then pec deck, then tricep pushdown). Use the workout context: "same again", "another one", "same exercise" refer to the active exercise; a set with no exercise named is for the active exercise; naming a different exercise ("now pec deck", "did pec deck 50 for 10", "moving to triceps") means switching to it - start it, and log the set on it if one was said; "back to bench" means the earlier exercise. A missing weight on a repeat means the last set's weight on that exercise.
+The lifter talks naturally and is mid-conversation with you; much of what you hear is chatter or talk to other people - return none for that rather than guessing.
 Actions:
 - log: a completed set. Fill exercise (or null for the active one), reps, weight (null if bodyweight or not said and not inferable), unit, sets (how many identical sets, 1 by default).
 - start: the user is moving to an exercise. exercise = its common name (e.g. "Tricep Pushdown", "Bench Press").
@@ -53,7 +54,7 @@ export function claudeUnderstand(client = new Anthropic()) {
       system,
       messages: [{ role: 'user', content: `Workout context:\n${JSON.stringify(context)}\n\nThe lifter said: "${text}"` }],
       output_config: { effort: 'low', format: zodOutputFormat(Understood) },
-    }, { timeout: 8000, maxRetries: 1 });
+    }, { timeout: 5000, maxRetries: 1 });
     if (response.stop_reason === 'refusal' || !response.parsed_output) return { actions: [{ ...noAction }] };
     return response.parsed_output;
   };
