@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultExerciseCatalogue, parseCommand, planAction, planConversation } from '@spotr/domain';
+import { defaultExerciseCatalogue, parseCommand, planAction, planConversation, savedPlans, savePlan } from '@spotr/domain';
 
 const turn = (text, draft = null) => planConversation(text, draft, defaultExerciseCatalogue);
+
+test('imported notes do not identify a saved plan', async () => {
+  const { plan } = turn('Create a one day plan with bench press 3x8');
+  let sequence = 0;
+  const [event] = await savePlan({ appendBatch: entries => entries.map(({ streamId, body }) => ({
+    ...body, stream_id: streamId, id: 'saved', lamport: 1,
+  })) }, plan, () => String(++sequence), 'manual');
+  const imported = { ...event, stream_id: 'imported', id: 'imported', lamport: 2,
+    payload: { ...event.payload, source: 'import' } };
+  assert.deepEqual(savedPlans([event, imported]).flatMap(item => item.days.map(day => day.routine_id)), [event.stream_id]);
+});
 
 test('creates a named multi-day plan from one typed message or spoken numbers', () => {
   const reply = turn('Could you build a two-day workout plan called Strength: Day one bench press five by five and day two squat 3 sets of 8?');
@@ -91,6 +102,14 @@ test('a comma-separated target answers the pending draft rather than logging rep
   const reply = turn(text, initial.draft);
   assert.equal(reply?.kind, 'save');
   assert.deepEqual(reply.plan.days[0].exercises.map(item => [item.sets, item.reps]), [[3, 8]]);
+});
+
+test('a past-tense set report goes to workout logging during a draft', () => {
+  const initial = turn('Create a one day plan with bench press');
+  const text = 'I did 3 sets, 8 reps';
+  assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent, { kind: 'log', metrics: { reps: 8 } });
+  assert.equal(turn(text, initial.draft), null);
+  assert.equal(turn('3 sets, 8 reps', initial.draft)?.kind, 'save');
 });
 
 test('referencing my plan when answering for a day preserves the existing draft', () => {

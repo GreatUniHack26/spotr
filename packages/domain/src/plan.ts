@@ -101,7 +101,7 @@ export function savedPlans(events: readonly WorkoutEvent[]): SavedPlan[] {
   const days = new Map<string, { planId: string; planName: string; day: SavedPlan['days'][number] & { index: number } }>();
   const plans = new Map<string, { id: string; name: string; days: (SavedPlan['days'][number] & { index: number })[] }>();
   for (const event of [...events].sort(eventOrder)) {
-    if (event.event_type !== 'command') continue;
+    if (event.event_type !== 'command' || event.payload.source === 'import') continue;
     if (event.payload.operations.some(op => op.op === 'stream.archive')) days.delete(event.stream_id);
     const create = event.payload.operations.find(op => op.op === 'routine.create' || op.op === 'routine.update');
     const info = create && 'notes' in create && dayInfo(create.notes);
