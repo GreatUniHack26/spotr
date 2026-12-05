@@ -50,6 +50,7 @@ export default function VoiceSession() {
         {details && <Glass style={{ padding: 16, maxHeight: 180 }}><ScrollView><CurrentExercise compact /></ScrollView></Glass>}
         {!!app.pending ? <Glass style={styles.confirm}>
           <Text style={s.body}>{app.pending}</Text>
+          <Text style={s.caption}>{app.handsFree ? `Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”.` : 'Say “confirm” or “discard”.'}</Text>
           <View style={styles.actions}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
         </Glass> : <View style={styles.response} accessibilityLiveRegion="polite">
           {!!app.transcript && <Text numberOfLines={2} style={styles.transcript}>{app.transcript}</Text>}

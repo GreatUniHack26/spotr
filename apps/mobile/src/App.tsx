@@ -223,11 +223,14 @@ function useWorkoutController() {
 
   async function handle(result: Transcript, source: InputSource) {
     setTranscript(result.text);
+    const confirmationHint = handsFree
+      ? `Say “${wakePhrase} confirm” to save, or “${wakePhrase} discard” to cancel.`
+      : 'Say “confirm” to save, or “discard” to cancel.';
     if (source === 'voice' && pending?.source === 'voice') {
       const reply = confirmationReply((afterWakePhrase(result, wakePhrase) ?? result).text);
       if (!reply) {
-        setStatus('Say “confirm” to save, or “discard” to cancel.');
-        void speak('Please say confirm or discard.');
+        setStatus(confirmationHint);
+        void speak(confirmationHint);
         return;
       }
       setPending(null);
@@ -260,7 +263,7 @@ function useWorkoutController() {
       setPending({ command, source });
       waitingForConfirm.current = source === 'voice';
       setStatus('Check the command before it is saved.');
-      if (source === 'voice') void speak(`Did you mean: ${describe(command.intent)}?`);
+      if (source === 'voice') void speak(`Did you mean: ${describe(command.intent)}? ${confirmationHint}`);
     } else {
       await commit(command, source, decision === 'check_me' ? 'check_me' : 'unreviewed');
       if (decision === 'beep') {
