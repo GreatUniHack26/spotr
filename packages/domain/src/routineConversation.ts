@@ -1,5 +1,5 @@
 import { editablePlan, type PlanExercise, type SavedPlan, type WorkoutPlan } from './plan.ts';
-import { routineEditReference } from './planIntent.ts';
+import { routineEditReference, singleSetCount } from './planIntent.ts';
 import { defaultRestSeconds, failureSafety, routinePreset, routineStyleTargets, type RoutineSplit } from './routinePresets.ts';
 import { parseCommandResult, parseSpokenInteger, type Exercise } from './voice.ts';
 
@@ -32,6 +32,7 @@ export function routineTarget(text: string): Pick<PlanExercise, 'failure' | 'rep
 }
 
 const say = (text: string): Reply => ({ kind: 'say', text });
+const singleSetEdit = new RegExp(`^${singleSetCount} set of (.+?\\s+reps?) to (.+)$`, 'i');
 
 export function routineRemovalReply(raw: string, removal: RoutineRemoval): Reply | null {
   const text = raw.trim().replace(/[.!?]+$/, '');
@@ -94,7 +95,7 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     if (workoutSet && 'intent' in workoutSet && workoutSet.intent.kind === 'log') return null;
   }
   if (drafting && !routineSuffix && verb === 'add' && /^day\s+\d+\b/i.test(normalizeNumbers(detail))) return null;
-  const addedSet = verb === 'add' ? /^(?:a|one) set of (.+?\s+reps?) to (.+)$/i.exec(detail) : null;
+  const addedSet = verb === 'add' ? singleSetEdit.exec(detail) : null;
   if (addedSet) detail = `a set to ${addedSet[2]}`;
   const setRequest = /^(?:(.+?) sets? (?:to|from) (.+)|(?:a |one )?set (?:to|from) (.+))$/i.exec(detail);
   const countText = setRequest?.[1];

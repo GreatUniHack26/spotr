@@ -1,4 +1,4 @@
-import { isPlanCreationQuestion, routineEditReference } from './planIntent.ts';
+import { isPlanCreationQuestion, routineEditReference, singleSetCount } from './planIntent.ts';
 
 export type Unit = 'kg' | 'lb';
 export type Exercise = {
@@ -80,6 +80,7 @@ const normalizeRequest = (text: string) => text
   .replace(/^(?:(?:okay|ok|well|um|uh|so|please|alright|can you|could you|let s|i want to) )+/, '')
   .replace(/ (?:please|thanks|thank you|now)$/, '');
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
+const singleSetAddition = new RegExp(`^add ${singleSetCount} set of\\b`);
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
 const performedSetCount = /\b(?:did|finished|completed|performed|logged)(?: (?:the|my|our|last|final|remaining))*$/;
@@ -136,7 +137,9 @@ export function parseCommandResult(
   if (/^(?:undo|scratch|take that back|remove|delete)\b/.test(request)) return null;
   const adding = /^add\b/.test(request);
   if (adding && routineEditReference.test(transcript.text.trim())) return null;
-  const addSet = adding && !/^add a set of\b/.test(request);
+  const explicitSingleSet = singleSetAddition.test(request);
+  const setCountIndex = explicitSingleSet ? words.indexOf('add') + 1 : -1;
+  const addSet = adding && !explicitSingleSet;
   if (/^(?:(?:do|log|repeat) (?:the )?)?same(?: set)? again$|^repeat (?:that|the last set)$/.test(request)) {
     return { intent: { kind: 'same' }, confidence: {} };
   }
@@ -178,7 +181,7 @@ export function parseCommandResult(
   const quantities: { from: number; to: number; value: number; unit?: Unit; reps: boolean }[] = [];
   let ignoredMetadata = false;
   for (let from = 0; from < words.length; from++) {
-    if (named?.covered.has(from)) continue;
+    if (from === setCountIndex || named?.covered.has(from)) continue;
     if (!/^-?\d|^-?\.\d/.test(words[from]) && !small.includes(words[from]) && !tens.includes(words[from])) continue;
     const before = words.slice(0, from).join(' ');
     if (words[from].startsWith('-') || /\b(?:minus|negative)(?: (?:about|around|roughly))?$/.test(before)) return null;

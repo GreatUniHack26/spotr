@@ -91,6 +91,26 @@ test('adding a set with a routine reference edits planned sets and never logs a 
   assert.equal(parseCommand({ text: 'Add a set of 8 reps to bench press' }, catalogue)?.intent.kind, 'log');
 });
 
+test('a single set with no routine reference logs for spoken and typed counts', async () => {
+  const { store, uuid, events } = memory();
+  const { plan } = planConversation('Make a one day plan called Strength: bench press 3x8', null, catalogue);
+  await savePlan(store, plan, uuid, 'manual');
+  const plans = savedPlans(events);
+  for (const [count, reps] of [['one', '8'], ['a', 'eight'], ['1', '8']]) {
+    const text = `Add ${count} set of ${reps} reps to bench press`;
+    const words = text.split(' ').map(word => ({ text: word, confidence: word === reps ? 91 : 61 }));
+    assert.equal(routineConversation(text, plans, catalogue, null), null, text);
+    const command = parseCommand({ text, words }, catalogue);
+    assert.equal(command?.intent.kind, 'log', text);
+    assert.equal(command.intent.metrics.reps, 8, text);
+    assert.equal(command.confidence.reps, 91, text);
+    const edit = routineConversation(`${text} in my routine`, plans, catalogue, null);
+    assert.equal(edit?.kind, 'save', text);
+    assert.equal(edit.plan.days[0].exercises[0].sets, 4, text);
+  }
+  assert.equal(parseCommand({ text: 'Add two sets of eight reps to bench press' }, catalogue), null);
+});
+
 test('removing saved days and exercises requires explicit confirmation first', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), uuid, 'manual');
