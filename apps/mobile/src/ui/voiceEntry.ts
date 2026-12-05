@@ -23,7 +23,7 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
     parseWeightQuantity(`${quantityText} one`, 'kg') || parseSpokenInteger(quantityText) !== undefined);
   const prefixHasStrongMeaning = Boolean(prefix && (!('intent' in prefix) ||
     ('exercise' in prefix.intent && prefix.intent.exercise) ||
-    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection)));
+    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection))) || /^(?:log|record|save|add)\b/i.test(wakePhrase.trim());
   const prefixHasMeaning = prefixIsNumeric || prefixHasStrongMeaning;
   const prefixDelimited = /[,;:.!?]\s*$/.test(result.text.slice(0, result.text.length - stripped.text.length));
   // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
