@@ -41,6 +41,13 @@ test('inactive and archived workouts cannot display an activity', () => {
   }
 });
 
+test('activity displays the next exercise without replacing the current exercise or set', () => {
+  const activity = workoutActivity({ ...workout, nextExercise: squat }, 'Listening');
+  assert.equal(activity.nextExercise, 'Squat');
+  assert.equal(activity.exercise, 'Bench');
+  assert.equal(activity.lastSet, '8 × 80 kg');
+});
+
 test('the Live Activity uses the selected display unit without rewriting stored sets', () => {
   assert.equal(workoutActivity(workout, 'Listening', 'lb').lastSet, '8 × 175 lb');
   assert.equal(workoutActivity(workout, 'Listening', 'kg').lastSet, '8 × 80 kg');
