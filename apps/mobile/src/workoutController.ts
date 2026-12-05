@@ -7,7 +7,7 @@ import { randomUUID } from 'expo-crypto';
 import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform } from 'react-native';
-import { canOpenWorkout, defaultPreferences, type Preferences } from './ui/preferences';
+import { canOpenWorkout, defaultPreferences, shouldRequireActivation, type Preferences } from './ui/preferences';
 import { loadPreferences, loadRestDeadline, savePreferences } from './ui/storage';
 import { useRestTimer } from './ui/useRestTimer';
 import { openStore } from './data';
@@ -674,7 +674,7 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  const activationRequired = Platform.OS === 'ios';
+  const activationRequired = shouldRequireActivation(Platform.OS, process.env.EXPO_PUBLIC_ACTIVATION_API_URL);
   const workoutAccess = canOpenWorkout(preferences, activationRequired);
   useWorkoutNative({
     state, phase, listeningSessionStarted, weightUnit: preferences?.weightUnit ?? 'kg',
