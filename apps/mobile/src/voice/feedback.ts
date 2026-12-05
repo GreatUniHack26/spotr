@@ -1,4 +1,15 @@
+import type { AudioStatus } from 'expo-audio';
+
 type Playback = { stop(): void | Promise<void> };
+
+export function watchClipStatus(finish: () => void) {
+  let played = false;
+  return (status: Pick<AudioStatus, 'playing' | 'didJustFinish' | 'error' | 'timeControlStatus' | 'isBuffering'>) => {
+    played ||= status.playing;
+    if (status.didJustFinish || status.error ||
+      (played && !status.playing && !status.isBuffering && status.timeControlStatus === 'paused')) finish();
+  };
+}
 
 export function createVoiceFeedback({
   duck, playClip, playSpeech, removeClip,

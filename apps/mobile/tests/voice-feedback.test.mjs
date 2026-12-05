@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createVoiceFeedback } from '../src/voice/feedback.ts';
+import { createVoiceFeedback, watchClipStatus } from '../src/voice/feedback.ts';
 
 function setup() {
   const calls = [];
@@ -46,6 +46,21 @@ test('canceling a cloud request discards its clip without ducking or playing it'
   resolve('clip.mp3');
   await speaking;
   assert.deepEqual(calls, [['remove', 'clip.mp3']]);
+});
+
+test('a clip releases ducking when paused after playback starts, but not while loading or buffering', async () => {
+  const { feedback, calls, finishes } = setup();
+  await feedback.speak('Saved.', async () => 'clip.mp3');
+  const status = watchClipStatus(finishes[0]);
+  const paused = { playing: false, didJustFinish: false, error: null, timeControlStatus: 'paused', isBuffering: false };
+  status(paused);
+  status({ ...paused, playing: true, timeControlStatus: 'playing' });
+  status({ ...paused, isBuffering: true });
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [['duck', 'clip'], ['play', 'clip.mp3']]);
+  status(paused);
+  await new Promise(setImmediate);
+  assert.deepEqual(calls.slice(2), [['stop', 'clip.mp3'], ['remove', 'clip.mp3'], ['restore']]);
 });
 
 test('system speech ducks after cloud failure and replacing it cannot unduck the next response', async () => {

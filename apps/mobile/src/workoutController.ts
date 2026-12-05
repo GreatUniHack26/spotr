@@ -6,7 +6,7 @@ import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, use
 import { randomUUID } from 'expo-crypto';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { defaultPreferences, type Preferences } from './ui/preferences';
 import { loadPreferences, savePreferences } from './ui/storage';
 import { openStore } from './data';
@@ -15,7 +15,7 @@ import { useWorkoutNative } from './native/useWorkoutNative';
 import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
 import { duckAudio, mixAudio } from './voice/audioMode';
 import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
-import { createVoiceFeedback } from './voice/feedback';
+import { createVoiceFeedback, watchClipStatus } from './voice/feedback';
 import { realtimeKeyterms } from './voice/keyterms';
 import { hasLocalRecognition, localRecognizer } from './voice/local';
 import { createLocalContinuousRecognizer } from './voice/local-continuous';
@@ -78,14 +78,21 @@ export function useWorkoutController(openVoice?: () => void) {
   const [feedback] = useState(() => createVoiceFeedback({
     duck: kind => duckAudio(kind, () => !!(capture.current || localContinuous.current || realtime.current)),
     playClip(uri, finish) {
-      const listener = spoken.addListener('playbackStatusUpdate', playback => {
-        if (playback.didJustFinish || playback.error) finish();
-      });
+      const listener = spoken.addListener('playbackStatusUpdate', watchClipStatus(finish));
+      const background = Platform.OS === 'ios' ? AppState.addEventListener('change', state => {
+        if (state === 'background') finish();
+      }) : undefined;
+      function stop() {
+        listener.remove();
+        background?.remove();
+        spoken.pause();
+        spoken.replace(null);
+      }
       try {
         spoken.replace(uri);
         spoken.play();
-      } catch (error) { listener.remove(); throw error; }
-      return { stop() { listener.remove(); spoken.pause(); } };
+      } catch (error) { stop(); throw error; }
+      return { stop };
     },
     playSpeech(text, finish) {
       if (Platform.OS === 'web') {
