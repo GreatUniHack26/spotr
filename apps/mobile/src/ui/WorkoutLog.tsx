@@ -1,6 +1,6 @@
 import { defaultExerciseCatalogue, plannedReps, type Projection, type SetRecord } from '@spotr/domain';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, FlatList, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Animated, FlatList, Modal, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, s } from './components';
 import { displayMetricsFor, exerciseSetRows, weightText, type WeightUnit } from '../workoutPresentation';
@@ -27,17 +27,19 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
 }
 
 export function SetTable({ state, exerciseId, unit, compact = false }: { state: Projection; exerciseId: string; unit: WeightUnit; compact?: boolean }) {
+  const { fontScale, width } = useWindowDimensions();
+  const stacked = fontScale > 1.2 || width < 360;
   const all = exerciseSetRows(state, exerciseId);
   const visible = compact ? all.slice(-2) : all;
   return <View style={styles.table}>
-    {!compact && <View style={styles.columns}><Text style={[s.caption, styles.setNumber]}>Set</Text><Text style={[s.caption, styles.previous]}>Previous</Text>
+    {!compact && !stacked && <View style={styles.columns}><Text style={[s.caption, styles.setNumber]}>Set</Text><Text style={[s.caption, styles.previous]}>Previous</Text>
       <Text style={[s.caption, styles.metric]}>Weight ({unit})</Text><Text style={[s.caption, styles.metric]}>Reps</Text><Text style={styles.tickSpace} /></View>}
     {visible.map(({ record, previous }, index) => <SetLine key={`${record.id}-${JSON.stringify(record.actual)}-${record.review_state}`}
-      record={record} number={all.length - visible.length + index + 1} compact={compact} unit={unit} previous={previous} />)}
+      record={record} number={all.length - visible.length + index + 1} compact={compact} stacked={stacked} unit={unit} previous={previous} />)}
   </View>;
 }
 
-function SetLine({ record, number, previous, compact, unit }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean; unit: WeightUnit }) {
+function SetLine({ record, number, previous, compact, stacked, unit }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean; stacked: boolean; unit: WeightUnit }) {
   const { reps, weight } = displayMetricsFor(record, unit);
   const planned = record.status === 'planned';
   const prior = previous?.status === 'completed' ? displayMetricsFor(previous, unit) : null;
@@ -51,6 +53,13 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
     });
     return () => { mounted = false; entry.stopAnimation(); };
   }, [entry]);
+  if (stacked) return <Animated.View style={[styles.setRow, styles.stackedRow, planned && styles.plannedRow, { opacity: entry }]}>
+    <Text style={[s.body, s.numbers]}>Set {number}</Text>
+    <View style={styles.stackedField}><Text style={s.caption}>Weight</Text><Text style={[s.body, s.numbers]}>{weight ? `${weightText(weight.value)} ${unit}` : '—'}</Text></View>
+    <View style={styles.stackedField}><Text style={s.caption}>Reps</Text><Text style={[s.body, s.numbers]}>{planned ? plannedReps(record) : reps ?? '—'}</Text></View>
+    {!compact && <View style={styles.stackedField}><Text style={s.caption}>Previous</Text><Text style={[s.caption, s.numbers]}>{prior ? `${prior.weight ? `${weightText(prior.weight.value)} ${unit}` : '—'} × ${prior.reps ?? '—'}` : 'None yet'}</Text></View>}
+    <Text style={[s.caption, !planned && s.accent]}>{planned ? 'Planned set' : record.review_state === 'check_me' ? 'Check this set' : 'Saved'}</Text>
+  </Animated.View>;
   return <Animated.View style={[styles.columns, styles.setRow, planned && styles.plannedRow, { opacity: entry, transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
     { scale: entry.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.97, 1.01, 1], extrapolate: 'clamp' }) }] }]}>
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
@@ -65,6 +74,8 @@ function SetLine({ record, number, previous, compact, unit }: { record: SetRecor
 
 function QuickSet() {
   const app = useWorkout();
+  const { fontScale, width } = useWindowDimensions();
+  const stacked = fontScale > 1.2 || width < 360;
   const [open, setOpen] = useState(false);
   const unit = app.preferences?.weightUnit ?? 'kg';
   const [draft, setDraft] = useState(() => createSetDraft(undefined, unit, app.workingWeight ?? undefined));
@@ -74,12 +85,14 @@ function QuickSet() {
   async function save() {
     if (metrics && await app.submitIntent({ kind: 'log', metrics })) { setDraft(createSetDraft(undefined, unit)); setOpen(false); }
   }
+  const weightInput = <TextInput value={shown.weight} onChangeText={weight => setDraft({ ...shown, weight, sourceWeight: null, followWorkingWeight: false })} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput, stacked && styles.stackedInput]} editable={!app.disabled} />;
+  const repsInput = <TextInput value={shown.reps} onChangeText={reps => setDraft({ ...shown, reps })} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput, stacked && styles.stackedInput]} editable={!app.disabled} />;
   return <View style={{ gap: 8 }}>
-    {open && <MotionEntry><View style={[styles.columns, styles.draftRow]}>
-      <Text style={[s.body, styles.setNumber]}>+</Text><Text style={[s.caption, styles.previous]}>New</Text>
-      <TextInput value={shown.weight} onChangeText={weight => setDraft({ ...shown, weight, sourceWeight: null, followWorkingWeight: false })} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
-      <TextInput value={shown.reps} onChangeText={reps => setDraft({ ...shown, reps })} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
-      <Pressable haptic={false} accessibilityRole="button" accessibilityLabel="Save set" disabled={app.disabled || !valid} onPress={save} style={[styles.tickSpace, styles.saveSet, (!valid || app.disabled) && { opacity: 0.35 }]}><Text style={s.accent}>✓</Text></Pressable>
+    {open && <MotionEntry><View style={[styles.columns, styles.draftRow, stacked && styles.stackedRow]}>
+      {stacked ? <Text style={s.body}>New set</Text> : <><Text style={[s.body, styles.setNumber]}>+</Text><Text style={[s.caption, styles.previous]}>New</Text></>}
+      {stacked ? <View style={styles.stackedField}><Text style={s.caption}>Weight ({unit})</Text>{weightInput}</View> : weightInput}
+      {stacked ? <View style={styles.stackedField}><Text style={s.caption}>Reps</Text>{repsInput}</View> : repsInput}
+      <Pressable haptic={false} accessibilityRole="button" accessibilityLabel="Save set" accessibilityState={{ disabled: app.disabled || !valid }} disabled={app.disabled || !valid} onPress={save} style={[stacked ? s.button : styles.tickSpace, styles.saveSet, (!valid || app.disabled) && { opacity: 0.35 }]}><Text style={stacked ? s.buttonText : s.accent}>{stacked ? 'Save set' : '✓'}</Text></Pressable>
     </View></MotionEntry>}
     <Button secondary label={open ? 'Cancel new set' : '+ Add set'} disabled={app.disabled} onPress={() => {
       if (open) { setOpen(false); return; }
@@ -114,6 +127,9 @@ export function ExercisePicker() {
 const styles = StyleSheet.create({
   exercise: { gap: 18 },
   columns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stackedRow: { flexDirection: 'column', alignItems: 'stretch', padding: 14, gap: 16 },
+  stackedField: { gap: 4, minWidth: 0 },
+  stackedInput: { flex: 0, minHeight: 54, padding: 12, textAlign: 'left' },
   setNumber: { width: 28, textAlign: 'center' },
   previous: { width: 60, textAlign: 'center' },
   metric: { flex: 1, textAlign: 'center' },
@@ -131,9 +147,9 @@ const styles = StyleSheet.create({
   warningDot: { width: 2, height: 2, borderRadius: 1, backgroundColor: '#382209' },
   draftRow: { minHeight: 48, paddingVertical: 4, backgroundColor: '#101012', borderRadius: 8 },
   empty: { paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line },
-  numberInput: { textAlign: 'center', borderRadius: 6, fontVariant: ['tabular-nums'], minWidth: 0, minHeight: 38, color: colors.text, backgroundColor: '#242427', fontSize: 16, paddingHorizontal: 3 },
+  numberInput: { textAlign: 'center', borderRadius: 6, fontVariant: ['tabular-nums'], minWidth: 0, minHeight: 48, color: colors.text, backgroundColor: '#242427', fontSize: 16, paddingHorizontal: 3 },
   unit: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
-  saveSet: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  saveSet: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
   addSet: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   backdrop: { flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.8)' },
   sheet: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: 24, gap: 18, backgroundColor: '#111113', borderWidth: 1, borderColor: '#454549', borderRadius: 28 },
