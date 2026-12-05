@@ -97,7 +97,8 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   const addedSet = verb === 'add' ? /^(?:a|one) set of (.+?\s+reps?) to (.+)$/i.exec(detail) : null;
   if (addedSet) detail = `a set to ${addedSet[2]}`;
   const setRequest = /^(?:(.+?) sets? (?:to|from) (.+)|(?:a |one )?set (?:to|from) (.+))$/i.exec(detail);
-  const setCount = setRequest?.[1] === undefined ? 1 : parseSpokenInteger(setRequest[1]);
+  const countText = setRequest?.[1];
+  const setCount = !countText || /^a$/i.test(countText) ? 1 : parseSpokenInteger(countText);
   const setChange = setCount === undefined ? null : setRequest;
   const dayChange = /^day\s+(.+)$/i.exec(detail);
   const resolve = (name: string) => {
