@@ -138,6 +138,24 @@ test('renaming takes the selector before the last to and preserves the full new 
   assert.equal(day.plan.days[0].name, 'My Routine');
 });
 
+test('renaming strips an explicit trailing routine selector before taking the new name', async () => {
+  const { store, uuid, events } = memory();
+  for (const name of ['Strength', 'Power']) {
+    await savePlan(store, { ...routinePreset('Upper / Lower', 'Rep range'), name }, uuid, 'manual');
+  }
+  const plans = savedPlans(events);
+  for (const suffix of ['in routine Strength', 'for plan Strength', 'from routine Strength']) {
+    const day = routineConversation(`Rename day one to Heavy Push ${suffix}`, plans, catalogue, null);
+    assert.equal(day?.kind, 'save', suffix);
+    assert.equal(day.prior.name, 'Strength');
+    assert.equal(day.plan.days[0].name, 'Heavy Push');
+  }
+  const routine = routineConversation('Rename routine to Summer in routine Strength', plans, catalogue, null);
+  assert.equal(routine?.kind, 'save');
+  assert.equal(routine.prior.name, 'Strength');
+  assert.equal(routine.plan.name, 'Summer');
+});
+
 test('removing saved days and exercises requires explicit confirmation first', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), uuid, 'manual');

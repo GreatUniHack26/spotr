@@ -33,6 +33,17 @@ export function routineTarget(text: string): Pick<PlanExercise, 'failure' | 'rep
 
 const say = (text: string): Reply => ({ kind: 'say', text });
 const singleSetEdit = new RegExp(`^${singleSetCount} set of (.+?\\s+reps?) to (.+)$`, 'i');
+const renameRoutineSuffix = /\s+(?:in|for|from)\s+(?:routine|plan)\s+/gi;
+
+function renameTarget(detail: string, plans: readonly SavedPlan[]) {
+  for (const marker of detail.matchAll(renameRoutineSuffix)) {
+    const name = detail.slice(marker.index + marker[0].length).trim();
+    if (plans.some(plan => plan.name.toLowerCase() === name.toLowerCase())) {
+      return { detail: detail.slice(0, marker.index), routine: name };
+    }
+  }
+  return { detail, routine: undefined };
+}
 
 export function routineRemovalReply(raw: string, removal: RoutineRemoval): Reply | null {
   const text = raw.trim().replace(/[.!?]+$/, '');
@@ -86,11 +97,12 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   const command = renameCommand ?? /^(?:please\s+)?(add|remove|swap|move|(?:set|change) (?:reps|rest|sets)(?: for)?)\b\s+(.+)$/i.exec(text);
   if (!command) return null;
   const verb = command[1].toLowerCase();
-  const rename = renameCommand && /^(.+)\s+to(?:\s+|$)(.*)$/i.exec(command[2]);
+  const target = renameCommand ? renameTarget(command[2], plans) : undefined;
+  const rename = target && /^(.+)\s+to(?:\s+|$)(.*)$/i.exec(target.detail);
   const newName = rename?.[2].trim();
   if (renameCommand && !newName) return say(verb === 'rename day' ? 'Say “rename day 2 to” and the new name.' :
     'Say “rename routine to” followed by the new name.');
-  let detail = (rename?.[1] ?? command[2]).trim(), requestedRoutine: string | undefined, dayName: string | undefined;
+  let detail = (rename?.[1] ?? command[2]).trim(), requestedRoutine = target?.routine, dayName: string | undefined;
   if (verb === 'rename' && !/^(?:(?:my|the)\s+)?routine$/i.test(detail)) {
     requestedRoutine = plans.some(plan => plan.name.toLowerCase() === detail.toLowerCase()) ? detail :
       detail.replace(/^(?:(?:my|the)\s+)?routine\s+/i, '');
