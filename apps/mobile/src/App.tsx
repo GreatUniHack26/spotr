@@ -69,6 +69,7 @@ function useWorkoutController() {
   const captureTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const voiceGeneration = useRef(0);
   const startingCapture = useRef(false);
+  const voiceAbort = useRef<AbortController | null>(null);
   const realtimeLevel = useRef(0);
   const state = commands?.project(events) ?? null;
   const previous = lastSet(state);
@@ -146,6 +147,7 @@ function useWorkoutController() {
     }).catch(error => { if (active) setStatus(message(error)); });
     return () => {
       active = false;
+      voiceAbort.current?.abort();
       clearTimeout(captureTimeout.current);
       void capture.current?.stop(true).catch(() => {});
       realtime.current?.stop(true);
@@ -288,6 +290,7 @@ function useWorkoutController() {
     clearTimeout(captureTimeout.current);
     stopFeedback();
     beep.pause();
+    voiceAbort.current?.abort();
     const session = capture.current;
     capture.current = null;
     realtime.current?.stop(true);
@@ -311,6 +314,7 @@ function useWorkoutController() {
     const session = await startRealtime(cloudSettings, {
       continuous: handsFree,
       keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
+      signal: voiceAbort.current?.signal,
       onLevel(level) { realtimeLevel.current = level; },
       onPartial(text) {
         if (generation !== voiceGeneration.current) return;
@@ -359,6 +363,7 @@ function useWorkoutController() {
   async function startVoice() {
     if (busy.current || !commands || pending) return;
     const generation = ++voiceGeneration.current;
+    voiceAbort.current = new AbortController();
     startingCapture.current = true;
     busy.current = true;
     setPhase('starting');
