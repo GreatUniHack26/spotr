@@ -32,13 +32,19 @@ export function routineTarget(text: string): Pick<PlanExercise, 'failure' | 'rep
 
 const say = (text: string): Reply => ({ kind: 'say', text });
 
+export function routineRemovalReply(raw: string, removal: RoutineRemoval): Reply | null {
+  const text = raw.trim().replace(/[.!?]+$/, '');
+  if (/^(?:confirm|yes(?:,? please)?)$/i.test(text)) return { kind: 'save', plan: removal.plan, prior: removal.prior };
+  if (/^(?:discard|cancel|no(?:,? thanks)?)$/i.test(text)) return { kind: 'discard' };
+  return /^(?:maybe|not sure|i(?:'|’)m not sure)$/i.test(text) ? say(removal.text) : null;
+}
+
 export function routineConversation(raw: string, plans: readonly SavedPlan[], catalogue: readonly Exercise[],
   preview: WorkoutPlan | null, drafting = false, removal?: RoutineRemoval): Reply | null {
   const text = raw.trim().replace(/[.!?]+$/, '');
   if (removal) {
-    if (/^(?:confirm|yes(?:,? please)?)$/i.test(text)) return { kind: 'save', plan: removal.plan, prior: removal.prior };
-    if (/^(?:discard|cancel|no(?:,? thanks)?)$/i.test(text)) return { kind: 'discard' };
-    return say(removal.text);
+    const reply = routineRemovalReply(text, removal);
+    if (reply) return reply;
   }
   if (preview) {
     if (/^(?:cancel|discard)(?: (?:the )?(?:routine|plan))?$/i.test(text)) return { kind: 'cancel' };

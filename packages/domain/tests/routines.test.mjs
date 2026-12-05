@@ -74,6 +74,7 @@ test('removing saved days and exercises requires explicit confirmation first', a
     assert.deepEqual(savedPlans(events), plans);
     assert.equal(routineConversation('discard', plans, catalogue, null, false, pending)?.kind, 'discard');
     assert.equal(routineConversation('maybe', plans, catalogue, null, false, pending)?.kind, 'say');
+    assert.equal(routineConversation('start bench press', plans, catalogue, null, false, pending), null);
     assert.equal(routineConversation('confirm', plans, catalogue, null, false, pending)?.kind, 'save');
   }
 });
