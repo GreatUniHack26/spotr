@@ -118,6 +118,10 @@
             }
           ]
         },
+        "restSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
         "notes": {
           "type": "string"
         }

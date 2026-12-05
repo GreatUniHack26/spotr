@@ -1,4 +1,5 @@
 import ActivityKit
+import AVFAudio
 import ExpoModulesCore
 import UIKit
 
@@ -152,6 +153,9 @@ public final class SpotrWorkoutModule: Module {
     }.runOnQueue(.main)
     AsyncFunction("hasHeadlessWorkoutRoot") { @MainActor in
       SpotrBackgroundStart.hasHeadlessRoot
+    }.runOnQueue(.main)
+    AsyncFunction("allowRecordingHaptics") {
+      try AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)
     }.runOnQueue(.main)
     AsyncFunction("consumeBackgroundWorkoutIntent") { @MainActor in
       SpotrBackgroundStart.take()

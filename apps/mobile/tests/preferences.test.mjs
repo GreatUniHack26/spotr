@@ -4,14 +4,15 @@ import { canFinishOnboarding, canOpenWorkout, parsePreferences, resolveOnboardin
 
 test('first run and corrupted preferences never bypass onboarding or opt into cloud voice', () => {
   for (const value of [null, 'invalid', 'null', '[]', '42', '{"onboarded":"true"}']) {
-    assert.deepEqual(parsePreferences(value), { onboarded: false, feedbackEnabled: true, weightUnit: 'kg', activated: false });
+    assert.deepEqual(parsePreferences(value), { onboarded: false, feedbackEnabled: true, weightUnit: 'kg', activated: false, restSeconds: 90 });
   }
 });
 
 test('completed onboarding and muted feedback survive serialization', () => {
-  const preferences = { onboarded: true, feedbackEnabled: false, weightUnit: 'lb', activated: true };
+  const preferences = { onboarded: true, feedbackEnabled: false, weightUnit: 'lb', activated: true, restSeconds: 60 };
   assert.deepEqual(parsePreferences(JSON.stringify(preferences)), preferences);
-  assert.deepEqual(parsePreferences('{"onboarded":true}'), { onboarded: true, feedbackEnabled: true, weightUnit: 'kg', activated: false });
+  assert.deepEqual(parsePreferences('{"onboarded":true}'), { onboarded: true, feedbackEnabled: true, weightUnit: 'kg', activated: false, restSeconds: 90 });
+  assert.equal(parsePreferences('{"restSeconds":-1}').restSeconds, 90);
 });
 
 test('iOS blocks direct navigation and finishing until server activation is saved', () => {

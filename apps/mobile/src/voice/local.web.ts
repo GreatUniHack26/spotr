@@ -1,11 +1,22 @@
 import type { Transcript } from '@spotr/domain';
-import type { SpeechRecognizer } from './recognizer';
+import { normalizeLocalConfidence, type SpeechRecognizer } from './recognizer.ts';
+
+type LocalSpeechResult = ArrayLike<{ transcript: string; confidence: number }> & { isFinal: boolean };
+
+export function localSpeechTranscript(result: LocalSpeechResult): Transcript {
+  const text = result[0]?.transcript.trim() ?? '';
+  const confidence = result.isFinal ? normalizeLocalConfidence(result[0]?.confidence) : null;
+  return { text, words: text.split(/\s+/).filter(Boolean).map(text => ({ text, confidence })), recognition: 'on_device' };
+}
 
 type LocalSpeech = {
   lang: string;
   processLocally: boolean;
   interimResults: boolean;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  continuous: boolean;
+  onresult: ((event: { resultIndex: number; results: ArrayLike<LocalSpeechResult> }) => void) | null;
+  onstart: (() => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
   stop(): void;
@@ -16,7 +27,7 @@ type LocalSpeechConstructor = {
   available?: (options: { langs: string[]; processLocally: boolean }) => Promise<string>;
 };
 
-function localSpeechConstructor() {
+export function localSpeechConstructor() {
   const web = globalThis as typeof globalThis & { SpeechRecognition?: LocalSpeechConstructor; webkitSpeechRecognition?: LocalSpeechConstructor };
   return web.SpeechRecognition ?? web.webkitSpeechRecognition;
 }
@@ -39,11 +50,12 @@ export const localRecognizer: SpeechRecognizer = {
     let resolveEnd: () => void = () => {};
     const ended = new Promise<void>(resolve => { resolveEnd = resolve; });
     recognition.onresult = event => {
-      const text = Array.from(event.results, result => result[0]?.transcript ?? '').join(' ').trim();
-      if (text) {
-        transcript = { text };
-        onTranscript(text);
-      }
+      const results = Array.from(event.results, localSpeechTranscript);
+      const text = results.map(result => result.text).filter(Boolean).join(' ');
+      transcript = text && Array.from(event.results).every(result => result.isFinal)
+        ? { text, words: results.flatMap(result => result.words ?? []), recognition: 'on_device' }
+        : null;
+      if (text) onTranscript(text);
     };
     recognition.onend = () => { done = true; resolveEnd(); onEnd?.(); };
     recognition.start();

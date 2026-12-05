@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decide, defaultExerciseCatalogue, parseCommand, parseCommandResult } from '@spotr/domain';
+import { decide, decideTranscript, defaultExerciseCatalogue, parseCommand, parseCommandResult } from '@spotr/domain';
 
 const bench = { id: 'bench', name: 'Barbell Bench Press', category: 'strength', aliases: ['bench press'] };
 const parse = (text, scores) => parseCommand({
@@ -48,6 +48,11 @@ test('relative clauses and equipment notes do not turn set commands into questio
     assert.equal(command?.intent.exercise?.name, 'Leg Press');
     assert.equal(command.confidence.reps, 96);
   }
+  const text = 'The chest press is busy. Log twenty one reps on leg press';
+  const words = text.split(' ').map(word => ({ text: word, confidence: word === 'one' ? null : 96 }));
+  const command = parseCommand({ text, words, recognition: 'on_device' }, defaultExerciseCatalogue);
+  assert.equal(command?.partialConfidence, true);
+  assert.equal(command.intent.metrics.reps, 21);
 });
 
 test('gates threshold boundaries, unknown confidence, and implausible changes', () => {
@@ -60,6 +65,28 @@ test('gates threshold boundaries, unknown confidence, and implausible changes', 
   assert.equal(decide(scored(99), { reps: 8, weight: { value: 60, unit: 'kg' } }), 'confirm');
   assert.equal(decide(scored(99), { reps: 2, weight: { value: 100, unit: 'kg' } }), 'confirm');
   assert.equal(decide(parse('101 kg for 8', [99, 99, 99, 99])), 'confirm');
+});
+
+test('partially scored local command words and multiword numbers cannot bypass confirmation', () => {
+  const decision = (text, scores) => {
+    const transcript = {
+      text,
+      recognition: 'on_device',
+      words: text.split(' ').map((word, index) => ({ text: word, confidence: scores[index] })),
+    };
+    return decideTranscript(parseCommandResult(transcript, [bench]), transcript);
+  };
+  for (const text of ['scratch that', 'same again']) {
+    assert.equal(decision(text, [99, null]), 'confirm');
+    assert.equal(decision(text, [null, 65]), 'reask');
+    assert.equal(decision(text, [99, 99]), 'beep');
+    assert.equal(decision(text, [null, null]), 'confirm');
+  }
+  assert.equal(decision('log twenty one reps', [null, 99, null, null]), 'confirm');
+  assert.equal(decision('log twenty one reps', [null, null, 65, null]), 'reask');
+  assert.equal(decision('log twenty one reps', [null, 99, 99, null]), 'beep');
+  assert.equal(decision('log twenty one reps', [null, null, null, null]), 'beep');
+  assert.equal(decision('one hundred kg for eight reps', [99, null, null, null, 99, null]), 'confirm');
 });
 
 test('preserves fractional weight and its confidence, with or without a leading zero', () => {
@@ -116,6 +143,118 @@ test('ignores workout metadata numbers and requires context for an unlabeled wei
   for (const text of ['60 percent for eight', '60 per cent for eight', '60% for eight',
     '60 seconds for eight', 'that was 60 percent for eight', 'log 8 reps, yesterday 3']) {
     assert.equal(parse(text), null, text);
+  }
+});
+
+test('asks for clarification instead of interpreting a batch as one set', () => {
+  for (const text of ['bench 26kg 3 sets of 8 reps', 'three sets of 8 reps', 'log twenty five sets of eight reps',
+    'bench 3 sets of 8', 'bench 3x8', 'bench 3×8', '8 reps for three sets', '60 kg for 8 reps for 3 sets',
+    'actually 3 sets of 8 reps', '3 sets of 8 on bench at 60 kg', '8 reps after 2 sets of 5 at 40 kg',
+    'after 2 sets of 5 at 40kg', '60 kg for 8 reps after doing 2 sets of 5 reps',
+    '60 kg for 8 reps after 2x5', '60 kg for 8 reps after 3 sets']) {
+    assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
+});
+
+test('asks for clarification when there is more than one weight or rep value', () => {
+  for (const text of ['8 reps or 9 reps', 'eight or nine', '60 kg or 65 kg', '60 kg or 65', '60 kg and 65',
+    'either 60 for 8 or 65 for 7',
+    'actually 60 kg or 65 kg', 'actually 8 reps or 9 reps', 'correct reps to eight or nine']) {
+    assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
+});
+
+test('logs a warm-up mention only when the whole utterance supplies one weight and one rep value', () => {
+  const intent = { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } };
+  for (const text of ['After my warm-up I did 60 kg for 8 reps', 'I did 60 kg for 8 reps after my warmup',
+    '60 kg for 8 reps after I warm up', 'After warming up, I did 60 kg for 8 reps']) {
+    assert.deepEqual(parse(text)?.intent, intent, text);
+  }
+  for (const text of ['60 kg for 8 reps after 2 sets of warmups',
+    '60 kg for 8 reps after doing 2 sets of 5 reps as a warm-up',
+    '60 kg for 8 reps after 2x5 to warm up', 'warm up with 3 sets then 60 kg for 8 reps',
+    'bench press warmup at 40 kg, 60 kg for 8 reps',
+    '8 reps after 2 warmup sets of 5 at 40 kg', '8 reps after 2 sets of 5 at 40 kg to warm up',
+    'warm-up 3 sets of 8 on bench press at 60 kg; log 8 reps',
+    'warmup at 40 kg and 5 reps, then log 8 reps', 'warmup 40 kg for 5 and log 8 reps',
+    'actually 8 reps after 3 warm-up sets of 8 reps', 'warmup 40 kg for 5, then actually 8 reps',
+    'actually 3 warm-up sets of 8 reps', 'warmup 2x5, then 3 sets of 8 at 60 kg',
+    'warm-up 40 kg for 5, then 60 kg for 8', '60 kg for eight after two sets of five while warming up',
+    'after my warmup I did one set of 8 at 60 kg', 'after my warmup I did one warm-up set of 8 at 60 kg',
+    '8 reps after a warmup', 'warm up at 60 kg', 'warming up', 'I did 60 kg for 8 reps while warming up']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
+  assert.deepEqual(parse('After my warm-up I did 60 kg for 8 reps',
+    [1, 1, 1, 1, 1, 98, 1, 1, 96, 1]).confidence, { weight: 98, reps: 96 });
+});
+
+test('does not borrow weights, reps, or exercises from a warm-up', () => {
+  for (const text of ['Warm up at 40 kg, then log 8 reps', 'Warm up for 8 reps, then log 40 kg',
+    'After my warm-up at 40 kg, log 8 reps', 'After my warm-up, at 40 kg, then log 8 reps',
+    'After my bench press warm-up, log 60 kg for 8 reps', 'After my warm-up on bench press, log 60 kg for 8 reps',
+    'Warm up on bench press, then log 60 kg for 8 reps']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
+  assert.deepEqual(parse('After my warm-up, log bench press 60 kg for 8 reps')?.intent,
+    { kind: 'log', exercise: bench, metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } });
+});
+
+test('treats correction markers after a plain warm-up preface as corrections, not new sets', () => {
+  for (const text of ['After my warm-up, actually 8 reps at 60 kg', 'After my warmup actually 8 reps at 60 kg',
+    'After warming up, correct that to 8 reps at 60 kg']) {
+    assert.deepEqual(parse(text)?.intent,
+      { kind: 'correct', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } }, text);
+  }
+  assert.deepEqual(parse('After my warm-up, actually 8 reps at 60 kg',
+    [1, 1, 1, 1, 96, 1, 1, 98, 1]).confidence, { weight: 98, reps: 96 });
+});
+
+test('clarifies a mid-utterance actually outside a plain warm-up preface', () => {
+  for (const text of ['Log bench press, actually 8 reps at 60 kg', 'For bench press, actually 8 reps at 60 kg',
+    'Log bench press actually 8 reps at 60 kg', 'Log, actually 8 reps at 60 kg', 'I did 60 kg for 8 reps actually',
+    'After my bench press warm-up, actually 8 reps at 60 kg', 'After my warm-up at 40 kg, actually 8 reps at 60 kg',
+    'After my warm-up, log bench press, actually 8 reps at 60 kg']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
+});
+
+test('allows plain fillers before a correction marker without allowing a log preface', () => {
+  const intent = { kind: 'correct', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } };
+  for (const text of ['No, actually 8 reps at 60 kg', 'No actually 8 reps at 60 kg',
+    'Sorry, actually 8 reps at 60 kg', 'Oops, actually 8 reps at 60 kg', 'Wait, actually 8 reps at 60 kg',
+    'Wait, sorry, actually 8 reps at 60 kg', 'After my warm-up, no, actually 8 reps at 60 kg',
+    'No, 8 reps at 60 kg']) {
+    assert.deepEqual(parse(text)?.intent, intent, text);
+  }
+  for (const text of ['Log bench press, actually 8 reps at 60 kg', 'Sorry, log bench press, actually 8 reps at 60 kg',
+    'No, wait, log bench press, actually 8 reps at 60 kg', 'No, actually 8 reps at 60 kg actually']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
+    assert.equal(parse(text), null, text);
+  }
+});
+
+test('never writes when an utterance contains a negation or cancellation', () => {
+  for (const text of ["After my warm-up, don't log 60 kg for 8 reps", 'Do not log 60 kg for 8 reps',
+    'Never mind, 8x60kg', '60 kg for 8 reps, cancel', '8 reps at 60 kg, not actually',
+    'cancel the correction to 60 kg for 8 reps', 'dont log 3x8']) {
+    assert.equal(parseCommandResult({ text }, [bench]), null, text);
+  }
+});
+
+test('interprets multiplication shorthand as reps by weight only when it carries a weight unit', () => {
+  const intent = { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } };
+  for (const text of ['8 × 60 kg', '8x60kg', '8 X sixty kilos', '8x60kg after my warm-up']) {
+    assert.deepEqual(parse(text)?.intent, intent, text);
+  }
+  assert.deepEqual(parse('8 × 60 kg', [96, 1, 98, 1]).confidence, { weight: 98, reps: 96 });
+  assert.deepEqual(parse('actually 8x60kg')?.intent, { ...intent, kind: 'correct' });
+  for (const text of ['3x8', '3 × 8', '8x60', '8x60kg after 3x8']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), { multipleSets: true }, text);
   }
 });
 

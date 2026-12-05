@@ -235,7 +235,7 @@ export function coachRequest(
   const unavailable = clauses.flatMap(excluded);
   if (!busy.length && !open.length && !unavailable.length && !alternativeCue.test(query)) return undefined;
   const command = parseCommandResult({ text }, defaultExerciseCatalogue, unit);
-  if (command && ('options' in command || command.intent.kind === 'log')) return undefined;
+  if (command && ('options' in command || ('intent' in command && command.intent.kind === 'log'))) return undefined;
   const activeExercise = defaultExerciseCatalogue.find(exercise => exercise.id === active?.exercise_id);
   const focus = busy.map(clause => names(clause, true)).find(Boolean) ?? (alternativeCue.test(query) ? names(query) : undefined) ??
     priorFocus ?? activeExercise ?? busy.map(clause => names(clause)).find(Boolean);

@@ -7,6 +7,7 @@ import { Button, colors, Screen, s, Wordmark } from '../ui/components';
 import { VoiceOrb } from '../ui/VoiceOrb';
 import { Glass } from '../ui/Glass';
 import { canOpenWorkout } from '../ui/preferences';
+import { RestCountdown } from '../ui/RestCountdown';
 import { CurrentExercise } from '../ui/WorkoutLog';
 import { exerciseSetSummary, weightText } from '../workoutPresentation';
 
@@ -48,21 +49,24 @@ export default function VoiceSession() {
         </Pressable>}
       </View>
       <View style={styles.bottom}>
+        <RestCountdown />
         {details && <Glass style={{ padding: 16, maxHeight: 180 }}><View style={s.spread}><Text style={s.caption}>Exercise</Text><Pressable accessibilityRole="button" accessibilityLabel="Hide exercise details" onPress={() => setDetails(false)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text style={s.body}>Close</Text></Pressable></View><ScrollView><CurrentExercise compact /></ScrollView></Glass>}
         {!!app.pending ? <Glass style={styles.confirm}>
           <Text style={s.body}>{app.pending}</Text>
-          {recording && app.handsFree && <Text style={s.caption}>{`Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”.`}</Text>}
+          <Text style={s.caption}>{recording && app.handsFree
+            ? `Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”, or type yes or no.`
+            : 'Type yes or no, or use the buttons.'}</Text>
           <View style={styles.actions}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
-        </Glass> : <View style={styles.response} accessibilityLiveRegion="polite">
+        </Glass> : <View style={styles.response}>
           {!!app.transcript && <Text numberOfLines={2} style={styles.transcript}>{app.transcript}</Text>}
-          <Text numberOfLines={5} style={[s.caption, { textAlign: 'center' }]}>{app.status}</Text>
+          <Text accessibilityLiveRegion="polite" numberOfLines={5} style={[s.caption, { textAlign: 'center' }]}><Text key={app.events.at(-1)?.id}>{app.status}</Text></Text>
         </View>}
         <View style={styles.actions}>
           <Glass radius={999} style={styles.inputPill}>
             <TextInput accessibilityLabel="Message spotr" placeholder="Message spotr" placeholderTextColor={colors.quiet} value={app.input} onChangeText={app.setInput}
-              onFocus={() => { setTyping(true); setDetails(false); if (recording) void app.endVoice(); }} onBlur={() => setTyping(false)} editable={!starting && !processing && !app.pending}
+              onFocus={() => { setTyping(true); setDetails(false); if (recording && !app.pending) void app.endVoice(); }} onBlur={() => setTyping(false)} editable={!starting && !processing}
               onSubmitEditing={() => { void app.submit(); }} returnKeyType="send" style={styles.input} />
-            {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><Text style={styles.sendText}>↑</Text></Pressable>}
+            {!!app.input.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={app.pending ? starting || processing : app.disabled} onPress={() => { void app.submit(); }} style={styles.send}><Text style={styles.sendText}>↑</Text></Pressable>}
           </Glass>
           <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Mute microphone' : 'Start listening'} accessibilityState={{ selected: recording, disabled: leaving || app.voiceDisabled }} disabled={leaving || app.voiceDisabled}
             onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={[styles.circle, styles.mic, recording && styles.activeMic]}>
@@ -71,7 +75,7 @@ export default function VoiceSession() {
           <Pressable accessibilityRole="button" accessibilityLabel="End voice session" disabled={leaving} onPress={() => { void leave(); }} style={[styles.circle, styles.end]}><Text style={styles.icon}>✕</Text></Pressable>
         </View>
         <View style={s.spread}>
-          <Text style={s.caption}>{app.cloud ? 'Cloud audio' : 'On-device voice'}</Text>
+          <Text style={s.caption}>{app.cloud ? 'Cloud fallback enabled' : 'On-device voice'}</Text>
           <Pressable accessibilityRole="button" onPress={app.toggleFeedback} style={styles.sound}><Text style={s.caption}>Sound {app.preferences.feedbackEnabled ? 'on' : 'off'}</Text></Pressable>
         </View>
       </View>
