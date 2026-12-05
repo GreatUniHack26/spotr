@@ -1,44 +1,34 @@
-# Spotr app mark
+# Spotr app icon
 
-The app mark is a custom **S that ends in a speech tail**: Spotr's name and its
-voice-first interaction in one continuous silhouette. It uses the landing page's
-lime (`#B4F22E`), true-black background, soft terminals and heavy, rounded type
-language. The open upper stroke and pointed lower return make the mark asymmetric
-and recognisable without an enclosing badge. It is a drawn path, not a font glyph.
+Use the **existing glass earbud-and-dumbbell logo**, not a new monogram or a
+redrawn interpretation. The source is copied unchanged from the landing page's
+`apps/web/public/brand/app-icon.png` at commit
+`7f4007ab1bbd1304952192a2f48bcbc58e06b522` on `AMe_Hackathon` into
+`apps/mobile/assets/brand/landing-app-icon.png`.
 
-The first exploration paired an earbud with a dumbbell, as on the landing page.
-That was rejected because two separate pictograms did not give Spotr a strong
-identity. The final direction removes both objects, gradients, glass rims and tiny
-details. Name and speech are communicated by the silhouette, not colour alone.
+The landing asset is a 350 × 350 RGB raster. There is no vector master for this
+artwork. The 1024 px store export is a Lanczos resize, not newly rendered detail.
+The original colours, glass, lighting, earbud and dumbbell are preserved. No new
+corners, borders, lettering or shadows are added. The landing page is unchanged.
 
-The landing page and its wordmark are unchanged. Its design reference is
-[`AMe_Hackathon/docs/design/README.md`](https://github.com/GreatUniHack26/spotr/blob/AMe_Hackathon/docs/design/README.md).
+## Exports
 
-## Assets
+- `apps/mobile/assets/icon.png`: opaque RGB, 1024 × 1024; used by the existing
+  Expo app icon config. A new native build is needed to update an installed icon.
+- `favicon.png`: 64 × 64, from the same original asset.
+- `android-icon-foreground.png`: the original logo centred on a transparent
+  1024 px adaptive layer, with a black background layer. Artwork is reduced to
+  keep the glass edges inside Android's central 66/108-diameter safe circle.
+- `android-icon-monochrome.png`: the same artwork's luminance in the alpha
+  channel, with white ink, for Android system tinting. This is a tonal rendering
+  of the existing logo, not a newly designed symbol.
+- `splash-icon.png`: the same logo centred on black; no new splash configuration.
 
-- `apps/mobile/assets/brand/spotr-mark.svg` is the editable, transparent vector master.
-- `spotr-app-icon.svg` is the square black-background vector export.
-- `spotr-mark-monochrome.svg` is a single-white-ink transparent export.
-- `spotr-mark.png` is the transparent 1024 px raster export.
-- `apps/mobile/assets/icon.png` is the opaque RGB 1024 px iOS/store source.
-- Android foreground and monochrome layers have identical geometry and transparent
-  margins; all artwork fits inside the central 66/108-diameter safe circle. The
-  background layer is solid black. System masks supply the final icon shape.
-- The existing favicon and splash asset are regenerated from the same master.
+No identifiers, signing settings, app screens or landing-page files are changed.
+The existing onboarding illustration and wordmark are outside this launcher-only
+change. This does not upload a TestFlight build.
 
-The current Expo config already references these launcher paths; no native config,
-bundle identifier or signing changes are needed. A new native build is required
-to see the new installed launcher icon. This change does not upload a store build.
-
-## Usage
-
-Use the lime mark on black. Use the monochrome silhouette for themed icons,
-single-colour printing and system tinting. Do not add pictograms, a glass enclosure
-or shadow, distort the mark, or bake rounded corners into
-the square store asset. Leave the provided margins intact. At sizes below 24 px,
-use the generated favicon rather than adding detail to the mark.
-
-## Rebuild
+## Regenerate
 
 From the repository root, with Python 3.10+:
 
@@ -47,7 +37,6 @@ python3 -m pip install -r apps/mobile/scripts/requirements-brand.txt
 python3 apps/mobile/scripts/generate-brand-assets.py
 ```
 
-These are authoring-only Python dependencies, not mobile runtime dependencies.
-Commit the regenerated images with any vector-master change. Platform references:
-[Android adaptive icons](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive)
-and [Apple app icons](https://developer.apple.com/design/human-interface-guidelines/app-icons).
+Pillow is an authoring-only dependency, not a mobile runtime dependency. Commit
+the original asset and generated exports together. Do not recreate the logo
+with SVG shapes or replace it with a generic speech/fitness icon.
