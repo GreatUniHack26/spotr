@@ -59,6 +59,17 @@ test('a tentative day proposal updates the open draft instead of starting a save
   assert.ok(route('How many reps should I do for Day 1?')?.questionReply);
 });
 
+test('a set log takes priority over a follow-up question about starting a plan', () => {
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Chest Press (Machine)');
+  for (const log of ['Log 60 kg for 8 reps', 'I did 60 kg for 8 reps']) {
+    const text = `${log}. Should I start Day 1 or rest?`;
+    assert.equal(workoutConversation(text, null, { exercise_id: exercise.id }, undefined, new Map(), 'kg'), null);
+    assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent, {
+      kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 },
+    });
+  }
+});
+
 test('questions about whether to start a plan get advice instead of a start action', () => {
   const route = text => workoutConversation(text, null, undefined, undefined, new Map(), 'kg');
   for (const text of ['Please should I start Day 1 or rest?', 'Should I start Day 1',
