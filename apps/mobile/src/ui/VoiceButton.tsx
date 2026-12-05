@@ -6,7 +6,7 @@ import { useWorkout } from '../App';
 import { colors } from './colors';
 import { useMotion } from './Motion';
 import { VoiceWave } from './VoiceWave';
-import { hasVoiceRoute } from './voiceNavigation';
+import { canReturnToVoice } from './voiceNavigation';
 
 /** A navigation control, not an implicit request for microphone access. */
 export function VoiceButton() {
@@ -24,7 +24,7 @@ export function VoiceButton() {
   return <View style={styles.position} pointerEvents="box-none">
     <Pressable accessibilityRole="button" accessibilityLabel={active ? 'Voice active. Open voice controls' : 'Open voice'}
       accessibilityHint="Opens voice and text chat controls" onPress={() => {
-        if (hasVoiceRoute(navigationState)) router.dismissTo('/voice');
+        if (canReturnToVoice(navigationState)) router.dismissTo('/voice');
         else router.push('/voice');
       }}
       onPressIn={() => animate(0.94)} onPressOut={() => animate(1)} style={styles.target}>
