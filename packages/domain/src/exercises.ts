@@ -284,7 +284,7 @@ export const defaultExerciseCatalogue: readonly Exercise[] = [
 {"id":"55c1e93a-9eac-57af-ae0a-4915aa2dcb2c","name":"Decline Dumbbell Triceps Extension","category":"strength","aliases":[]},
 {"id":"56a988c3-0735-5ab9-af46-94e461977107","name":"Spell Caster","category":"strength","aliases":[]},
 {"id":"5701a86d-c1fa-5cae-83dd-979c6b086c9c","name":"Calves-SMR","category":"mobility","aliases":[],"repBased":false},
-{"id":"574269ed-5b36-56ea-9b59-9e2b43f51247","name":"Rickshaw Deadlift","category":"strength","aliases":[],"repBased":false},
+{"id":"574269ed-5b36-56ea-9b59-9e2b43f51247","name":"Rickshaw Deadlift","category":"strength","aliases":[]},
 {"id":"57725d9b-e6b6-5c56-b489-ea653a6e5033","name":"Sledgehammer Swings","category":"other","aliases":[]},
 {"id":"577ba929-ba52-5640-8316-d7d5cd93dc03","name":"Wide-Grip Decline Barbell Pullover","category":"strength","aliases":[]},
 {"id":"57b3bb0b-8f1e-523a-a299-dfb28c4a9beb","name":"Smith Machine Bench Press","category":"strength","aliases":[]},

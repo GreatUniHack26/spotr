@@ -220,3 +220,10 @@ test('bare counts use catalogue rep defaults rather than exercise category', () 
     ['Rope Jumping', 100],
   ]);
 });
+
+test('Rickshaw Deadlift accepts a bare rep count without affecting Rickshaw Carry', () => {
+  const command = parseCommand({ text: 'Rickshaw Deadlift for five' }, defaultExerciseCatalogue);
+  assert.equal(command?.intent.exercise?.name, 'Rickshaw Deadlift');
+  assert.deepEqual(command.intent.metrics, { reps: 5 });
+  assert.equal(parseCommand({ text: 'Rickshaw Carry for five' }, defaultExerciseCatalogue), null);
+});
