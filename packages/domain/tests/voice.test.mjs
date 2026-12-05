@@ -174,6 +174,12 @@ test('asks for clarification instead of interpreting a batch as one set', () => 
     assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true }, text);
     assert.equal(parse(text), null, text);
   }
+test('a self-correction after an explicit set is not stripped as a question', () => {
+  for (const phrase of ['what I meant was', 'I meant', 'actually']) {
+    assert.deepEqual(parseCommandResult({ text: `Log 8 reps, ${phrase} 10 reps` }, [bench]), { multipleSets: true }, phrase);
+  }
+});
+
 });
 
 test('asks for clarification when there is more than one weight or rep value', () => {

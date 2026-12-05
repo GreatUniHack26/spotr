@@ -105,6 +105,7 @@ const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that
 const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correct|change|make|update|that was)\b)/;
 const questionLead = /^(?:what|how|where|when|why|(?:can|could|should|may|would) (?:i|we))\b/;
 const completedSetLead = /^(?:i|we) (?:(?:have|ve) )?(?:did|finished|completed|performed|logged)\b/;
+const selfCorrectionLead = /^(?:actually|(?:what )?i meant)\b/;
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
@@ -180,6 +181,8 @@ export function parseCommandResult(
   };
   if (logClause && logClauses.some(isEquipmentNote)) return parseWithoutClauses(isEquipmentNote);
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
+  if ((logClause || completedSetLead.test(request)) && logClauses.slice(1).some(clause =>
+    selfCorrectionLead.test(normalizeRequest(tokens(clause).join(' '))))) return { multipleSets: true };
   const isQuestionClause = (clause: string) => questionLead.test(normalizeRequest(tokens(clause).join(' ')));
   if (logClause && logClauses.some(isQuestionClause)) {
     return parseWithoutClauses(isQuestionClause) ?? { multipleSets: true };
