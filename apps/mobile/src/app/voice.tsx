@@ -14,10 +14,14 @@ import { exerciseSetSummary, weightText } from '../workoutPresentation';
 import { MotionPressable } from '../ui/motion';
 import { ControlIcon } from '../ui/ControlIcon';
 
+function preserveComposerFocus(event: { preventDefault(): void }) {
+  // Keep the composer layout stable until the pointer activates its target.
+  if (Platform.OS === 'web') event.preventDefault();
+}
+
 function Pressable(props: ComponentProps<typeof MotionPressable>) {
   return <MotionPressable {...props} onPointerDown={event => {
-    // Keep the composer layout stable until the pointer activates its target.
-    if (Platform.OS === 'web') event.preventDefault();
+    preserveComposerFocus(event);
     props.onPointerDown?.(event);
   }} />;
 }
@@ -86,7 +90,7 @@ function VoiceControls({ app, preferences }: {
           <Text style={s.caption}>{recording && app.handsFree
             ? `Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”, or type yes or no.`
             : 'Type yes or no, or use the buttons.'}</Text>
-          <View style={styles.actions}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
+          <View style={styles.actions} onPointerDown={preserveComposerFocus}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
         </Glass> : <View style={styles.response}>
           {!!app.transcript && <Text style={styles.transcript}>{app.transcript}</Text>}
           <ScrollView key={app.status} style={styles.reply} nestedScrollEnabled>
