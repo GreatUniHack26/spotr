@@ -34,3 +34,14 @@ export class RealtimeSessionExpiredError extends Error {}
 export function shouldRenewSession(error: Error | undefined, continuous: boolean, connectedAt: number, now = Date.now()) {
   return continuous && error instanceof RealtimeSessionExpiredError && now - connectedAt >= 240_000;
 }
+
+/**
+ * After the last planned set of an exercise, Spotr says what's next, in place of the beep.
+ * Only when a logged or repeated set newly makes it the next exercise, so it's said once.
+ */
+export function nextExerciseCue(intent: { kind: string }, before: Pick<Projection, 'nextExercise'> | null,
+  after: Pick<Projection, 'nextExercise'> | null) {
+  const next = after?.nextExercise;
+  if ((intent.kind !== 'log' && intent.kind !== 'same') || !next || next.id === before?.nextExercise?.id) return null;
+  return `Next, ${next.exercise_name}.`;
+}

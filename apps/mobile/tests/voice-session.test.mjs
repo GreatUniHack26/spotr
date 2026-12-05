@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { canFinishWhileListening, confirmationReply, RealtimeSessionExpiredError, shouldAutoListen, shouldRenewSession, voiceCaptureFallback } from '../src/voice/session.ts';
+import { canFinishWhileListening, confirmationReply, RealtimeSessionExpiredError, shouldAutoListen, shouldRenewSession, voiceCaptureFallback, nextExerciseCue } from '../src/voice/session.ts';
 
 test('without on-device wake listening a mic tap records, but automatic listening does not', () => {
   assert.equal(voiceCaptureFallback(false), 'push-to-talk');
@@ -65,4 +65,14 @@ test('renewal requires continuous mode and a normal-duration provider expiry', (
   assert.equal(shouldRenewSession(expired, true, 1000, 2000), false);
   assert.equal(shouldRenewSession(new Error('denied'), true, 1000, 301000), false);
   assert.equal(shouldRenewSession(undefined, true, 1000, 301000), false);
+});
+
+test('the next exercise is said once, after the set that finishes the current one', () => {
+  const incline = { id: 'b2', exercise_name: 'Incline Dumbbell Press' };
+  const log = { kind: 'log' };
+  assert.equal(nextExerciseCue(log, { nextExercise: undefined }, { nextExercise: incline }), 'Next, Incline Dumbbell Press.');
+  assert.equal(nextExerciseCue({ kind: 'same' }, null, { nextExercise: incline }), 'Next, Incline Dumbbell Press.');
+  assert.equal(nextExerciseCue(log, { nextExercise: incline }, { nextExercise: incline }), null);
+  assert.equal(nextExerciseCue({ kind: 'start' }, { nextExercise: undefined }, { nextExercise: incline }), null);
+  assert.equal(nextExerciseCue(log, { nextExercise: undefined }, { nextExercise: undefined }), null);
 });

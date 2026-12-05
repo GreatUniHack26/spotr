@@ -1,5 +1,5 @@
 import {
-  defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommandResult,
+  defaultExerciseCatalogue, lastSet, makeWorkoutCommands, parseCommandResult,
   finishWorkout, nextPlanDay, planDayChoice, savedPlans, savePlan, startPlanDay, restPrompt, routineConversation, routineRemovalReply,
   buildCoachHistory, coachTargetText, parseWorkingWeight, workingWeightText, workingWeightTooHigh,
   type CloudVoiceId, type Exercise, type Intent, type Parsed, type PlanDraft, type Projection, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore, type WorkingWeight, type RoutineRemoval, type WorkoutPlan,
@@ -36,8 +36,9 @@ import { voiceSilenceMs, type RealtimeSession } from './voice/realtime';
 import { allowRecordingHaptics } from './voice/recordingHaptics';
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, commandTranscript, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
-import { canFinishWhileListening, confirmationReply, shouldAutoListen, voiceCaptureFallback } from './voice/session';
+import { canFinishWhileListening, confirmationReply, nextExerciseCue, shouldAutoListen, voiceCaptureFallback } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
+import { customExercise, knownExercises, newExerciseName } from './voice/customExercise';
 import { draftCommand, draftMs, fillDraft, nextSlot, slotQuestions, weightWithoutReps, type SetDraft, type Slot } from './voice/missingSet';
 import { commandDiscarded, greeting, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
@@ -71,6 +72,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const [workout, setWorkout] = useState<{ store: WorkoutStore; commands: WorkoutCommands } | null>(null);
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
+  /** The catalogue plus exercises created by saying a new name. */
+  const exercises = useMemo(() => knownExercises(defaultExerciseCatalogue, events), [events]);
   const [historyError, setHistoryError] = useState('');
   const [status, setStatus] = useState('Getting your workout ready…');
   const [savedWorkingWeights, setSavedWorkingWeights] = useState<SavedWorkingWeights>([]);
@@ -407,6 +410,8 @@ export function useWorkoutController(openVoice?: () => void) {
     setStatus(reply);
     // Voice stays quiet: a saved command gets a beep, and the targets show on screen and the Live Activity.
     if (Platform.OS === 'ios' && source !== 'voice') AccessibilityInfo.announceForAccessibility(reply);
+    const cue = source === 'voice' ? nextExerciseCue(command.intent, state, projection) : null;
+    if (cue) { void speak(cue); return true; }
     return false;
   }
 
@@ -640,6 +645,7 @@ export function useWorkoutController(openVoice?: () => void) {
       ? { ...outcome, intent: { ...outcome.intent, metrics: { ...outcome.intent.metrics, weight: workingWeight.weight } } } : outcome;
     if (source === 'voice' && askForMissing(command, result.text)) { setParsed(null); return; }
     setParsed(command ? { command, source } : null);
+    if (!command && await startNewExercise(result.text, source)) return;
     if (!command) {
       setStatus(`Command not recognized. ${hint}`);
       if (source === 'voice') playFeedback(voiceFeedback.reask);
@@ -965,11 +971,27 @@ export function useWorkoutController(openVoice?: () => void) {
   }
 
   /** The answer to "How many reps?" and the like: logs the set once nothing is missing. */
+  /** "Start moon jumps" with a name Spotr doesn't know creates that exercise and starts it. */
+  async function startNewExercise(text: string, source: InputSource) {
+    const named = /^\s*(?:start|begin|switch to|move on to|moving on to)\s+(?:exercise\s+)?(.+)$/i.exec(text)?.[1];
+    const name = named && !/^(?:(?:a|the|my)\s+)?workout\b/i.test(named) ? newExerciseName(named) : null;
+    if (!name) return false;
+    const existing = exercises.find(exercise => exercise.name.toLowerCase() === name.toLowerCase());
+    await commitWithFeedback({ intent: { kind: 'start', exercise: existing ?? customExercise(name, randomUUID) }, confidence: {} },
+      source === 'voice' ? 'voice' : 'manual', 'unreviewed');
+    return true;
+  }
+
   async function answerDraft(text: string, source: InputSource) {
     const draft = setDraft.current;
     setDraft.current = null;
     if (!draft || source !== 'voice' || Date.now() - draft.at > draftMs) return false;
-    const filled = fillDraft(draft, text, exercises, preferences?.weightUnit ?? 'kg');
+    let filled = fillDraft(draft, text, exercises, preferences?.weightUnit ?? 'kg');
+    if (!filled && draft.asking === 'exercise') {
+      // "Which exercise?" answered with a name Spotr doesn't know: it becomes a new exercise.
+      const name = newExerciseName(text.replace(/^\s*(?:start|it'?s|it was|doing)\s+/i, ''));
+      if (name) filled = { ...draft, exercise: customExercise(name, randomUUID) };
+    }
     if (!filled) return false;
     const slot: Slot | null = nextSlot(filled, { active: state?.activeBlock, knownWeight: weightKnown() });
     if (slot) { ask({ ...filled, asking: slot, at: Date.now() }); return true; }
