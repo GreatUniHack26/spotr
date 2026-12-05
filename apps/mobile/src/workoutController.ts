@@ -77,10 +77,19 @@ export function useWorkoutController(openVoice?: () => void) {
   const capture = useRef<Awaited<ReturnType<FallbackRecognizer['start']>>>(null);
   const [feedback] = useState(() => createVoiceFeedback({
     duck: kind => duckAudio(kind, () => !!(capture.current || localContinuous.current || realtime.current)),
-    playClip(uri, finish) {
-      const listener = spoken.addListener('playbackStatusUpdate', watchClipStatus(finish));
+    playClip(uri, finish, playbackChanged) {
+      let backgrounded = false;
+      const listener = spoken.addListener('playbackStatusUpdate', watchClipStatus(finish, playing => {
+        playbackChanged(playing && !backgrounded);
+      }));
       const background = Platform.OS === 'ios' ? AppState.addEventListener('change', state => {
-        if (state === 'background') finish();
+        if (state === 'background') {
+          backgrounded = true;
+          playbackChanged(false);
+        } else if (state === 'active' && backgrounded) {
+          backgrounded = false;
+          if (spoken.playing) playbackChanged(true);
+        }
       }) : undefined;
       function stop() {
         listener.remove();
