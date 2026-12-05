@@ -17,3 +17,15 @@ test('questions about the workout get short spoken answers', () => {
   assert.equal(workoutAnswer('how many sets of squats', state, catalogue), 'No Barbell Squat sets yet.');
   assert.equal(workoutAnswer('bench 80 for 8', state, catalogue), null);
 });
+
+test('visits to the same exercise count together, and the whole workout can be summed up', async () => {
+  const { workoutSummary } = await import('../src/voice/questions.ts');
+  const pull1 = { id: 'p1', exercise_id: 'pull', exercise_name: 'Weighted Pull-up' };
+  const row = { id: 'r1', exercise_id: 'row', exercise_name: 'T-Bar Row' };
+  const pull2 = { id: 'p2', exercise_id: 'pull', exercise_name: 'Weighted Pull-up' };
+  const made = (id, block) => ({ record: { id, block_id: block, status: 'completed', targets: [], actual: [{ code: 'reps', value: 8, unit: 'rep' }] } });
+  const state = { blocks: [pull1, row, pull2], activeBlock: pull2, sets: [made('a', 'p1'), made('b', 'r1'), made('c', 'p2')] };
+  assert.equal(workoutAnswer('how many sets did i do', state, catalogue), 'Two sets of Weighted Pull-up.');
+  assert.equal(workoutSummary(state), 'Weighted Pull-up: two sets. T-Bar Row: one set.');
+  assert.equal(workoutAnswer("what's my workout at this point", state, catalogue), 'Weighted Pull-up: two sets. T-Bar Row: one set.');
+});

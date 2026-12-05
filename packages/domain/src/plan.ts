@@ -205,7 +205,8 @@ const focusWords = /\b(full body|upper body|lower body|push|pull|legs?|upper|low
 
 /** The training focus in a free reply like "we're doing push please" → "Push", or null. */
 export function trainingFocus(raw: string) {
-  const focus = focusWords.exec(dayWords(raw))?.[1];
+  // "pool" and "poll" are how the iPhone heard "pull" in testing.
+  const focus = focusWords.exec(dayWords(raw).replace(/\b(?:pool|poll)\b/g, 'pull'))?.[1];
   if (!focus) return null;
   const name = focus === 'leg' ? 'legs' : focus === 'arm' ? 'arms' : focus;
   return name.replace(/\b[a-z]/g, letter => letter.toUpperCase());

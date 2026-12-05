@@ -24,7 +24,9 @@ function answerText(raw: string, state: Projection | null, catalogue: readonly E
   const block = exercise
     ? state.blocks.find(candidate => candidate.exercise_id === exercise.id)
     : state.activeBlock;
-  const sets = block ? state.sets.filter(({ record }) => record.block_id === block.id) : [];
+  // Every visit to the exercise in this workout counts ("back to pull-ups" is a new visit).
+  const visits = new Set(block ? state.blocks.filter(candidate => candidate.exercise_id === block.exercise_id).map(candidate => candidate.id) : []);
+  const sets = state.sets.filter(({ record }) => visits.has(record.block_id));
   const done = sets.filter(({ record }) => record.status === 'completed');
   const name = block?.exercise_name.replace(/\s+[-–—]\s+Medium Grip$/i, '') ?? exercise?.name;
 
@@ -37,6 +39,9 @@ function answerText(raw: string, state: Projection | null, catalogue: readonly E
     if (!block) return name ? `No ${name} sets yet.` : 'No exercise started.';
     return `${plural(done.length, 'set')} of ${name}.`;
   }
+  if (/^(?:what(?:s| is| have i done| did i do)? (?:my )?(?:workout|session)|what have i done|summary|how(?:s| is) (?:my )?workout)\b/.test(text)) {
+    return workoutSummary(state);
+  }
   if (/^what (?:was|is) (?:my )?last set\b|^what did i (?:just )?(?:do|lift)\b/.test(text)) {
     const last = done.at(-1);
     if (!last) return 'No sets logged yet.';
@@ -44,4 +49,16 @@ function answerText(raw: string, state: Projection | null, catalogue: readonly E
     return `${weight ? `${Number(weight.value.toFixed(2))} ${weight.unit === 'lb' ? 'pounds' : 'kilos'} for ` : ''}${reps}.`;
   }
   return null;
+}
+
+/** "Pull-up: 2 sets. T-Bar Row: 1 set." Every exercise in the workout, visits combined. */
+export function workoutSummary(state: Projection) {
+  const byExercise = new Map<string, { name: string; done: number }>();
+  for (const block of state.blocks) {
+    const entry = byExercise.get(block.exercise_id) ?? { name: block.exercise_name.replace(/\s+[-–—]\s+Medium Grip$/i, ''), done: 0 };
+    entry.done += state.sets.filter(({ record }) => record.block_id === block.id && record.status === 'completed').length;
+    byExercise.set(block.exercise_id, entry);
+  }
+  const parts = [...byExercise.values()].filter(entry => entry.done).map(entry => `${entry.name}: ${plural(entry.done, 'set')}`);
+  return parts.length ? `${parts.join('. ')}.` : 'No sets logged yet.';
 }

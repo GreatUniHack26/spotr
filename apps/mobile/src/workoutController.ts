@@ -966,8 +966,10 @@ export function useWorkoutController(openVoice?: () => void) {
       }
       const focus = trainingFocus(text);
       if (!focus) {
-        // Nothing usable ("today", noise): keep waiting for the answer, no wake phrase needed.
+        // Nothing the patterns can use ("full day", noise): keep the question open and let
+        // Claude read the answer with the question as context.
         awaitingDay.current = askedAt;
+        if (settings) return false;
         conversation.expectReply();
         return true;
       }
@@ -1076,6 +1078,17 @@ export function useWorkoutController(openVoice?: () => void) {
         setStatus(await completeWorkout('voice'));
         playFeedback(voiceFeedback.beep);
         return true;
+      }
+      if (action.type === 'focus') {
+        if (action.exercise) {
+          const saved = await workout.store.listEvents();
+          const event = await renameWorkout(workout.store, saved, action.exercise.slice(0, 40), 'voice');
+          setEvents([...saved, event]);
+          setStatus(`${action.exercise} day. Say your first set.`);
+        }
+        awaitingDay.current = 0;
+        saved = true;
+        continue;
       }
       if (action.type === 'undo') {
         await saveIntent({ kind: 'undo', target: 'set' }, 'voice', 'unreviewed');
