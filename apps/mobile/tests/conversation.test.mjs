@@ -1,11 +1,24 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createConversation, isPromptEcho } from '../src/voice/conversation.ts';
+import { createConversation, isPromptEcho, isUnexpectedPromptEcho } from '../src/voice/conversation.ts';
 
 test('prompt echo matches both spoken and transcribed number formats', () => {
   assert.equal(isPromptEcho('aim for eight reps at sixty two point five kilos', 'Aim for 8 reps at 62.5 kilos.'), true);
   assert.equal(isPromptEcho('8 reps', 'Aim for eight reps.'), true);
   assert.equal(isPromptEcho('9 reps', 'Aim for eight reps.'), false);
+});
+
+test('an exact pending confirmation can interrupt a prompt that mentions the reply', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const prompt = 'Say confirm to save, or discard to cancel.';
+  const conversation = createConversation(() => {});
+  conversation.final({ text: 'hey spotr' }, 'hey spotr');
+  let stopped = false;
+  assert.equal(isUnexpectedPromptEcho('confirm', prompt, false), true);
+  assert.equal(isUnexpectedPromptEcho('say confirm', prompt, true), true);
+  assert.equal(isUnexpectedPromptEcho('confirm', prompt, true), false);
+  assert.equal(conversation.partial('confirm', prompt, () => { stopped = true; }, true), true);
+  assert.equal(stopped, true);
 });
 
 test('hands-free conversation dispatches follow-ups, times out after silence, and supports explicit end', t => {

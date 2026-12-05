@@ -1,4 +1,5 @@
 import { afterWakePhrase, normalizeSpokenNumbers, type Transcript } from '@spotr/domain';
+import { confirmationReply } from './session.ts';
 
 const silenceMs = 20_000;
 const words = (text: string) => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -10,6 +11,10 @@ export function isPromptEcho(text: string, prompt: string) {
   return heard.length > 0 && spoken.some((_, i) => heard.every((word, j) => (
     spoken[i + j] === word || (j === heard.length - 1 && spoken[i + j]?.startsWith(word))
   )));
+}
+
+export function isUnexpectedPromptEcho(text: string, prompt: string, awaitingConfirmation: boolean) {
+  return !(awaitingConfirmation && confirmationReply(text)) && isPromptEcho(text, prompt);
 }
 
 export function createConversation(onChange: (active: boolean) => void) {
@@ -32,8 +37,8 @@ export function createConversation(onChange: (active: boolean) => void) {
   return {
     close,
     isActive: () => active,
-    partial(text: string, prompt: string | undefined, stopSpeech: () => void) {
-      if (!active || !words(text).length || (prompt && isPromptEcho(text, prompt))) return false;
+    partial(text: string, prompt: string | undefined, stopSpeech: () => void, awaitingConfirmation = false) {
+      if (!active || !words(text).length || (prompt && isUnexpectedPromptEcho(text, prompt, awaitingConfirmation))) return false;
       if (prompt) stopSpeech();
       touch();
       return true;
