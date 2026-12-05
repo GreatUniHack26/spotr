@@ -55,6 +55,12 @@ test('relative clauses and equipment notes do not turn set commands into questio
   assert.equal(command.intent.metrics.reps, 21);
 });
 
+test('a busy right now note does not change the set exercise', () => {
+  const text = 'Log 60 kg for 8 reps, the leg press is busy right now';
+  assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent,
+    { kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 } });
+});
+
 test('equipment notes do not hide a cancellation or second set', () => {
   for (const note of ['', 'the cable station is busy, ']) {
     assert.equal(parseCommandResult({ text: `Log 55 kg for 8 reps, ${note}actually cancel that` }, [bench]), null);

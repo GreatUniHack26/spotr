@@ -156,7 +156,7 @@ export function parseCommandResult(
   const logClauses = transcript.text.split(/(?<=[.!?;,])\s+/);
   const logClause = logClauses.find(clause => /^log\b/.test(normalizeRequest(tokens(clause).join(' '))));
   const isEquipmentNote = (clause: string) => {
-    const note = /^(.+?)\s+(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))[.!;,]?$/i.exec(clause.trim());
+    const note = /^(.+?)\s+(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))(?:\s+(?:right now|now|at the moment|currently))?[.!;,]?$/i.exec(clause.trim());
     return note && !/\b(?:log|cancel|undo|actually|reps?|sets?|not|never|dont|don t|didnt|didn t)\b/.test(tokens(note[1]).join(' '));
   };
   if (logClause && logClauses.some(isEquipmentNote)) {
