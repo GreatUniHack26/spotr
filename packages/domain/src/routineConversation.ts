@@ -2,8 +2,9 @@ import { editablePlan, type PlanExercise, type SavedPlan, type WorkoutPlan } fro
 import { defaultRestSeconds, failureSafety, routinePreset, routineStyleTargets, type RoutineSplit } from './routinePresets.ts';
 import { parseCommandResult, parseSpokenInteger, type Exercise } from './voice.ts';
 
+export type RoutineRemoval = { kind: 'confirm'; plan: WorkoutPlan; prior: SavedPlan; text: string };
 type Reply = { kind: 'say'; text: string } | { kind: 'preview'; plan: WorkoutPlan; text: string } |
-  { kind: 'save'; plan: WorkoutPlan; prior?: SavedPlan } | { kind: 'cancel' };
+  { kind: 'save'; plan: WorkoutPlan; prior?: SavedPlan } | { kind: 'cancel' } | { kind: 'discard' } | RoutineRemoval;
 
 export const restPrompt = `How long should you rest between sets? Say “use default” for ${defaultRestSeconds} seconds, “90 seconds”, or “skip rest”.`;
 
@@ -32,8 +33,13 @@ export function routineTarget(text: string): Pick<PlanExercise, 'failure' | 'rep
 const say = (text: string): Reply => ({ kind: 'say', text });
 
 export function routineConversation(raw: string, plans: readonly SavedPlan[], catalogue: readonly Exercise[],
-  preview: WorkoutPlan | null, drafting = false): Reply | null {
+  preview: WorkoutPlan | null, drafting = false, removal?: RoutineRemoval): Reply | null {
   const text = raw.trim().replace(/[.!?]+$/, '');
+  if (removal) {
+    if (/^(?:confirm|yes(?:,? please)?)$/i.test(text)) return { kind: 'save', plan: removal.plan, prior: removal.prior };
+    if (/^(?:discard|cancel|no(?:,? thanks)?)$/i.test(text)) return { kind: 'discard' };
+    return say(removal.text);
+  }
   if (preview) {
     if (/^(?:cancel|discard)(?: (?:the )?(?:routine|plan))?$/i.test(text)) return { kind: 'cancel' };
     const skip = /^(?:skip(?: rest)?|no rest(?: timer)?)$/i.test(text);
@@ -105,6 +111,9 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   if (!prior) return say(requestedRoutine ? `No routine named “${requestedRoutine}”.` : 'Create a routine before editing it.');
   const plan = editablePlan(prior, catalogue);
   const save = (): Reply => ({ kind: 'save', plan, prior });
+  const confirmRemoval = (label: string): RoutineRemoval => ({
+    kind: 'confirm', plan, prior, text: `Remove ${label} from ${plan.name}? Say or type “confirm” or “cancel”.`,
+  });
 
   if (verb.startsWith('rename ') && verb !== 'rename day') {
     const name = /^to\s+(.+)$/i.exec(detail)?.[1];
@@ -139,8 +148,9 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   if (verb === 'remove' && dayChange) {
     const day = findDay(dayChange[1]);
     if (!day) return say('No matching day in that routine.');
+    if (plan.days.length === 1) return say('A routine must have at least one day.');
     plan.days.splice(plan.days.indexOf(day), 1);
-    return save();
+    return confirmRemoval(day.name);
   }
   if (verb === 'move' && dayChange) {
     const move = /^(.+?)\s+to (?:position\s+)?(\d+)$/i.exec(normalizeNumbers(dayChange[1]));
@@ -172,7 +182,9 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     if (!setCount) return say('Specify how many sets to add or remove.');
     item.sets += (verb === 'add' ? 1 : -1) * setCount;
   } else if (verb === 'remove') {
+    if (day.exercises.length === 1) return say('A day must have at least one exercise.');
     day.exercises.splice(index, 1);
+    return confirmRemoval(`${item.exercise.name} on ${day.name}`);
   } else if (verb === 'swap') {
     const replacement = pair && resolve(pair[2]);
     if (!replacement) return say('Say “swap” followed by the old exercise and “for” the new exercise.');

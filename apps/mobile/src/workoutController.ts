@@ -1,7 +1,7 @@
 import {
   decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
   finishWorkout, nextPlanDay, planAction, planConversation, restPrompt, routineConversation, savedPlans, savePlan, startPlanDay,
-  type Intent, type Parsed, type PlanDraft, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutPlan, type WorkoutStore,
+  type Intent, type Parsed, type PlanDraft, type RoutineRemoval, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutPlan, type WorkoutStore,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
@@ -75,6 +75,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const waitingForConfirm = useRef(false);
   const planDraft = useRef<PlanDraft | null>(null);
   const routinePreview = useRef<WorkoutPlan | null>(null);
+  const routineRemoval = useRef<{ request: RoutineRemoval; source: InputSource } | null>(null);
   const audioUri = useRef<string | null>(null);
   const capture = useRef<Awaited<ReturnType<FallbackRecognizer['start']>>>(null);
   const captureTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -285,7 +286,8 @@ export function useWorkoutController(openVoice?: () => void) {
       else { setStatus('Command discarded.'); void speak('Discarded.'); }
       return;
     }
-    const routine = routineConversation(result.text, plans, exercises, routinePreview.current, !!planDraft.current);
+    const routineText = (afterWakePhrase(result, wakePhrase) ?? result).text;
+    const routine = routineConversation(routineText, plans, exercises, routinePreview.current, !!planDraft.current, routineRemoval.current?.request);
     const plan = routine ? null : planConversation(result.text, planDraft.current, exercises);
     const action = routine || plan ? null : planAction(result.text);
     if (workout && (routine || plan || action)) {
@@ -298,8 +300,16 @@ export function useWorkoutController(openVoice?: () => void) {
         routinePreview.current = routine.plan;
         reply = routine.text;
       } else if (routine?.kind === 'save') {
-        reply = await persistRoutine(routine.plan, source, routine.prior?.id, routine.prior?.days.map(day => day.at_event_id).join(','));
+        const editSource = routineRemoval.current?.source ?? source;
+        routineRemoval.current = null;
+        reply = await persistRoutine(routine.plan, editSource, routine.prior?.id, routine.prior?.days.map(day => day.at_event_id).join(','));
         if (!routine.prior) routinePreview.current = null;
+      } else if (routine?.kind === 'confirm') {
+        routineRemoval.current = { request: routine, source };
+        reply = routine.text;
+      } else if (routine?.kind === 'discard') {
+        routineRemoval.current = null;
+        reply = 'Routine edit canceled.';
       } else if (routine?.kind === 'cancel') {
         routinePreview.current = null;
         reply = 'Routine discarded.';
@@ -396,6 +406,7 @@ export function useWorkoutController(openVoice?: () => void) {
     setListeningSessionStarted(false);
     const generation = ++voiceGeneration.current;
     if (discardVoiceConfirmation) setPending(current => current?.source === 'voice' ? null : current);
+    if (discardVoiceConfirmation && routineRemoval.current?.source === 'voice') routineRemoval.current = null;
     clearTimeout(captureTimeout.current);
     stopFeedback();
     beep.pause();
@@ -589,7 +600,7 @@ export function useWorkoutController(openVoice?: () => void) {
         },
         deleteAudio,
         result => {
-          if (!waitingForConfirm.current && (routineConversation(result.text, plans, exercises, routinePreview.current, !!planDraft.current) ||
+          if (!waitingForConfirm.current && (routineConversation(result.text, plans, exercises, routinePreview.current, !!planDraft.current, routineRemoval.current?.request) ||
             planConversation(result.text, planDraft.current, exercises) || planAction(result.text))) return false;
           const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', prior);
           return !command || Object.values(command.confidence).some(score => score === null) ||

@@ -62,6 +62,22 @@ test('adding an exercise for eight reps defaults its planned sets and never logs
   assert.equal(routineConversation(text, [], catalogue, null)?.kind, 'say');
 });
 
+test('removing saved days and exercises requires explicit confirmation first', async () => {
+  const { store, uuid, events } = memory();
+  await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), uuid, 'manual');
+  const plans = savedPlans(events);
+  const exercise = plans[0].days[0].blocks[0].exercise_name;
+  for (const [command, name] of [['Remove day one', plans[0].days[0].dayName], [`Remove ${exercise} on day one`, exercise]]) {
+    const pending = routineConversation(command, plans, catalogue, null);
+    assert.equal(pending?.kind, 'confirm');
+    assert.ok(pending.text.includes(name));
+    assert.deepEqual(savedPlans(events), plans);
+    assert.equal(routineConversation('discard', plans, catalogue, null, false, pending)?.kind, 'discard');
+    assert.equal(routineConversation('maybe', plans, catalogue, null, false, pending)?.kind, 'say');
+    assert.equal(routineConversation('confirm', plans, catalogue, null, false, pending)?.kind, 'save');
+  }
+});
+
 test('the bot suggests a complete routine; rest choices do not swallow workout logging', () => {
   const suggestion = routineConversation('Suggest a PPL routine with two sets to failure', [], catalogue, null);
   assert.equal(suggestion.kind, 'preview');
@@ -111,7 +127,9 @@ test('chat edits persist on the same routine streams and cover routine editor op
     'Add day Accessories with curl 2x10', 'Add leg press two sets to failure on day two', 'Rename day two to Arms',
     'Move day two to position one', 'Remove day one',
   ]) {
-    const reply = routineConversation(command, savedPlans(events), catalogue, null);
+    const plans = savedPlans(events);
+    const request = routineConversation(command, plans, catalogue, null);
+    const reply = request?.kind === 'confirm' ? routineConversation('confirm', plans, catalogue, null, false, request) : request;
     assert.equal(reply?.kind, 'save', command);
     await savePlan(store, reply.plan, uuid, 'voice', reply.prior);
   }
