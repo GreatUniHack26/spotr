@@ -69,8 +69,9 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
       return { kind: 'preview', plan, text: `${choice} ${restPrompt}` };
     }
   }
-  if (/\b(?:don't|don’t|do not|not|never)\b/i.test(text)) return null;
-  if (/\b(?:suggest|recommend)\b.*\b(?:workout|routine|plan)\b/i.test(text)) {
+  const renameCommand = /^(?:please\s+)?(rename day|rename)\s+(.+)$/i.exec(raw.trim());
+  if (!renameCommand && /\b(?:don't|don’t|do not|not|never)\b/i.test(text)) return null;
+  if (!renameCommand && /\b(?:suggest|recommend)\b.*\b(?:workout|routine|plan)\b/i.test(text)) {
     const split: RoutineSplit = /\b(?:ppl|push[ /,-]+pull[ /,-]+legs)\b/i.test(text) ? 'Push / Pull / Legs' :
       /\bupper[ /,-]+lower\b/i.test(text) ? 'Upper / Lower' : 'Full body';
     const failure = /\bfailure\b/i.test(text);
@@ -82,14 +83,22 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   }
   if (/^(?:please\s+)?move on\b/i.test(text)) return null;
 
-  const command = /^(?:please\s+)?(?:rename (?:my |the )?routine|rename day|add|remove|swap|move|(?:set|change) (?:reps|rest|sets)(?: for)?)\b\s+(.+)$/i.exec(text);
+  const command = renameCommand ?? /^(?:please\s+)?(add|remove|swap|move|(?:set|change) (?:reps|rest|sets)(?: for)?)\b\s+(.+)$/i.exec(text);
   if (!command) return null;
-  let detail = command[1].trim(), requestedRoutine: string | undefined, dayName: string | undefined;
-  const routineSuffix = routineEditReference.exec(detail);
+  const verb = command[1].toLowerCase();
+  const rename = renameCommand && /^(.+)\s+to(?:\s+|$)(.*)$/i.exec(command[2]);
+  const newName = rename?.[2].trim();
+  if (renameCommand && !newName) return say(verb === 'rename day' ? 'Say “rename day 2 to” and the new name.' :
+    'Say “rename routine to” followed by the new name.');
+  let detail = (rename?.[1] ?? command[2]).trim(), requestedRoutine: string | undefined, dayName: string | undefined;
+  if (verb === 'rename' && !/^(?:(?:my|the)\s+)?routine$/i.test(detail)) {
+    requestedRoutine = plans.some(plan => plan.name.toLowerCase() === detail.toLowerCase()) ? detail :
+      detail.replace(/^(?:(?:my|the)\s+)?routine\s+/i, '');
+  }
+  const routineSuffix = verb === 'rename' ? null : routineEditReference.exec(detail);
   if (routineSuffix) { requestedRoutine = routineSuffix[1] ?? routineSuffix[2]; detail = detail.slice(0, routineSuffix.index); }
-  const daySuffix = /\s+on day (.+)$/i.exec(detail);
+  const daySuffix = renameCommand ? null : /\s+on day (.+)$/i.exec(detail);
   if (daySuffix) { dayName = daySuffix[1]; detail = detail.slice(0, daySuffix.index); }
-  const verb = text.slice(0, text.length - command[1].length).trim().replace(/^please\s+/i, '').toLowerCase();
   if (verb === 'add' && !routineSuffix && !dayName) {
     const workoutSet = parseCommandResult({ text }, catalogue);
     if (workoutSet && 'intent' in workoutSet && workoutSet.intent.kind === 'log') return null;
@@ -130,10 +139,8 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     kind: 'confirm', plan, prior, text: `Remove ${label} from ${plan.name}? Say or type “confirm” or “cancel”.`,
   });
 
-  if (verb.startsWith('rename ') && verb !== 'rename day') {
-    const name = /^to\s+(.+)$/i.exec(detail)?.[1];
-    if (!name) return say('Say “rename routine to” followed by the new name.');
-    plan.name = name;
+  if (verb === 'rename' && newName) {
+    plan.name = newName;
     return save();
   }
   const addExercise = (value: string) => {
@@ -153,11 +160,10 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     const index = /^(\d+)$/.exec(normalizeNumbers(name));
     return index ? plan.days[Number(index[1]) - 1] : plan.days.find(day => day.name.toLowerCase() === name.toLowerCase());
   };
-  if (verb === 'rename day') {
-    const rename = /^(.+?)\s+to\s+(.+)$/i.exec(detail);
-    const day = rename && findDay(rename[1]);
-    if (!day || !rename) return say('Say “rename day 2 to” and the new name.');
-    day.name = rename[2];
+  if (verb === 'rename day' && newName) {
+    const day = findDay(detail);
+    if (!day) return say('Say “rename day 2 to” and the new name.');
+    day.name = newName;
     return save();
   }
   if (verb === 'remove' && dayChange) {

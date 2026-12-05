@@ -111,6 +111,33 @@ test('a single set with no routine reference logs for spoken and typed counts', 
   assert.equal(parseCommand({ text: 'Add two sets of eight reps to bench press' }, catalogue), null);
 });
 
+test('renaming takes the selector before the last to and preserves the full new name', async () => {
+  const { store, uuid, events } = memory();
+  for (const name of ['2026', 'Back to Basics']) {
+    const { plan } = planConversation(`Make a one day plan called ${name}: bench press 3x8`, null, catalogue);
+    await savePlan(store, plan, uuid, 'manual');
+  }
+  const plans = savedPlans(events);
+  const named = plans.find(plan => plan.name === '2026');
+  const sole = routineConversation('Rename routine to My Routine', [named], catalogue, null);
+  assert.equal(sole?.kind, 'save');
+  assert.equal(sole.plan.name, 'My Routine');
+  for (const [selector, name, prior] of [
+    ['2026', 'Summer Routine 2026', '2026'],
+    ['routine 2026', 'Training in Routine 2027', '2026'],
+    ['Back to Basics', 'Autumn Routine', 'Back to Basics'],
+  ]) {
+    const reply = routineConversation(`Rename ${selector} to ${name}`, plans, catalogue, null);
+    assert.equal(reply?.kind, 'save', selector);
+    assert.equal(reply.plan.name, name);
+    assert.equal(reply.prior.name, prior);
+  }
+  const day = routineConversation('Rename day one in routine 2026 to My Routine', plans, catalogue, null);
+  assert.equal(day?.kind, 'save');
+  assert.equal(day.prior.name, '2026');
+  assert.equal(day.plan.days[0].name, 'My Routine');
+});
+
 test('removing saved days and exercises requires explicit confirmation first', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), uuid, 'manual');
