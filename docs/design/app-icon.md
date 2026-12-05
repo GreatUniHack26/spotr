@@ -1,10 +1,15 @@
 # Spotr app mark
 
-The app mark reduces the landing page's earbud and dumbbell to two rounded
-silhouettes. The earbud stays soft white (`#F5F5F7`); the dumbbell is the one lime
-accent (`#B4F22E`). The two rising diagonals form a compact, asymmetric silhouette.
-There are no gradients, glass rims, lettering or small plate collars to disappear
-at launcher size. The speaker slot is transparent, not a black object.
+The app mark is a custom **S that ends in a speech tail**: Spotr's name and its
+voice-first interaction in one continuous silhouette. It uses the landing page's
+lime (`#B4F22E`), true-black background, soft terminals and heavy, rounded type
+language. The open upper stroke and pointed lower return make the mark asymmetric
+and recognisable without an enclosing badge. It is a drawn path, not a font glyph.
+
+The first exploration paired an earbud with a dumbbell, as on the landing page.
+That was rejected because two separate pictograms did not give Spotr a strong
+identity. The final direction removes both objects, gradients, glass rims and tiny
+details. Name and speech are communicated by the silhouette, not colour alone.
 
 The landing page and its wordmark are unchanged. Its design reference is
 [`AMe_Hackathon/docs/design/README.md`](https://github.com/GreatUniHack26/spotr/blob/AMe_Hackathon/docs/design/README.md).
@@ -27,11 +32,11 @@ to see the new installed launcher icon. This change does not upload a store buil
 
 ## Usage
 
-Use the two-tone mark on black. Use the monochrome silhouette for themed icons,
-single-colour printing and system tinting. Do not recolour the two parts separately,
-add a glass enclosure or shadow, distort the mark, or bake rounded corners into
+Use the lime mark on black. Use the monochrome silhouette for themed icons,
+single-colour printing and system tinting. Do not add pictograms, a glass enclosure
+or shadow, distort the mark, or bake rounded corners into
 the square store asset. Leave the provided margins intact. At sizes below 24 px,
-use the generated favicon rather than adding details to the speaker slot.
+use the generated favicon rather than adding detail to the mark.
 
 ## Rebuild
 

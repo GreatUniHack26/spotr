@@ -57,8 +57,8 @@ def main():
     png(vector(), BRAND / "spotr-mark.png")
     # Android's always-visible circle is 66/108 of the layer diameter.
     # Scaling the mark (not the canvas) keeps all painted pixels in that circle.
-    png(vector(scale=0.70), ASSETS / "android-icon-foreground.png")
-    png(vector(monochrome=True, scale=0.70), ASSETS / "android-icon-monochrome.png")
+    png(vector(scale=0.60), ASSETS / "android-icon-foreground.png")
+    png(vector(monochrome=True, scale=0.60), ASSETS / "android-icon-monochrome.png")
     Image.new("RGB", (1024, 1024), "#000000").save(ASSETS / "android-icon-background.png")
     png(vector(scale=0.60), ASSETS / "splash-icon.png")
     print("Generated Spotr icon, favicon, adaptive layers, splash and vector exports.")
