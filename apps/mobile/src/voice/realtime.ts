@@ -13,6 +13,7 @@ type Callbacks = {
   continuous: boolean;
   silenceMs?: number;
   keyterms: readonly string[];
+  onLevel?(level: number): void;
   onPartial(text: string): void;
   onFinal(transcript: Transcript): void;
   onEnd(error?: Error): void;
@@ -73,6 +74,10 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
   }
   function push(samples: Float32Array) {
     if (finished) return;
+    if (samples.length && callbacks.onLevel) {
+      const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+      callbacks.onLevel(Math.min(1, rms * 7));
+    }
     if (!ready || !running) {
       if (buffer.length >= 30) buffer.shift();
       buffer.push(samples.slice());

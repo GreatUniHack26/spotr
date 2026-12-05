@@ -67,6 +67,9 @@ function useWorkoutController() {
   const audioUri = useRef<string | null>(null);
   const capture = useRef<Awaited<ReturnType<FallbackRecognizer['start']>>>(null);
   const captureTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const voiceGeneration = useRef(0);
+  const startingCapture = useRef(false);
+  const realtimeLevel = useRef(0);
   const state = commands?.project(events) ?? null;
   const previous = lastSet(state);
   const prior = previous ? metricsFor(previous.record) : undefined;
@@ -264,31 +267,57 @@ function useWorkoutController() {
     const session = capture.current;
     if (!session) return;
     capture.current = null;
+    const generation = voiceGeneration.current;
     clearTimeout(captureTimeout.current);
     setPhase('busy');
     setStatus('Processing command…');
     try {
       const result = await session.stop();
+      if (generation !== voiceGeneration.current) return;
       if (result) await handle(result, 'voice');
       else setStatus('No speech recognized. Try again or type a command.');
     } catch (error) {
-      setStatus(message(error));
+      if (generation === voiceGeneration.current) setStatus(message(error));
     } finally {
-      setPhase('idle');
-      busy.current = false;
+      if (generation === voiceGeneration.current) { setPhase('idle'); busy.current = false; }
     }
   }
 
-  async function listenRealtime(cloudSettings: CloudSettings) {
+  async function endVoice() {
+    const generation = ++voiceGeneration.current;
+    clearTimeout(captureTimeout.current);
+    stopFeedback();
+    beep.pause();
+    const session = capture.current;
+    capture.current = null;
+    realtime.current?.stop(true);
+    realtime.current = null;
+    realtimeLevel.current = 0;
+    busy.current = true;
+    setPhase('busy');
+    try { await session?.stop(true); } catch { /* Closing cancels an unsaved utterance. */ }
+    finally {
+      if (generation === voiceGeneration.current && !startingCapture.current) {
+        busy.current = false;
+        setPhase('idle');
+        setStatus('Voice session closed. Your saved sets are still here.');
+      }
+    }
+  }
+
+  async function listenRealtime(cloudSettings: CloudSettings, generation: number) {
     let armedUntil = 0;
     let received = false;
     const session = await startRealtime(cloudSettings, {
       continuous: handsFree,
       keyterms: realtimeKeyterms(wakePhrase, exercises, state?.activeBlock?.exercise_id),
+      onLevel(level) { realtimeLevel.current = level; },
       onPartial(text) {
+        if (generation !== voiceGeneration.current) return;
         if (!handsFree || armedUntil > Date.now() || afterWakePhrase({ text }, wakePhrase)) setTranscript(text);
       },
       onFinal(result) {
+        if (generation !== voiceGeneration.current) return;
         if (handsFree && (busy.current || waitingForConfirm.current)) return;
         let command = result;
         if (handsFree) {
@@ -312,6 +341,7 @@ function useWorkoutController() {
         });
       },
       onEnd(error) {
+        if (generation !== voiceGeneration.current) return;
         realtime.current = null;
         if (!handsFree && received) return;
         busy.current = false;
@@ -319,6 +349,7 @@ function useWorkoutController() {
         setStatus(error ? error.message : handsFree ? 'Hands-free listening stopped.' : 'No speech recognized. Try again or type a command.');
       },
     });
+    if (generation !== voiceGeneration.current) { session.stop(true); return; }
     realtime.current = session;
     setPhase('recording');
     if (handsFree) busy.current = false;
@@ -327,6 +358,8 @@ function useWorkoutController() {
 
   async function startVoice() {
     if (busy.current || !commands || pending) return;
+    const generation = ++voiceGeneration.current;
+    startingCapture.current = true;
     busy.current = true;
     setPhase('starting');
     stopFeedback();
@@ -339,14 +372,16 @@ function useWorkoutController() {
       }
       if (settings && supportsPcm() && (handsFree || !localAvailable.current)) {
         try {
-          await listenRealtime(settings);
+          await listenRealtime(settings, generation);
           return;
         } catch (error) {
+          if (generation !== voiceGeneration.current) return;
           if (handsFree) throw error;
           setStatus('Realtime voice unavailable. Starting push-to-talk…');
         }
       }
       await setAudioModeAsync({ playsInSilentMode: true });
+      if (generation !== voiceGeneration.current) return;
       const recognizer = new FallbackRecognizer(
         localRecognizer, {
           async start() {
@@ -398,7 +433,11 @@ function useWorkoutController() {
         },
         Platform.OS === 'web',
       );
-      capture.current = await recognizer.start({ saveAudio: !!settings, onTranscript: setTranscript, onEnd: () => { void stopVoice(); } });
+      const session = await recognizer.start({ saveAudio: !!settings,
+        onTranscript: text => { if (generation === voiceGeneration.current) setTranscript(text); },
+        onEnd: () => { if (generation === voiceGeneration.current) void stopVoice(); } });
+      if (generation !== voiceGeneration.current) { await session?.stop(true); return; }
+      capture.current = session;
       if (!capture.current) throw new Error(cloud && cloudIssue
         ? `On-device recognition is unavailable. ElevenLabs: ${cloudIssue} You can still type a command.`
         : 'On-device recognition is unavailable. Type a command or enable the optional voice service.');
@@ -406,9 +445,13 @@ function useWorkoutController() {
       setStatus('Listening… tap Stop if the microphone does not stop automatically.');
       captureTimeout.current = setTimeout(() => { void stopVoice(); }, 12_000);
     } catch (error) {
+      if (generation !== voiceGeneration.current) return;
       setStatus(message(error));
       setPhase('idle');
       busy.current = false;
+    } finally {
+      startingCapture.current = false;
+      if (generation !== voiceGeneration.current) { setPhase('idle'); busy.current = false; }
     }
   }
 
@@ -467,7 +510,13 @@ function useWorkoutController() {
       try { await saveWakePhrase(phrase); setWakePhrase(phrase); setWakeInput(phrase); setStatus('Wake phrase saved.'); }
       catch (error) { setStatus(message(error)); }
     },
-    submit, accept, startVoice, stopVoice,
+    submit, accept, startVoice, stopVoice, endVoice,
+    readMicLevel() {
+      if (phase !== 'recording') return 0;
+      if (realtime.current) return realtimeLevel.current;
+      const db = recorder.getStatus().metering;
+      return db === undefined ? 0 : Math.min(1, Math.pow(10, db / 20) * 7);
+    },
     cancel() { stopFeedback(); setPending(null); setStatus('Command discarded.'); },
   };
 }

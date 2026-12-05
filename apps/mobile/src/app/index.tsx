@@ -1,8 +1,9 @@
 import { metricsFor } from '@spotr/domain';
-import { Link, Redirect } from 'expo-router';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Link, Redirect, router } from 'expo-router';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
-import { Button, colors, Screen, s, Tabs, Waveform, Wordmark } from '../ui/components';
+import { Button, colors, Screen, s, Tabs, Wordmark } from '../ui/components';
+import { VoiceOrb } from '../ui/VoiceOrb';
 
 export default function WorkoutScreen() {
   const app = useWorkout();
@@ -18,7 +19,7 @@ export default function WorkoutScreen() {
       <Text style={s.title} accessibilityRole="header">{state ? 'Stay in the set.' : 'Your next set.'}{"\n"}<Text style={s.accent}>{state ? 'We’ll keep count.' : 'Not in your notes.'}</Text></Text>
     </View>
     {!state ? <View style={styles.empty}>
-      <Image source={require('../../assets/brand-bubble.png')} style={{ width: 160, height: 160 }} resizeMode="contain" accessible={false} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Open voice session" onPress={() => router.push('/voice')} style={{ width: '100%' }}><VoiceOrb /></Pressable>
       <Text style={s.heading}>A fresh start.</Text>
       <Text style={[s.muted, { textAlign: 'center' }]}>Say or type “start bench press”.{"\n"}Then call out your first set.</Text>
     </View> : <View style={s.gap}>
@@ -50,12 +51,10 @@ export default function WorkoutScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel={app.preferences.feedbackEnabled ? 'Mute sound feedback' : 'Enable sound feedback'}
           onPress={app.toggleFeedback} style={styles.soundButton}><Text style={s.caption}>Sound {app.preferences.feedbackEnabled ? 'on' : 'off'}</Text></Pressable>
       </View>
-      {recording && <Waveform active />}
       <Text style={s.muted} accessibilityLiveRegion="polite">{app.status}</Text>
       {!!app.transcript && <Text style={s.body}>“{app.transcript}”</Text>}
       {!!app.parsed && <Text style={s.caption}>{app.parsed}</Text>}
-      <Button label={recording ? 'Stop listening  ■' : phase === 'starting' ? 'Starting microphone…' : phase === 'busy' ? 'Processing…' : 'Listen  ●'}
-        disabled={app.voiceDisabled} onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} />
+      <Button label={recording ? 'Return to voice session  ●' : 'Open voice session  ●'} onPress={() => router.push('/voice')} />
       <Text style={[s.caption, { textAlign: 'center' }]}>{recording ? app.handsFree ? `Say “${app.wakePhrase}” before each command.` : 'A pause ends your command. Tap to stop sooner.' : 'Mic access only when you choose to listen.'}</Text>
     </View>
     <View style={s.gap}>
