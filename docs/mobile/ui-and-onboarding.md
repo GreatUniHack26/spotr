@@ -94,6 +94,9 @@ Workouts are stored locally. No sync, account or workout completion is invented
 by the UI. Native iOS workout audio and Live Activity support have a separate
 [integration and verification guide](locked-workout.md); the browser does not
 provide locked-screen listening or a Live Activity. Optional cloud voice remains
-off and its token stays in memory after each launch. A cold-launched shortcut
-starts a workout and opens Settings when consent/configuration is absent; it
-does not silently opt in or persist a tester credential.
+off and its token stays in memory after each launch. The foreground shortcut
+opens Voice and uses on-device hands-free speech when cloud access is absent.
+Widget-enabled iOS 18 builds also include an AudioRecordingIntent with a
+navigation-independent React root. It requires previously granted permissions
+and an enabled Live Activity; physical-device cold-start/locked behavior remains
+unverified. Neither path silently opts into cloud audio or persists a credential.
