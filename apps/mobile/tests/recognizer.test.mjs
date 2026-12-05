@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FallbackRecognizer, normalizeConfidence } from '../src/voice/recognizer.ts';
+import { confidenceLabel } from '../src/voice/presentation.ts';
 
 const capture = (transcript, uri) => ({ start: async () => ({ stop: async () => ({ transcript, uri }) }) });
 const options = { saveAudio: true, onTranscript() {} };
 const local = { text: 'eight reps' };
 const cloud = { text: 'nine reps' };
+
+test('typed input is labeled without showing unknown STT scores; voice still shows its scores', () => {
+  assert.equal(confidenceLabel('manual', { weight: null, reps: null }), ' · typed (no STT confidence)');
+  assert.equal(confidenceLabel('voice', { weight: null, reps: 93.5 }), ' · weight: unknown · reps: 94%');
+});
 
 test('retains high-confidence local results and does not send audio without opt-in', async () => {
   const deleted = [];

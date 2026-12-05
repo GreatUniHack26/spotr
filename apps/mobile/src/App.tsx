@@ -11,6 +11,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, V
 import { exercises, openStore } from './data';
 import { deleteAudio, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
 import { localRecognizer } from './voice/local';
+import { confidenceLabel, type InputSource } from './voice/presentation';
 import { FallbackRecognizer } from './voice/recognizer';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
@@ -32,7 +33,7 @@ export default function App() {
   const [status, setStatus] = useState('Opening local SQLite…');
   const [input, setInput] = useState('');
   const [transcript, setTranscript] = useState('');
-  const [parsed, setParsed] = useState<Parsed | null>(null);
+  const [parsed, setParsed] = useState<{ command: Parsed; source: InputSource } | null>(null);
   const [pending, setPending] = useState<Parsed | null>(null);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'busy'>('idle');
   const [cloud, setCloud] = useState(false);
@@ -134,10 +135,10 @@ export default function App() {
     setStatus(review === 'check_me' ? 'Saved · check me' : 'Saved on this device.');
   }
 
-  async function handle(result: Transcript, source: Source) {
+  async function handle(result: Transcript, source: InputSource) {
     setTranscript(result.text);
     const command = parseCommand(result, exercises);
-    setParsed(command);
+    setParsed(command ? { command, source } : null);
     if (!command) {
       setStatus(`Command not recognized. ${hint}`);
       if (source === 'voice') void speak('I didn’t recognize that. Please try again.');
@@ -289,8 +290,7 @@ export default function App() {
         <Button label="Run typed command" disabled={disabled || !input.trim()} action={() => { void submit(); }} />
         <Text style={styles.muted} accessibilityLiveRegion="polite">{status}</Text>
         {!!transcript && <Text style={styles.body}>Transcript: {transcript}</Text>}
-        {!!parsed && <Text style={styles.body}>Command: {describe(parsed.intent)}{Object.entries(parsed.confidence)
-          .map(([metric, score]) => ` · ${metric}: ${score === null ? 'unknown' : `${Math.round(score)}%`}`).join('')}</Text>}
+        {!!parsed && <Text style={styles.body}>Command: {describe(parsed.command.intent)}{confidenceLabel(parsed.source, parsed.command.confidence)}</Text>}
         {!!pending && <View style={styles.row}>
           <Button label="Confirm command" action={() => { void accept(); }} />
           <Button label="Cancel" action={() => { stopFeedback(); setPending(null); setStatus('Command discarded.'); }} />

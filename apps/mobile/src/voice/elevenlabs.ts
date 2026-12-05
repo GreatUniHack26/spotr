@@ -32,6 +32,7 @@ export async function transcribeAudio(settings: CloudSettings, uri: string): Pro
   const audio = Platform.OS === 'web' ? await (await fetch(uri)).blob() : new File(uri);
   const contentType = audio.type || (uri.endsWith('.wav') ? 'audio/wav' : 'audio/mp4');
   const response = await request(settings, 'transcribe', audio, contentType);
+  if (response.status === 503) throw new Error('ElevenLabs voice service is not configured yet.');
   if (!response.ok) throw new Error('ElevenLabs transcription failed. Check the voice service settings and try again.');
   const payload: { text: string; words?: { text: string; type: string; logprob?: number }[] } = await response.json();
   return {

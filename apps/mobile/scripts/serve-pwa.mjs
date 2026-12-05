@@ -11,6 +11,7 @@ const host = process.env.HOST || '127.0.0.1';
 const key = process.env.ELEVENLABS_API_KEY;
 const token = process.env.VOICE_TESTER_TOKEN;
 const voice = process.env.ELEVENLABS_VOICE_ID;
+const configured = Boolean(key?.trim() && token && token.length >= 24);
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.webmanifest': 'application/manifest+json', '.json': 'application/json',
@@ -19,10 +20,15 @@ const types = {
 };
 
 function hasAccess(request) {
-  if (!key || !token || token.length < 24) return false;
   const expected = Buffer.from(`Bearer ${token}`);
   const actual = Buffer.from(request.headers.authorization ?? '');
   return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+function voiceStatus(response, ready) {
+  return response.writeHead(ready ? 200 : 503, {
+    'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+  }).end(JSON.stringify({ status: ready ? 'ready' : 'not-configured' }));
 }
 
 async function readBody(request, maxLength) {
@@ -37,8 +43,10 @@ async function readBody(request, maxLength) {
 }
 
 async function proxy(request, response, type) {
+  if (!configured) return voiceStatus(response, false);
   if (!hasAccess(request)) return response.writeHead(401).end();
   const transcribing = type === 'transcribe';
+  if (!transcribing && (!voice || !/^[\w-]+$/.test(voice))) return voiceStatus(response, false);
   const bytes = await readBody(request, transcribing ? 3_000_000 : 4096);
   if (!bytes?.length) return response.writeHead(400).end();
   let body;
@@ -57,7 +65,6 @@ async function proxy(request, response, type) {
     body.set('timestamps_granularity', 'word');
     body.set('file', new Blob([bytes], { type: mime }), `command.${extensions[mime]}`);
   } else {
-    if (!voice || !/^[\w-]+$/.test(voice)) return response.writeHead(503).end();
     let text;
     try { ({ text } = JSON.parse(bytes.toString())); } catch { return response.writeHead(400).end(); }
     if (typeof text !== 'string' || !text.trim() || text.length > 300) return response.writeHead(400).end();
@@ -74,10 +81,13 @@ async function proxy(request, response, type) {
   }).end(Buffer.from(await upstream.arrayBuffer()));
 }
 
-createServer(async (request, response) => {
+const server = createServer(async (request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   try {
     const url = new URL(request.url, 'http://localhost');
+    if (['GET', 'HEAD'].includes(request.method) && url.pathname === '/voice/status') {
+      return voiceStatus(response, configured);
+    }
     if (request.method === 'POST' && ['/voice/transcribe', '/voice/speak'].includes(url.pathname)) {
       await proxy(request, response, url.pathname.split('/').at(-1));
       return;
@@ -97,4 +107,5 @@ createServer(async (request, response) => {
     if (!response.headersSent) response.writeHead(502).end();
     else response.end();
   }
-}).listen(port, host, () => console.log(`Spotr PWA: http://${host}:${port}`));
+});
+server.listen(port, host, () => console.log(`Spotr PWA: http://${host}:${server.address().port}`));
