@@ -52,7 +52,6 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
 
   useEffect(() => {
     let active = true;
-    setLoadError(false);
     void openStore().then(store => store.listImportedRoutines()).then(
       routines => { if (active) setSaved(routines); },
       () => { if (active) setLoadError(true); },
@@ -130,7 +129,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
       <Wordmark />
       <Pressable accessibilityRole="button" accessibilityLabel="Import routines" accessibilityState={{ disabled: !saved }}
         disabled={!saved} style={[styles.headerButton, !saved && s.disabled]}
-        onPress={() => { changeSource(null); setImportOpen(true); }}>
+        onPress={() => { setUnit(preferredUnit); changeSource(null); setImportOpen(true); }}>
         <Text style={[s.body, s.accent]}>↓ Import</Text>
       </Pressable>
     </View>
@@ -142,7 +141,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
     {loadError ? <View style={s.card}>
       <Text style={s.heading}>Could not load routines</Text>
       <Text style={s.muted}>Your saved routines could not be opened. Try again.</Text>
-      <Button secondary label="Retry loading routines" onPress={() => setReload(previous => previous + 1)} />
+      <Button secondary label="Retry loading routines" onPress={() => { setLoadError(false); setReload(previous => previous + 1); }} />
     </View> : saved === null ? <Text style={s.muted} accessibilityLiveRegion="polite">Loading routines…</Text>
       : saved.length === 0 ? <View style={s.card}>
         <Text style={s.heading}>No routines yet</Text>
