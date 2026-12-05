@@ -29,7 +29,8 @@ const unitNames: Record<string, Unit> = {
 };
 
 function tokens(text: string): string[] {
-  return text.toLowerCase().match(/-?(?:\d*\.)?\d+|[a-z]+|%/g) ?? [];
+  return text.toLowerCase().match(/(?:[-−]\s*)?(?:\d*\.)?\d+|[a-z]+|%/g)
+    ?.map(word => word.replace(/^[-−]\s*/, '-')) ?? [];
 }
 
 function number(words: string[]): number | null {
@@ -113,7 +114,8 @@ export function parseCommandResult(
   let ignoredMetadata = false;
   for (let from = 0; from < words.length; from++) {
     if (!/^-?\d|^-?\.\d/.test(words[from]) && !small.includes(words[from]) && !tens.includes(words[from])) continue;
-    if (words[from].startsWith('-')) return null;
+    const before = words.slice(0, from).join(' ');
+    if (words[from].startsWith('-') || /\b(?:minus|negative)(?: (?:about|around|roughly))?$/.test(before)) return null;
     let candidate: { to: number; value: number } | undefined;
     for (let to = from + 1; to <= Math.min(words.length, from + 8); to++) {
       const value = number(words.slice(from, to));
@@ -123,7 +125,7 @@ export function parseCommandResult(
     const { to, value } = candidate;
     if (words[to] === '%' || metadataAfter.test(words.slice(to, to + 2).join(' ')) ||
       (to + 1 === words.length && /^(?:rpe|rir)$/.test(words[to])) ||
-      metadataBefore.test(words.slice(0, from).join(' ') + ' ')) {
+      metadataBefore.test(before + ' ')) {
       ignoredMetadata = true;
     } else {
       quantities.push({ from, to, value, unit: Object.hasOwn(unitNames, words[to]) ? unitNames[words[to]] : undefined, reps: repsWords.has(words[to]) });

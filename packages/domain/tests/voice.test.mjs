@@ -94,3 +94,11 @@ test('ignores workout metadata numbers and requires context for an unlabeled wei
     assert.equal(parse(text), null, text);
   }
 });
+
+test('re-asks rather than converting signed quantities to positive values', () => {
+  for (const text of ['minus five kg for eight', 'negative five kilograms for eight',
+    'minus about five kilos for eight', 'eight reps at minus sixty', '60 kg for minus eight',
+    '−5 kg for 8', '- 5 kg for 8']) {
+    assert.equal(parse(text), null, text);
+  }
+});
