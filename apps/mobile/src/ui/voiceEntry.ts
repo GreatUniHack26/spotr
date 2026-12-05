@@ -16,7 +16,8 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   const bare = parse(result);
   const prefixed = parse(stripped);
   const prefix = parse({ text: wakePhrase });
-  const quantityText = wakePhrase.trim().replace(/[\s-]*(?:reps?|repetitions?)$/i, '');
+  const metricText = wakePhrase.trim().replace(/^(?:log|record|save|add)\s+/i, '');
+  const quantityText = metricText.replace(/[\s-]*(?:reps?|repetitions?)$/i, '');
   // Whole numeric syntax matters, including zero/fractions and incomplete decimal/and fragments.
   // A loose fallback log can also parse a number inside "Coach Eight Reps"; that is not prefix meaning.
   const prefixIsNumeric = Boolean(parseWeightQuantity(quantityText, 'kg') ||
@@ -24,18 +25,18 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   const lastWord = quantityText.match(/[a-z]+$/i)?.[0];
   const hasWeightUnit = Boolean(lastWord && parseWeightQuantity(quantityText, 'kg') &&
     parseSpokenInteger(lastWord) === undefined && parseSpokenInteger(`one ${lastWord}`) === undefined);
-  const completeMetricPrefix = prefixIsNumeric && (quantityText !== wakePhrase.trim() || hasWeightUnit);
+  const completeMetricPrefix = prefixIsNumeric && (quantityText !== metricText || hasWeightUnit);
+  const explicitMetricCommand = prefixIsNumeric && metricText !== wakePhrase.trim();
   const prefixHasStrongMeaning = Boolean(prefix && (!('intent' in prefix) ||
     ('exercise' in prefix.intent && prefix.intent.exercise) ||
-    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection))) || completeMetricPrefix ||
-    /^(?:log|record|save|add)\b/i.test(wakePhrase.trim());
+    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection))) || completeMetricPrefix || explicitMetricCommand;
   const prefixHasMeaning = prefixIsNumeric || prefixHasStrongMeaning;
   const prefixDelimited = /[,;:.!?]\s*$/.test(result.text.slice(0, result.text.length - stripped.text.length));
   // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
   if (bare && 'multipleSets' in bare) {
     const explicitCorrection = prefixed && 'intent' in prefixed && prefixed.intent.kind === 'correct' && !prefixed.inferredCorrection;
     // "Eight reps, ten reps" is still two sets; "Zero, actually six reps" is an addressed correction.
-    const numericAddress = prefixDelimited && quantityText === wakePhrase.trim();
+    const numericAddress = prefixDelimited && quantityText === metricText;
     if (prefixHasStrongMeaning || (prefixIsNumeric && !explicitCorrection && !numericAddress)) return result;
   }
   // Keep the clarification result type, including an unresolved target with no options.

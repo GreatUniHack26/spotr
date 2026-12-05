@@ -224,6 +224,21 @@ test('an inert numbered assistant name cannot inflate the actual spoken weight',
   }
 });
 
+test('a logging word inside an inert numbered name is not a whole metric command', () => {
+  const body = 'five kilos for eight reps';
+  for (const wake of ['Log Buddy Twenty', 'Record Buddy Twenty', 'Save Buddy Twenty', 'Add Buddy Twenty']) {
+    for (const prior of [undefined, { reps: 10, weight: { value: 60, unit: 'kg' } }]) {
+      const text = `${wake} ${body}`;
+      const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+      const prepared = prepare(spoken, wake, prior);
+      assert.equal(prepared.text, body);
+      assert.deepEqual(prepared.words, spoken.words.slice(3));
+      assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent.metrics,
+        { reps: 8, weight: { value: 5, unit: 'kg' } });
+    }
+  }
+});
+
 test('an inert assistant name does not prevent an anchored explicit single-set command', () => {
   const body = 'add one set of eight reps at sixty kilos';
   for (const wake of ['spotr', 'coach twenty']) {
