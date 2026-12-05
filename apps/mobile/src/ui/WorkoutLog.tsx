@@ -8,7 +8,7 @@ import { openStore } from '../data';
 import { Button, colors, s } from './components';
 import { EquipmentOptions, ExerciseLabel } from './ExerciseLabel';
 import { ExerciseRestPicker } from './ExerciseRestPicker';
-import { exerciseSetRows, historicalTargetWeight, metricsInUnit, nextPlannedWeight, weightText, type WeightUnit } from '../workoutPresentation';
+import { exerciseSetRows, historicalTargetWeight, metricsInUnit, nextPlannedWeight, plannedRepTargetText, weightText, type WeightUnit } from '../workoutPresentation';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
 export function CurrentExercise({ compact = false }: { compact?: boolean }) {
@@ -22,11 +22,12 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
   const targetWeight = useMemo(() => explicitWeight ?? (exerciseId && streamId ?
     historicalTargetWeight(exerciseId, app.events, streamId, unit) : undefined), [app.events, exerciseId, explicitWeight, streamId, unit]);
   if (!block || !app.state) return null;
+  const targetText = plannedRepTargetText(app.state, block.id) ?? app.activeTarget;
   return <View style={styles.exercise} accessibilityLiveRegion="polite">
     <View style={{ gap: 4 }}>
       <ExerciseLabel key={block.exercise_id} id={block.exercise_id} name={block.exercise_name} labelStyle={[s.heading, s.accent]}
         weight={targetWeight && { ...targetWeight, value: Number(targetWeight.value.toFixed(2)) }} editable={!compact} />
-      {!!app.activeTarget && <Text style={s.caption}>{app.activeTarget}</Text>}
+      {!!targetText && <Text style={s.caption}>{targetText}</Text>}
       {!compact && <ExerciseRestPicker key={block.id} exerciseName={block.exercise_name} restSeconds={block.restSeconds}
         disabled={app.disabled} onChange={seconds => { void app.setExerciseRest(block.id, seconds); }} />}
     </View>

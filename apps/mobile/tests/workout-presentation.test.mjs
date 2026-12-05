@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compile, defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
-import { exerciseSetRows, exerciseSetSummary, historicalTargetWeight, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
+import { exerciseSetRows, exerciseSetSummary, historicalTargetWeight, metricsInUnit, plannedRepTargetText, weightText, workoutExercises } from '../src/workoutPresentation.ts';
 
 const block = (id, exercise_id, exercise_name) => ({ id, exercise_id, exercise_name });
 const set = (id, block_id, value, unit, reps = 8) => ({ record: { id, block_id, actual: [
@@ -84,4 +84,21 @@ test('exercise summary keeps the latest completed metrics in the chosen unit whe
   assert.equal(summary.latest.weight.unit, 'kg');
   assert.equal(weightText(summary.latest.weight.value), '54.43');
   assert.deepEqual(exerciseSetSummary({ ...workout, sets: [planned] }, 'bench', 'kg'), { latest: null, planned: 1 });
+});
+
+test('coach line uses the next planned rep target for the active block, not completed sets', () => {
+  const target = (blockId, status, reps, type = 'working') => ({ record: {
+    block_id: blockId, status, set_type: type, targets: reps.map(value => ({ code: 'reps', value })),
+  } });
+  const workout = { ...state, sets: [
+    target(bench3.id, 'completed', [6]),
+    target(squat.id, 'planned', [5]),
+    target(bench3.id, 'planned', [8, 12]),
+    target(bench3.id, 'planned', [10]),
+    target(bench3.id, 'planned', [], 'failure'),
+  ] };
+  assert.equal(plannedRepTargetText(workout, bench3.id), 'Aim for 8–12 reps.');
+  assert.equal(plannedRepTargetText({ ...workout, sets: workout.sets.slice(3) }, bench3.id), 'Aim for 10 reps.');
+  assert.equal(plannedRepTargetText({ ...workout, sets: workout.sets.slice(4) }, bench3.id), 'Next set: to failure.');
+  assert.equal(plannedRepTargetText({ ...workout, sets: workout.sets.slice(0, 2) }, bench3.id), undefined);
 });

@@ -1,4 +1,4 @@
-import { buildCoachHistory, coachTarget, defaultExerciseCatalogue, metricsFor,
+import { buildCoachHistory, coachTarget, defaultExerciseCatalogue, metricsFor, plannedReps,
   type Projection, type SetRecord, type Weight, type WorkoutEvent } from '@spotr/domain';
 
 export type WeightUnit = 'kg' | 'lb';
@@ -33,10 +33,20 @@ export function weightText(value: number) {
   return String(Number(value.toFixed(2)));
 }
 
+function nextPlannedSet(state: Projection, blockIds: ReadonlySet<string>): SetRecord | undefined {
+  return state.sets.find(({ record }) => record.status === 'planned' && blockIds.has(record.block_id))?.record;
+}
+
 export function nextPlannedWeight(state: Projection, blockIds: ReadonlySet<string>): Weight | undefined {
-  const next = state.sets.find(({ record }) => record.status === 'planned' && blockIds.has(record.block_id))?.record;
-  const weight = next?.targets.find(target => target.code === 'weight');
+  const weight = nextPlannedSet(state, blockIds)?.targets.find(target => target.code === 'weight');
   if (weight && (weight.unit === 'kg' || weight.unit === 'lb')) return { value: weight.value, unit: weight.unit };
+}
+
+export function plannedRepTargetText(state: Projection, blockId: string): string | undefined {
+  const set = nextPlannedSet(state, new Set([blockId]));
+  if (!set) return;
+  if (set.set_type === 'failure') return 'Next set: to failure.';
+  if (set.targets.some(target => target.code === 'reps')) return `Aim for ${plannedReps(set)} reps.`;
 }
 
 export function workoutExercises(state: Projection) {
