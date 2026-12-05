@@ -342,6 +342,50 @@ test('creating a complete plan in chat accepts ranges and failure targets', () =
     [[3, 8, 12, undefined], [2, undefined, undefined, true]]);
 });
 
+test('routine edit sources resolve aliases and partial names within the targeted day or routine', async () => {
+  const { store, uuid, events } = memory();
+  const exercise = (name, aliases = []) => ({ id: name, name, category: 'strength', aliases });
+  const bench = exercise('Bench Press');
+  const squat = exercise('Barbell Back Squat', ['back lift']);
+  const frontSquat = exercise('Barbell Front Squat');
+  const curl = exercise('Cable Curl');
+  const exercises = [...catalogue, bench, squat, frontSquat, curl];
+  const day = (name, ...items) => ({ name, exercises: items.map(exercise => ({ exercise, sets: 3, reps: 8 })) });
+  await savePlan(store, { name: 'Strength', days: [day('Upper', bench), day('Lower', squat, curl)] }, uuid, 'manual');
+  const plans = savedPlans(events);
+  const edit = text => routineConversation(text, plans, exercises, null);
+  const rest = edit('set rest to 90 seconds for squat');
+  assert.equal(rest?.kind, 'save');
+  assert.equal(rest.plan.days[1].exercises[0].restSeconds, 90);
+  assert.equal(rest.plan.days[1].exercises[1].restSeconds, undefined);
+
+  for (const [text, property, expected] of [
+    ['Set sets for squat to 4', 'sets', 4],
+    ['Change reps for back lift to 12 in day 2', 'reps', 12],
+    ['Add one set to squat in routine Strength', 'sets', 4],
+  ]) {
+    const reply = edit(text);
+    assert.equal(reply?.kind, 'save', text);
+    assert.equal(reply.plan.days[1].exercises[0][property], expected);
+  }
+  const removal = edit('Remove cable');
+  assert.equal(removal?.kind, 'confirm');
+  assert.deepEqual(removal.plan.days[1].exercises.map(item => item.exercise.name), [squat.name]);
+  const swap = edit('Swap bench for Incline Dumbbell Press');
+  assert.equal(swap?.kind, 'save');
+  assert.equal(swap.plan.days[0].exercises[0].exercise.name, 'Incline Dumbbell Press');
+
+  await savePlan(store, { name: 'Strength', days: [day('Upper', bench, frontSquat), day('Lower', squat, curl)] }, uuid, 'manual', plans[0]);
+  const updated = savedPlans(events);
+  const ambiguous = routineConversation('Set rest to 90 seconds for squat', updated, exercises, null);
+  assert.equal(ambiguous?.kind, 'say');
+  assert.match(ambiguous.text, /which exercise/i);
+  assert.match(ambiguous.text, /Barbell Front Squat.*Upper.*Barbell Back Squat.*Lower/i);
+  const scoped = routineConversation('Set rest to 90 seconds for squat on day 2', updated, exercises, null);
+  assert.equal(scoped?.kind, 'save');
+  assert.equal(scoped.plan.days[1].exercises[0].restSeconds, 90);
+});
+
 test('chat edits persist on the same routine streams and cover routine editor operations', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, planConversation('Make a one-day plan named Strength: day 1 bench press 3x8 and squat 3x8', null, catalogue).plan,

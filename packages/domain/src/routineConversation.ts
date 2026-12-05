@@ -113,6 +113,21 @@ function findDayIndex(names: readonly string[], name: string, key = (value: stri
   return index ? Number(index[1]) - 1 : names.findIndex(candidate => key(candidate) === key(name));
 }
 
+const exerciseKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+function routineExerciseMatches(days: WorkoutPlan['days'], name: string) {
+  const key = exerciseKey(name.replace(/^exercise\s+/i, ''));
+  if (!key) return [];
+  const entries = days.flatMap(day => day.exercises.map(item => ({ day, item })));
+  const find = (query: string) => {
+    const exact = entries.filter(({ item }) => exerciseKey(item.exercise.name) === query);
+    return exact.length ? exact : entries.filter(({ item }) => [item.exercise.name, ...item.exercise.aliases]
+      .some(candidate => ` ${exerciseKey(candidate)} `.includes(` ${query} `)));
+  };
+  const matches = find(key);
+  return matches.length || !/^(?:dumbbell|db) press$/.test(key) ? matches : find('dumbbell bench');
+}
+
 export function routineRemovalReply(raw: string, removal: RoutineRemoval): Reply | null {
   const text = raw.trim().replace(/[.!?]+$/, '');
   if (/^(?:confirm|yes(?:,? please)?)$/i.test(text)) return { kind: 'save', plan: removal.plan, prior: removal.prior };
@@ -197,8 +212,10 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     return { name: repsOnly?.[1] ?? match?.[1] ?? value, sets: Number(match?.[2] ?? 3), target: repsOnly?.[2] ?? match?.[3] ?? '8–12' };
   };
   if ((verb === 'add' || verb === 'remove') && !setChange && !dayChange && !routineSuffix && !dayName &&
-      !/^exercise\s+/i.test(detail) && (drafting || (verb === 'remove' && (!plans.length || !resolve(detail))))) {
-    return null;
+      !/^exercise\s+/i.test(detail)) {
+    if (drafting) return null;
+    if (verb === 'remove' && (!plans.length || (!resolve(detail) &&
+        !plans.some(plan => routineExerciseMatches(editablePlan(plan, catalogue).days, detail).length)))) return null;
   }
   if (!requestedRoutine && plans.length > 1) return say('Which routine? Add “in routine” and its name to your request.');
   const matches = requestedRoutine ? plans.filter(plan => plan.name.toLowerCase() === requestedRoutine.toLowerCase()) : plans;
@@ -241,22 +258,27 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     plan.days.splice(position, 0, day);
     return save();
   }
-  if (!dayName && plan.days.length > 1) return say('Which day? Add “on day” and its name or number.');
-  const day = dayName ? findDay(dayName) : plan.days[0];
-  if (!day) return say('No matching day in that routine.');
+  const targetedDay = dayName ? findDay(dayName) : undefined;
+  if (dayName && !targetedDay) return say('No matching day in that routine.');
   if (verb === 'add' && !setChange) {
+    if (!dayName && plan.days.length > 1) return say('Which day? Add “on day” and its name or number.');
+    const day = targetedDay ?? plan.days[0];
+    if (!day) return say('No matching day in that routine.');
     const item = addExercise(detail.replace(/^exercise\s+/i, ''));
     if (!item) return say('Which exercise should I add? Use its full name.');
     day.exercises.push(item);
     return save();
   }
-  const pair = verb === 'swap' ? /^(.+?)\s+(?:for|with)\s+(.+)$/i.exec(detail) :
+  const valueFirst = /^(?:set|change)\b/.test(verb) ? /^to\s+(.+?)\s+for\s+(.+)$/i.exec(detail) : null;
+  const pair = valueFirst ? [valueFirst[0], valueFirst[2], valueFirst[1]] :
+    verb === 'swap' ? /^(.+?)\s+(?:for|with)\s+(.+)$/i.exec(detail) :
     /^(?:set|change|move)\b/.test(verb) ? /^(.+?)\s+to\s+(.+)$/i.exec(detail) : null;
   const exerciseName = setChange ? setChange[2] ?? setChange[3] : pair?.[1] ?? detail.replace(/^exercise\s+/i, '');
-  const exercise = resolve(exerciseName);
-  const item = day.exercises.find(candidate => candidate.exercise.id === exercise?.id ||
-    candidate.exercise.name.toLowerCase() === exerciseName.toLowerCase());
-  if (!item) return say('No matching exercise on that day. Use its full name.');
+  const candidates = routineExerciseMatches(targetedDay ? [targetedDay] : plan.days, exerciseName);
+  if (!candidates.length) return say(`No matching exercise ${targetedDay ? 'on that day' : 'in that routine'}. Use its full name.`);
+  if (candidates.length > 1) return say(`Which exercise? Matches: ${candidates.map(({ day, item }) =>
+    `${item.exercise.name} on ${day.name}`).join(', ')}.`);
+  const { day, item } = candidates[0];
   const index = day.exercises.indexOf(item);
   if (setChange && (verb === 'add' || verb === 'remove')) {
     if (!setCount) return say('Specify how many sets to add or remove.');
