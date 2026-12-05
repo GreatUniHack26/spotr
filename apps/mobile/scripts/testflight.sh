@@ -1,26 +1,46 @@
 #!/bin/bash
+set +x
 set -euo pipefail
 umask 077
 export LANG=en_US.UTF-8
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
-case "${1:-}" in
-  --dry-run) dry_run=true ;;
-  --upload) dry_run=false ;;
-  *) fail "Usage: bash apps/mobile/scripts/testflight.sh --dry-run|--upload" ;;
+mode="${1:-}"
+case "$mode" in
+  --dry-run|--upload|--validate-only|--list-providers) ;;
+  *) fail "Usage: bash apps/mobile/scripts/testflight.sh --dry-run|--upload|--validate-only|--list-providers" ;;
 esac
 [[ $# == 1 ]] || fail "Specify exactly one mode."
+
+apple_id_auth() {
+  : "${APPLE_ID_EMAIL:?Set APPLE_ID_EMAIL to the Apple Account email}"
+  : "${APPLE_APP_SPECIFIC_PASSWORD:?Set APPLE_APP_SPECIFIC_PASSWORD to the app-specific password}"
+  upload_password="$APPLE_APP_SPECIFIC_PASSWORD"
+  unset APPLE_APP_SPECIFIC_PASSWORD
+  delivery_auth=(-u "$APPLE_ID_EMAIL" -p @env:APPLE_APP_SPECIFIC_PASSWORD)
+}
+
+if [[ "$mode" == --list-providers ]]; then
+  apple_id_auth
+  unset APPLE_DIST_P12_BASE64 APPLE_DIST_P12_PASSWORD APPLE_PROVISIONING_PROFILE_BASE64
+  APPLE_APP_SPECIFIC_PASSWORD="$upload_password" xcrun altool --list-providers "${delivery_auth[@]}"
+  exit
+fi
 
 mobile_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$mobile_dir"
 
-if "$dry_run"; then
+signing_style=automatic
+if [[ "$mode" == --dry-run ]]; then
   BUNDLE_ID="${BUNDLE_ID:-$(node -p 'require("./app.json").expo.ios.bundleIdentifier')}"
   LAST_TESTFLIGHT_BUILD_NUMBER="${LAST_TESTFLIGHT_BUILD_NUMBER:-0}"
 else
   : "${BUNDLE_ID:?Set BUNDLE_ID to the registered App Store Connect bundle ID}"
   : "${LAST_TESTFLIGHT_BUILD_NUMBER:?Set LAST_TESTFLIGHT_BUILD_NUMBER to the latest uploaded integer build number, or 0 for the first upload}"
+fi
+
+if [[ "$mode" != --dry-run && -n "${ASC_API_KEY_PATH:-}" ]]; then
   : "${APPLE_TEAM_ID:?Set APPLE_TEAM_ID to the Apple Developer team ID}"
   : "${ASC_KEY_ID:?Set ASC_KEY_ID to the App Store Connect team API key ID}"
   : "${ASC_ISSUER_ID:?Set ASC_ISSUER_ID to the App Store Connect issuer ID}"
@@ -35,12 +55,99 @@ else
     400|600) ;;
     *) fail "Restrict the App Store Connect key file to mode 400 or 600." ;;
   esac
+  delivery_auth=(--p8-file-path "$ASC_API_KEY_PATH" --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID")
+elif [[ "$mode" != --dry-run ]]; then
+  signing_style=manual
+  apple_id_auth
+  : "${APPLE_DIST_P12_BASE64:?Set APPLE_DIST_P12_BASE64 to the encrypted Apple Distribution .p12}"
+  : "${APPLE_DIST_P12_PASSWORD:?Set APPLE_DIST_P12_PASSWORD to the .p12 password}"
+  : "${APPLE_PROVISIONING_PROFILE_BASE64:?Set APPLE_PROVISIONING_PROFILE_BASE64 to the App Store Connect distribution profile}"
+fi
+if [[ "$signing_style" != manual ]]; then
+  unset APPLE_APP_SPECIFIC_PASSWORD APPLE_DIST_P12_BASE64 APPLE_DIST_P12_PASSWORD APPLE_PROVISIONING_PROFILE_BASE64
 fi
 
 [[ "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "Use a valid reverse-DNS BUNDLE_ID."
 [[ "$LAST_TESTFLIGHT_BUILD_NUMBER" =~ ^[0-9]{1,9}$ ]] || fail "Use an integer LAST_TESTFLIGHT_BUILD_NUMBER."
 export SPOTR_IOS_BUNDLE_ID="$BUNDLE_ID"
 export SPOTR_IOS_BUILD_NUMBER="$((10#$LAST_TESTFLIGHT_BUILD_NUMBER + 1))"
+unset SPOTR_IOS_PROFILE_UUID SPOTR_IOS_MANUAL_TEAM_ID
+
+signing=(CODE_SIGNING_ALLOWED=NO)
+if [[ "$signing_style" == manual ]]; then
+  signing_dir="$(mktemp -d "${TMPDIR:-/tmp}/spotr-signing.XXXXXX")"
+  keychain="$signing_dir/signing.keychain-db"
+  installed_profile=''
+  changed_search_list=false
+  cleanup() {
+    if "$changed_search_list"; then
+      security list-keychains -d user -s "${original_keychains[@]}" ||
+        printf 'Warning: could not restore the user keychain search list.\n' >&2
+    fi
+    if [[ -n "$installed_profile" ]]; then rm -f "$installed_profile"; fi
+    if [[ -f "$keychain" ]]; then security delete-keychain "$keychain" || true; fi
+    rm -rf "$signing_dir"
+  }
+  trap cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  distribution_p12="$signing_dir/distribution.p12"
+  profile="$signing_dir/distribution.mobileprovision"
+  printf '%s' "$APPLE_DIST_P12_BASE64" | base64 -D > "$distribution_p12" ||
+    fail "Could not decode APPLE_DIST_P12_BASE64."
+  printf '%s' "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 -D > "$profile" ||
+    fail "Could not decode APPLE_PROVISIONING_PROFILE_BASE64."
+  unset APPLE_DIST_P12_BASE64 APPLE_PROVISIONING_PROFILE_BASE64
+  p12_password="$APPLE_DIST_P12_PASSWORD"
+  unset APPLE_DIST_P12_PASSWORD
+
+  search_list="$(security list-keychains -d user)"
+  original_keychains=()
+  while IFS= read -r entry; do
+    if [[ "$entry" =~ ^[[:space:]]*\"(.*)\"$ ]]; then
+      original_keychains+=("${BASH_REMATCH[1]}")
+    fi
+  done <<< "$search_list"
+  keychain_password="$(openssl rand -hex 32)"
+  security create-keychain -p "$keychain_password" "$keychain"
+  changed_search_list=true
+  security unlock-keychain -p "$keychain_password" "$keychain"
+  security set-keychain-settings "$keychain"
+  APPLE_DIST_P12_PASSWORD="$p12_password" xcrun swift scripts/import-testflight-identity.swift "$distribution_p12" "$keychain"
+  unset p12_password
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+  unset keychain_password
+  security list-keychains -d user -s "$keychain" "${original_keychains[@]}"
+
+  security cms -D -i "$profile" -o "$signing_dir/profile.plist" ||
+    fail "Could not decode the signed Apple provisioning profile."
+  security find-identity -v -p codesigning "$keychain" > "$signing_dir/identities"
+  profile_settings="$(python3 scripts/testflight-profile.py "$signing_dir/profile.plist" "$BUNDLE_ID" \
+    "${APPLE_TEAM_ID:-DNP3J4YTXL}" "$signing_dir/identities")"
+  read -r APPLE_TEAM_ID SPOTR_IOS_PROFILE_UUID <<< "$profile_settings"
+  export SPOTR_IOS_PROFILE_UUID SPOTR_IOS_MANUAL_TEAM_ID="$APPLE_TEAM_ID"
+  if [[ -n "${ASC_PROVIDER_PUBLIC_ID:-}" ]]; then
+    delivery_auth+=(--provider-public-id "$ASC_PROVIDER_PUBLIC_ID")
+  else
+    delivery_auth+=(--team-id "$APPLE_TEAM_ID")
+  fi
+
+  profile_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+  mkdir -p "$profile_dir"
+  profile_path="$profile_dir/$SPOTR_IOS_PROFILE_UUID.mobileprovision"
+  if [[ -e "$profile_path" ]]; then
+    cmp -s "$profile" "$profile_path" || fail "A different provisioning profile with this UUID is already installed."
+  else
+    installed_profile="$profile_path"
+    cp "$profile" "$installed_profile"
+  fi
+  signing=()
+elif [[ "$mode" != --dry-run ]]; then
+  auth=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_API_KEY_PATH"
+    -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+  signing=("${auth[@]}" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic)
+fi
 
 output_root="${TESTFLIGHT_OUTPUT_DIR:-$HOME/spotr-testflight}"
 mkdir -p "$output_root"
@@ -51,15 +158,8 @@ printf 'Building %s (%s) in %s\n' "$BUNDLE_ID" "$SPOTR_IOS_BUILD_NUMBER" "$outpu
 CI=1 pnpm exec expo prebuild --platform ios --clean --no-install
 (cd ios && pod install)
 
-signing=(CODE_SIGNING_ALLOWED=NO)
-if ! "$dry_run"; then
-  auth=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_API_KEY_PATH"
-    -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-  signing=("${auth[@]}" "DEVELOPMENT_TEAM=$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic)
-fi
-
 xcodebuild archive -workspace ios/Spotr.xcworkspace -scheme Spotr -configuration Release \
-  -destination 'generic/platform=iOS' -archivePath "$archive" -derivedDataPath "$output_dir/DerivedData" "${signing[@]}"
+  -destination 'generic/platform=iOS' -archivePath "$archive" -derivedDataPath "$output_dir/DerivedData" ${signing[@]+"${signing[@]}"}
 
 info="$archive/Products/Applications/Spotr.app/Info.plist"
 plist_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$info"; }
@@ -70,19 +170,25 @@ for key in NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription; do
   printf '%s: %s\n' "$key" "$(plist_value "$key")"
 done
 
-if "$dry_run"; then
+if [[ "$mode" == --dry-run ]]; then
   printf 'Unsigned iOS archive: %s\n' "$archive"
   exit 0
 fi
 
 options="$output_dir/ExportOptions.plist"
 /usr/libexec/PlistBuddy -c 'Add :method string app-store-connect' -c 'Add :destination string export' \
-  -c 'Add :signingStyle string automatic' -c "Add :teamID string $APPLE_TEAM_ID" \
+  -c "Add :signingStyle string $signing_style" -c "Add :teamID string $APPLE_TEAM_ID" \
   -c 'Add :manageAppVersionAndBuildNumber bool false' "$options"
+if [[ "$signing_style" == manual ]]; then
+  /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles dict' \
+    -c "Add :provisioningProfiles:$BUNDLE_ID string $SPOTR_IOS_PROFILE_UUID" \
+    -c 'Add :signingCertificate string Apple Distribution' "$options"
+fi
 xcodebuild -exportArchive -archivePath "$archive" -exportPath "$output_dir/export" \
-  -exportOptionsPlist "$options" "${auth[@]}"
+  -exportOptionsPlist "$options" ${auth[@]+"${auth[@]}"}
 
 ipas=("$output_dir/export/"*.ipa)
 [[ ${#ipas[@]} == 1 && -f "${ipas[0]}" ]] || fail "Expected exactly one exported IPA."
-xcrun altool --upload-app -f "${ipas[0]}" -t ios --p8-file-path "$ASC_API_KEY_PATH" \
-  --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID"
+delivery_command=--upload-app
+if [[ "$mode" == --validate-only ]]; then delivery_command=--validate-app; fi
+APPLE_APP_SPECIFIC_PASSWORD="${upload_password:-}" xcrun altool "$delivery_command" -f "${ipas[0]}" -t ios "${delivery_auth[@]}"

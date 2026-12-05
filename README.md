@@ -95,16 +95,26 @@ The registered App Store Connect app is **Spotter.AI** (Apple ID `6843320025`, S
 `Spotter`, bundle ID `com.sportter.com`) on the FAWRY FOR BANKING & PAYMENT TECHNOLOGY team.
 Before running `bash apps/mobile/scripts/testflight.sh --upload`, set:
 
-- `BUNDLE_ID=com.sportter.com` and `APPLE_TEAM_ID` to the team's Apple Developer team ID.
-- `ASC_KEY_ID` and `ASC_ISSUER_ID` to the App Store Connect team API key ID and issuer.
-  The key must have team permissions for signing/provisioning and uploading builds.
-- `ASC_API_KEY_PATH` to the absolute path to the existing protected `AuthKey_<key ID>.p8`
-  file (mode `400` or `600`, outside the repo). Do not put private key contents in the
-  repo, a build artifact, or the command line.
+- `BUNDLE_ID=com.sportter.com`.
+- `APPLE_ID_EMAIL` and `APPLE_APP_SPECIFIC_PASSWORD` for an Apple Account with build
+  upload access to Spotter.AI. The script selects the FAWRY team by default. To select a
+  provider explicitly, run
+  `bash apps/mobile/scripts/testflight.sh --list-providers` with those credentials and
+  set `ASC_PROVIDER_PUBLIC_ID` to the FAWRY provider's public ID.
+- `APPLE_DIST_P12_BASE64` and `APPLE_DIST_P12_PASSWORD` for the password-protected
+  Apple Distribution certificate and private key, plus `APPLE_PROVISIONING_PROFILE_BASE64`
+  for the matching **App Store Connect distribution** profile (not Development, Ad Hoc,
+  or Enterprise). `APPLE_TEAM_ID` defaults to `DNP3J4YTXL` and must match the profile.
+  Supply these through secrets; never commit the files or their Base64 contents.
 - `LAST_TESTFLIGHT_BUILD_NUMBER` to the most recent uploaded integer build number (`0` for
   a first upload). The script uses that value plus one and preserves it during export.
 - Optionally, `EXPO_PUBLIC_VOICE_PROXY_URL` to an approved HTTPS voice proxy. The provider
   API key stays on the server.
+
+Use `--validate-only` to build and validate the signed IPA with Apple without uploading it.
+For automatic signing instead, set `ASC_API_KEY_PATH` to an existing protected team API
+key file (mode `400` or `600`, outside the repo), plus `ASC_KEY_ID`, `ASC_ISSUER_ID`,
+and `APPLE_TEAM_ID`; omit the Apple Account and manual signing inputs.
 
 Once Apple processes the upload, use App Store Connect to complete any export compliance
 questions and assign the build to the intended TestFlight group.
