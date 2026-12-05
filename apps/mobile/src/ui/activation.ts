@@ -1,4 +1,30 @@
-export async function redeemActivationKey(baseUrl: string | undefined, input: string, allowHttp = false): Promise<string | null> {
+type DeviceIdStorage = {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+};
+
+const deviceIdKey = 'spotr.activation-device.v1';
+
+export function createActivationDeviceIdLoader(storage: DeviceIdStorage, generate: () => string) {
+  let pending: Promise<string> | undefined;
+  return () => pending ??= (async () => {
+    const saved = await storage.getItem(deviceIdKey);
+    if (saved) return saved;
+    const deviceId = generate();
+    await storage.setItem(deviceIdKey, deviceId);
+    return deviceId;
+  })().catch(error => {
+    pending = undefined;
+    throw error;
+  });
+}
+
+export async function redeemActivationKey(
+  baseUrl: string | undefined,
+  input: string,
+  getDeviceId: () => Promise<string>,
+  allowHttp = false,
+): Promise<string | null> {
   const key = input.trim().toUpperCase();
   if (!/^SPOTR(?:-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}){3}$/.test(key)) {
     return 'Enter the activation key from your signup.';
@@ -11,13 +37,20 @@ export async function redeemActivationKey(baseUrl: string | undefined, input: st
     return 'Activation isn’t configured in this build.';
   }
 
+  let deviceId: string;
+  try {
+    deviceId = await getDeviceId();
+  } catch {
+    return 'Couldn’t save activation information on this device. Try again.';
+  }
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
   try {
     const response = await fetch(endpoint.toString(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key }),
+      body: JSON.stringify({ key, deviceId }),
       signal: controller.signal,
     });
     if (response.status === 429) return 'Too many attempts. Wait a minute and try again.';

@@ -5,6 +5,7 @@ import { useWorkout } from '../App';
 import { redeemActivationKey } from '../ui/activation';
 import { Button, colors, Screen, s, Waveform, Wordmark } from '../ui/components';
 import { canFinishOnboarding, canOpenWorkout, resolveOnboardingStep } from '../ui/preferences';
+import { getActivationDeviceId } from '../ui/storage';
 
 export default function Onboarding() {
   const { step: parameter } = useLocalSearchParams<{ step?: string }>();
@@ -38,7 +39,7 @@ export default function Onboarding() {
     setActivationError('');
     try {
       if (!redeemed) {
-        const error = await redeemActivationKey(process.env.EXPO_PUBLIC_ACTIVATION_API_URL, key, __DEV__);
+        const error = await redeemActivationKey(process.env.EXPO_PUBLIC_ACTIVATION_API_URL, key, getActivationDeviceId, __DEV__);
         if (error) {
           setActivationError(error);
           return;
