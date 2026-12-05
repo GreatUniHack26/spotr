@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { decide, parseCommand } from '@spotr/domain';
 import { createLocalContinuousRecognizer } from '../src/voice/local-continuous.web.ts';
 
 test('web hands-free asks for local recognition and only dispatches finalized wake-gated commands', async t => {
@@ -14,13 +15,17 @@ test('web hands-free asks for local recognition and only dispatches finalized wa
     start() { queueMicrotask(() => this.onstart()); }
     abort() { this.onend(); }
     emit(text, isFinal = true) {
-      this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: text }], { isFinal })] });
+      this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: text, confidence: 0.99 }], { isFinal })] });
     }
   }
   Object.defineProperty(globalThis, 'SpeechRecognition', { value: Recognition, configurable: true });
   t.after(() => { delete globalThis.SpeechRecognition; });
   const commands = [];
-  const adapter = createLocalContinuousRecognizer({ onCommand: result => commands.push(result.text) });
+  const decisions = [];
+  const adapter = createLocalContinuousRecognizer({ onCommand(result) {
+    commands.push(result.text);
+    decisions.push(decide(parseCommand(result, [])));
+  } });
   const capture = await adapter.start({ saveAudio: false, onTranscript() {} });
   assert.ok(capture);
   assert.equal(instance.processLocally, true);
@@ -33,6 +38,7 @@ test('web hands-free asks for local recognition and only dispatches finalized wa
   instance.emit('log 7 reps');
   instance.emit('log 8 reps');
   assert.deepEqual(commands, ['log 6 reps', 'log 7 reps']);
+  assert.deepEqual(decisions, ['beep', 'beep']);
   await capture.stop();
   assert.equal(instance.onresult, null);
 });

@@ -1,5 +1,5 @@
 import type { LocalContinuousOptions } from './local-continuous.ts';
-import { hasLocalRecognition, localSpeechConstructor } from './local.web.ts';
+import { hasLocalRecognition, localSpeechConstructor, localSpeechTranscript } from './local.web.ts';
 import type { Capture, SpeechRecognizer } from './recognizer.ts';
 import { afterWakePhrase, defaultWakePhrase } from './wake.ts';
 
@@ -85,11 +85,11 @@ export function createLocalContinuousRecognizer({
         if (closed) return;
         for (let i = resultIndex; i < results.length; i++) {
           const result = results[i];
-          const text = result[0]?.transcript.trim();
-          if (!result.isFinal || !text) continue;
+          if (!result.isFinal) continue;
+          const transcript = localSpeechTranscript(result);
+          if (!transcript.text) continue;
           retries = 0;
           const now = Date.now();
-          const transcript = { text };
           const activated = afterWakePhrase(transcript, wakePhrase);
           if (activated && !activated.text.trim()) {
             armedUntil = now + 5000;
