@@ -142,8 +142,8 @@ export function parseCommandResult(
   let [first, second] = quantities;
   if (second) {
     const between = words.slice(first.to, second.from).join(' ');
-    const weightConnector = /^for(?: (?:about|around|roughly))?$/.test(between);
-    const repsConnector = /^(?:(?:rep|reps|repetitions) )?(?:at|with)(?: (?:about|around|roughly))?$/.test(between);
+    const weightConnector = /^for(?: (?:about|around|roughly|a solid|a good))?$/.test(between);
+    const repsConnector = /^(?:(?:rep|reps|repetitions) )?(?:at|with)(?: (?:about|around|roughly|a weight of))?$/.test(between);
     const weightFirst = Boolean(first.unit || weightConnector);
     const repsFirst = Boolean(second.unit || repsConnector);
     if (weightFirst === repsFirst) return null;

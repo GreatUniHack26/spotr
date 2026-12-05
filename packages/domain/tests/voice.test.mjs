@@ -127,3 +127,13 @@ test('keeps explicitly labeled weights after the word set', () => {
   assert.deepEqual(parse('log a set: sixty pounds for eight reps, set number three').intent,
     { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'lb' } } });
 });
+
+test('allows short filler in weight and reps connectors', () => {
+  for (const text of ['eight reps at a weight of sixty', '60 for a solid 8 reps', '60 for a good 8 reps']) {
+    assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8, weight: { value: 60, unit: 'kg' } } }, text);
+  }
+  assert.deepEqual(parse('eight reps at a weight of sixty', [96, 1, 2, 3, 4, 5, 98]).confidence, { weight: 98, reps: 96 });
+  assert.deepEqual(parse('log 8 reps at a weight of 60%').intent, { kind: 'log', metrics: { reps: 8 } });
+  assert.equal(parse('60 percent for a solid eight'), null);
+  assert.equal(parse('60 for set number 3, a solid 8 reps'), null);
+});
