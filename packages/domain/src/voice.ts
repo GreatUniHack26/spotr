@@ -132,6 +132,16 @@ export function parseCommandResult(
   const words = tokens(transcript.text);
   const text = words.join(' ');
   const request = normalizeRequest(text);
+  const logClauses = transcript.text.split(/[.!?;,]\s+/);
+  const logClause = logClauses.find(clause => /^log\b/.test(normalizeRequest(tokens(clause).join(' '))));
+  if (logClause && logClauses.some(clause => clause !== logClause &&
+    /\b(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))\b/i.test(clause))) {
+    const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence })));
+    const from = tokens(transcript.text.slice(0, transcript.text.indexOf(logClause))).length;
+    const logWords = scored?.map(word => word.text).join(' ') === text
+      ? scored?.slice(from, from + tokens(logClause).length) : undefined;
+    return parseCommandResult({ text: logClause, words: logWords }, catalogue, defaultUnit, previous);
+  }
   if (/\b(?:don t|do not|didn t|not|never)\b/.test(request)) return null;
   if (request === 'undo' || request === 'scratch that') return { intent: { kind: 'undo' }, confidence: {} };
   if (/^undo (?:last )?set$/.test(request)) return { intent: { kind: 'undo', target: 'set' }, confidence: {} };
@@ -167,13 +177,11 @@ export function parseCommandResult(
   const correction = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/.test(request);
   if (correction && ordinalSet.test(request)) return null;
   if (!correction) {
-    const clauses = transcript.text.split(/(?:[.!?]|[;,])\s+/).map(clause => normalizeRequest(tokens(clause).join(' ')));
-    const explicitLog = clauses.some(clause => /^log\b/.test(clause));
     const question = /\?\s*$/.test(transcript.text) ||
       transcript.text.split(/[.!?;]\s+/).some(clause =>
         /^(?:what|which|how|where|when|why|(?:can|could|should|may|would) (?:i|we))\b/.test(normalizeRequest(tokens(clause).join(' '))));
     const alternative = /\b(?:what else|alternatives? to|substitutes? for|replacement for)\b/.test(request);
-    if (!explicitLog && (question || alternative)) return null;
+    if (!logClause && (question || alternative)) return null;
   }
   const named = correction ? undefined : findLogExercises(words, catalogue);
   const permitsBareCount = named?.options.every(exercise => exercise.repBased !== false) ?? true;

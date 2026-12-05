@@ -39,6 +39,15 @@ test('relative clauses and equipment notes do not turn set commands into questio
   for (const text of ['Which exercise can I do for 10 reps', 'The machine is busy. What can I do for 10 reps', 'Is 10 reps enough?']) {
     assert.equal(parse(text), null, text);
   }
+  for (const text of [
+    'The chest press is busy. Log 10 reps on leg press',
+    'Log 10 reps on leg press. The chest press is not available.',
+  ]) {
+    const words = text.split(' ').map(word => ({ text: word, confidence: word === '10' ? 96 : 99 }));
+    const command = parseCommand({ text, words }, defaultExerciseCatalogue);
+    assert.equal(command?.intent.exercise?.name, 'Leg Press');
+    assert.equal(command.confidence.reps, 96);
+  }
 });
 
 test('gates threshold boundaries, unknown confidence, and implausible changes', () => {
