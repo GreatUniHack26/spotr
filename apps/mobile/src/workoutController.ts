@@ -75,7 +75,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const [cloud, setCloud] = useState(false);
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const [token, setToken] = useState('');
-  const [handsFree, setHandsFree] = useState(true);
+  // Android's existing recognizer handles one command; continuous capture is iOS/web-only.
+  const [handsFree, setHandsFree] = useState(Platform.OS !== 'android');
   const [wakePhrase, setWakePhrase] = useState(defaultWakePhrase);
   const [wakeReady, setWakeReady] = useState(false);
   const [wakeInput, setWakeInput] = useState(defaultWakePhrase);
