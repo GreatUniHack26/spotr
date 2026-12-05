@@ -118,6 +118,21 @@ test('adding reps and weight without a routine target logs a workout set', async
   assert.equal(routineConversation('Add 8 reps at 60 kg in routine Full body', plans, catalogue, null)?.kind, 'say');
 });
 
+test('rep-only and named weighted add commands bypass routine editing', async () => {
+  const plans = await renameFixture('Strength');
+  for (const [text, weight, name] of [
+    ['Add eight reps', undefined, undefined],
+    ['Add 8 reps at 60 kg to bench press', { value: 60, unit: 'kg' }, 'Barbell Bench Press - Medium Grip'],
+  ]) {
+    assert.equal(routineConversation(text, plans, catalogue, null), null, text);
+    const intent = parseCommand({ text }, catalogue)?.intent;
+    assert.equal(intent?.kind, 'log', text);
+    assert.equal(intent.metrics.reps, 8, text);
+    assert.deepEqual(intent.metrics.weight, weight, text);
+    assert.equal(intent.exercise?.name, name, text);
+  }
+});
+
 test('adding a set with a routine reference edits planned sets and never logs a completed set', async () => {
   const { store, uuid, events } = memory();
   const { plan } = planConversation('Make a one day plan called Strength: bench press 3x8', null, catalogue);

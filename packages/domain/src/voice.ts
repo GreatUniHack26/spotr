@@ -482,9 +482,13 @@ export function parseCommandResult(
   if (explicitSingleSet && words.includes('to', quantities.at(-1)!.to) && !named?.options.length) return { options: [] };
   if (addSet) {
     const [left, right] = quantities;
-    if (!right || named?.options.length || !first.unit) return null;
-    const shape = normalizeRequest([...words.slice(0, left.from), '#', ...words.slice(left.to, right.from), '#', ...words.slice(right.to)].join(' '));
-    if (!/^add # (?:(?:reps? |repetitions? )?(?:at|with) # [a-z]+|[a-z]+ for #(?: reps?| repetitions?)?)$/.test(shape)) return null;
+    const end = (right ?? left).to;
+    const tail = words.slice(end).filter((_, offset) => !named?.covered.has(end + offset));
+    const values = right ? [...words.slice(left.to, right.from), '#'] : [];
+    const shape = normalizeRequest([...words.slice(0, left.from), '#', ...values, ...tail].join(' '));
+    const setShape = named?.options.length && shape.endsWith(' to') ? shape.slice(0, -3) : shape;
+    if (right ? !first.unit || !/^add # (?:(?:reps? |repetitions? )?(?:at|with) # [a-z]+|[a-z]+ for #(?: reps?| repetitions?)?)$/.test(setShape)
+      : !/^add # (?:reps?|repetitions?)$/.test(setShape)) return null;
   }
   if (named && named.options.length > 1) return { options: named.options };
   const exercise = named?.options[0];
