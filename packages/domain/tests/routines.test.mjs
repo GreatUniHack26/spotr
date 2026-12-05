@@ -242,6 +242,32 @@ test('rename grammar preserves routine-looking text in the replacement name', as
   assert.equal(day.plan.days[0].name, 'Training in Routine 2027');
 });
 
+test('trailing scopes override already-resolved numbered days', async () => {
+  const plans = await renameFixture('Strength', '2027');
+  const strength = plans.find(plan => plan.name === 'Strength');
+  const reply = routineConversation('Rename day one to Heavy Push from my plan Strength.', [strength], catalogue, null);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.prior.name, 'Strength');
+  assert.equal(reply.plan.days[0].name, 'Heavy Push');
+  const literal = routineConversation('Rename day one to Training in Routine 2027', [strength], catalogue, null);
+  assert.equal(literal?.kind, 'save');
+  assert.equal(literal.plan.days[0].name, 'Training in Routine 2027');
+});
+
+test('trailing scopes apply to bare day names and never fall back to another routine', async () => {
+  const plans = await renameFixture('Strength', 'Power');
+  const strength = plans.find(plan => plan.name === 'Strength');
+  const power = plans.find(plan => plan.name === 'Power');
+  const dayName = strength.days[0].dayName;
+  const reply = routineConversation(`Rename ${dayName} to Heavy Push in routine Strength`, [strength], catalogue, null);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.days[0].name, 'Heavy Push');
+  const withoutDay = { ...strength, days: strength.days.slice(1) };
+  const missing = routineConversation(`Rename ${dayName} to Heavy Push in routine Strength`, [withoutDay, power], catalogue, null);
+  assert.equal(missing?.kind, 'say');
+  assert.match(missing.text, /which day/i);
+});
+
 test('removing saved days and exercises requires explicit confirmation first', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), uuid, 'manual');

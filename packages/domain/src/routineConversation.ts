@@ -65,11 +65,12 @@ function resolveRenameSelector(selector: string, plans: readonly SavedPlan[]): R
   const exact = namedRoutines(plans, selector);
   if (exact.length) return { matches: exact.map(prior => ({ prior })) };
   if (routine) return { matches: namedRoutines(plans, routine[1]).map(prior => ({ prior })) };
-  return { matches: dayRenameMatches(plans, selector, false) };
+  return { matches: dayRenameMatches(plans, selector, false), trailingScope: 'day' };
 }
 
 function renameRoutine(detail: string, plans: readonly SavedPlan[], catalogue: readonly Exercise[]): Reply {
   let needsRoutine = false;
+  let needsDay = false;
   for (const delimiter of detail.matchAll(/\s+to(?=\s)/gi)) {
     const selector = trimRenameName(detail.slice(0, delimiter.index));
     let replacement = detail.slice(delimiter.index + delimiter[0].length).trim();
@@ -77,13 +78,19 @@ function renameRoutine(detail: string, plans: readonly SavedPlan[], catalogue: r
     if (resolved.needsRoutine || resolved.matches.length > 1) needsRoutine = true;
     let matches = resolved.matches;
     if (resolved.trailingScope) {
-      for (const marker of replacement.matchAll(/\s+(?:in|for|from)\s+(?:routine|plan)\s+/gi)) {
+      for (const marker of replacement.matchAll(/\s+(?:in|for|from)\s+(?:my\s+)?(?:routine|plan)\s+/gi)) {
         const beforeScope = replacement.slice(0, marker.index);
-        if (matches.length === 1 && !/[.!?]$/.test(beforeScope)) continue;
+        if (resolved.trailingScope === 'routine' && matches.length === 1 && !/[.!?]$/.test(beforeScope)) continue;
         const scoped = namedRoutines(plans, replacement.slice(marker.index + marker[0].length));
-        if (scoped.length !== 1) continue;
+        if (!scoped.length) continue;
+        if (scoped.length > 1) {
+          needsRoutine = true;
+          matches = [];
+          break;
+        }
         matches = resolved.trailingScope === 'routine' ? scoped.map(prior => ({ prior })) :
           resolveRenameSelector(selector, scoped).matches;
+        if (resolved.trailingScope === 'day' && !matches.length) needsDay = true;
         replacement = beforeScope;
         break;
       }
@@ -96,7 +103,7 @@ function renameRoutine(detail: string, plans: readonly SavedPlan[], catalogue: r
     else plan.days[day].name = name;
     return { kind: 'save', plan, prior };
   }
-  return say(!needsRoutine && /^day\s+/i.test(detail)
+  return say(needsDay || (!needsRoutine && /^day\s+/i.test(detail))
     ? 'Which day? Say “rename day 2 to” and the new name.'
     : 'Which routine? Use its name or add “in routine” and its name to your request.');
 }
