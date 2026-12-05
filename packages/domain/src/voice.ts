@@ -61,6 +61,16 @@ function number(words: string[]): number | null {
   return null;
 }
 
+export function parseWeightQuantity(text: string, defaultUnit: Unit): Weight | undefined {
+  const input = text.trim().replace(/([a-z])-(?=[a-z])/gi, '$1 ');
+  if (!/^(?:\d*\.?\d+\s*[a-z]*|[a-z]+(?:\s+[a-z]+)*)$/i.test(input)) return undefined;
+  const words = tokens(input);
+  const last = words.at(-1) ?? '';
+  const unit = Object.hasOwn(unitNames, last) ? unitNames[last] : undefined;
+  const value = number(unit ? words.slice(0, -1) : words);
+  return value !== null && value > 0 ? { value, unit: unit ?? defaultUnit } : undefined;
+}
+
 export function parseCommand(
   transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg', previous?: Metrics,
 ): Parsed | null {

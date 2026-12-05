@@ -1,6 +1,6 @@
 import { defaultExerciseCatalogue } from './exercises.ts';
 import { estimatedOneRepMax, progressiveLoad, repsAtLoad, rpeToRir } from './strength.ts';
-import { parseCommand, type Exercise, type Metrics, type Unit, type Weight } from './voice.ts';
+import { parseWeightQuantity, type Exercise, type Metrics, type Unit, type Weight } from './voice.ts';
 import { metricsFor, replay, type Block, type WorkoutEvent } from './workout.ts';
 
 const equipmentTerms = {
@@ -146,14 +146,8 @@ export function parseWorkingWeight(text: string, unit: Unit, hasLastSet = false)
   if (rir === undefined || rir < 0 || rir > 4) return undefined;
   const input = (effort ? match[2].slice(0, effort.index) : match[2])
     .replace(/\s+(?:on the stack|on the machine|on the bar)$/i, '');
-  if (/\b(?:reps?|repetitions?|last|previous|first|second|third)\b/i.test(input)) return undefined;
-  const parsed = parseCommand({ text: `correct to ${input}` }, []);
-  let weight = parsed?.intent.kind === 'correct' && parsed.intent.metrics.reps === undefined ? parsed.intent.metrics.weight : undefined;
-  if (!weight) {
-    const implicit = parseCommand({ text: `correct to ${input} ${unit}` }, []);
-    weight = implicit?.intent.kind === 'correct' && implicit.intent.metrics.reps === undefined ? implicit.intent.metrics.weight : undefined;
-  }
-  return weight && Number.isFinite(weight.value) && weight.value > 0 ? { weight, rir } : undefined;
+  const weight = parseWeightQuantity(input, unit);
+  return weight ? { weight, rir } : undefined;
 }
 
 export function workingWeightText(exercise: TargetExercise, request: WorkingWeight, history: CoachHistory, unit: Unit) {

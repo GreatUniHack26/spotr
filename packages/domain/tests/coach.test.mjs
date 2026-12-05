@@ -173,3 +173,11 @@ test('plain weight corrections still correct the last set, while explicit workin
   assert.deepEqual(parseCommand(transcript, catalogue).intent, { kind: 'correct', metrics: { weight: { value: 50, unit: 'kg' } } });
   assert.deepEqual(parseWorkingWeight('change my working weight to 50 kg', 'kg', true)?.weight, { value: 50, unit: 'kg' });
 });
+
+test('switching to a named exercise with a number does not select a weight', () => {
+  const text = "switch to Landmine 180's";
+  assert.equal(parseWorkingWeight(text, 'kg'), undefined);
+  assert.equal(parseCommand({ text }, catalogue).intent.exercise.name, "Landmine 180's");
+  assert.equal(parseWorkingWeight('switch to Level 25 kg', 'kg'), undefined);
+  assert.deepEqual(parseWorkingWeight('switch to twenty-five kilos', 'lb')?.weight, { value: 25, unit: 'kg' });
+});
