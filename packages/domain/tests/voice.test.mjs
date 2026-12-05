@@ -188,3 +188,11 @@ test('a more specific exercise wins, but an unmatched qualifier requires confirm
   assert.equal(decide(partial), 'confirm');
   assert.equal(decide({ ...partial, confidence: { weight: 65, reps: 99 } }), 'reask');
 });
+
+test('an explicit rep label before the number takes precedence over weight plausibility', () => {
+  const previous = { reps: 8, weight: { value: 22, unit: 'kg' } };
+  for (const text of ['correct reps to 25', 'correct reps 25']) {
+    const result = parseCommand({ text }, [bench], 'kg', previous);
+    assert.deepEqual(result?.intent, { kind: 'correct', metrics: { reps: 25 } }, text);
+  }
+});

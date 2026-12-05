@@ -179,7 +179,10 @@ export function parseCommandResult(
       setNumber || metadataBefore.test(before + ' ')) {
       ignoredMetadata = true;
     } else {
-      quantities.push({ from, to, value, unit, reps: repsWords.has(words[to]) });
+      const repLabel = words[from - 1] === 'to' ? words[from - 2] : words[from - 1];
+      const leadingRepLabel = correction && !quantities.length && repsWords.has(repLabel);
+      if (unit && leadingRepLabel) return null;
+      quantities.push({ from, to, value, unit, reps: leadingRepLabel || repsWords.has(words[to]) });
     }
     from = to - 1;
   }
