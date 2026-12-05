@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
 import { colors } from './components';
 import { useVoiceMeter } from './useVoiceMeter';
@@ -37,9 +38,11 @@ export function VoiceOrb({ active = false, busy = false, readLevel = () => 0, co
     <Animated.View style={[styles.halo, { opacity: active ? 0.7 : 0.25, transform: [{ scale }] }]} />
     <Animated.View style={[styles.outerRing, { transform: [{ scale }] }]} />
     <Animated.View style={[styles.orb, { opacity: busy ? 0.7 : 1, transform: [{ scale }] }]}>
-      <View style={styles.shade} /><View style={styles.light} /><View style={styles.glint} />
-      <View style={styles.mark}>{[18, 33, 44, 27, 14].map((height, i) =>
-        <Animated.View key={i} style={{ height, width: 5, borderRadius: 8, backgroundColor: '#152500', transform: [{ scaleY: Animated.add(1, Animated.multiply(amplitude, i % 2 ? 0.5 : -0.35)) }] }} />)}</View>
+      <LinearGradient colors={['#F0FFD2', '#BCFA45', '#78AB22', '#213700']} locations={[0, 0.35, 0.72, 1]} start={{ x: 0.15, y: 0 }} end={{ x: 0.9, y: 1 }} style={styles.fill} />
+      <Animated.View style={[styles.fluid, { transform: [{ rotate: breath.interpolate({ inputRange: [0, 1], outputRange: ['-25deg', '25deg'] }) }, { translateX: Animated.multiply(amplitude, 22) }] }]}>
+        <LinearGradient colors={['#C6FF69', '#90CB2C', '#C5FF6A00']} start={{ x: 0, y: 0.7 }} end={{ x: 0.8, y: 0.2 }} style={styles.fill} />
+      </Animated.View>
+      <LinearGradient colors={['#FFFFFFA0', '#FFFFFF00']} start={{ x: 0.3, y: 0 }} end={{ x: 0.7, y: 1 }} style={styles.glint} />
     </Animated.View>
   </View>;
 }
@@ -48,9 +51,8 @@ const styles = StyleSheet.create({
   stage: { height: 284, width: '100%', alignItems: 'center', justifyContent: 'center' },
   halo: { position: 'absolute', width: 256, height: 256, borderRadius: 128, backgroundColor: '#152200' },
   outerRing: { position: 'absolute', width: 230, height: 230, borderRadius: 115, borderWidth: 1, borderColor: '#3B4D1B' },
-  orb: { width: 192, height: 192, borderRadius: 96, overflow: 'hidden', backgroundColor: colors.lime, borderWidth: 1, borderColor: '#D7FF8A' },
-  shade: { position: 'absolute', width: 260, height: 190, borderRadius: 130, backgroundColor: '#70A51B', left: 34, top: 75, transform: [{ rotate: '-30deg' }] },
-  light: { position: 'absolute', width: 250, height: 170, borderRadius: 125, backgroundColor: '#CAFF68', left: -73, top: -30, transform: [{ rotate: '-30deg' }] },
-  glint: { position: 'absolute', width: 110, height: 50, borderRadius: 55, backgroundColor: '#E2FFAA', left: 13, top: 14, opacity: 0.5, transform: [{ rotate: '-30deg' }] },
-  mark: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
+  orb: { width: 204, height: 204, borderRadius: 102, overflow: 'hidden', backgroundColor: colors.lime, borderWidth: 1, borderColor: '#D7FF8A80' },
+  fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  fluid: { position: 'absolute', width: 290, height: 200, borderRadius: 140, left: -50, top: 54, overflow: 'hidden' },
+  glint: { position: 'absolute', width: 160, height: 80, borderRadius: 90, left: 8, top: 8, opacity: 0.65, transform: [{ rotate: '-30deg' }] },
 });

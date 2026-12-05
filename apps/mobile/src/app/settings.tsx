@@ -1,6 +1,7 @@
 import { Link, Redirect } from 'expo-router';
 import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
+import { BackgroundListeningSettings } from '../native/BackgroundListeningSettings';
 import { Back, Button, colors, Screen, s, Tabs } from '../ui/components';
 
 export default function Settings() {
@@ -11,7 +12,7 @@ export default function Settings() {
   const switchColors = { false: '#353538', true: colors.lime };
   return <Screen footer={<Tabs active="settings" />}>
     <Back label="Workout" />
-    <View style={s.gap}><Text style={s.title} accessibilityRole="header">Make it yours.</Text><Text style={s.muted}>Your voice. Your preferences.</Text></View>
+    <Text style={s.title} accessibilityRole="header">Settings</Text>
     {app.phase === 'recording' && <Button label="Stop listening" onPress={() => { void app.stopVoice(); }} />}
     <View style={s.gap}>
       <View style={s.spread}><View style={{ flex: 1, gap: 4 }}><Text style={s.heading}>Sound feedback</Text><Text style={s.muted}>Confirmations, questions and a logged-set beep.</Text></View>
@@ -36,7 +37,8 @@ export default function Settings() {
       <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>Hands-free listening</Text>
         <Switch value={app.handsFree} onValueChange={app.setHandsFree} disabled={locked} accessibilityLabel="Enable hands-free listening" trackColor={switchColors} thumbColor={colors.text} /></View>
       <Text style={s.muted}>Start listening, then say “{app.wakePhrase}” before each command. Requires ElevenLabs and realtime microphone support in a native build or supported browser.</Text>
-      <Text style={s.caption}>Audio streams even before the wake phrase. Only commands after it are acted on. Background and locked-screen listening are not available in this build.</Text>
+      <Text style={s.caption}>Audio streams before the wake phrase. Only commands after it are acted on.</Text>
+      <BackgroundListeningSettings />
       <Text style={s.body}>Wake phrase</Text>
       <TextInput style={s.input} value={app.wakeInput} onChangeText={app.setWakeInput} maxLength={60} autoCorrect={false}
         autoCapitalize="none" accessibilityLabel="Wake phrase" editable={!locked} placeholderTextColor={colors.quiet} />
