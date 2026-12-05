@@ -15,7 +15,7 @@ export type Intent =
   | { kind: 'same' }
   | { kind: 'undo'; target?: 'set' };
 export type Word = { text: string; confidence: number | null };
-export type Transcript = { text: string; words?: readonly Word[] };
+export type Transcript = { text: string; words?: readonly Word[]; confidenceSource?: 'elevenlabs' };
 export type Parsed = {
   intent: Intent;
   confidence: { reps?: number | null; weight?: number | null };

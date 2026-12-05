@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import test from 'node:test';
-import { decide, parseCommand } from '@spotr/domain';
+import { decide, defaultExerciseCatalogue, parseCommand } from '@spotr/domain';
+import { decideTranscript, elevenLabsTranscript } from '../src/voice/confidence.ts';
 import { realtimeKeyterms } from '../src/voice/keyterms.ts';
 import { pcm16, silenceDetector } from '../src/voice/pcm.ts';
 import { normalizeConfidence } from '../src/voice/recognizer.ts';
@@ -61,6 +62,39 @@ test('numeric word log probabilities stay attached when the provider renders dig
   assert.deepEqual(result.intent.metrics, { weight: { value: 60, unit: 'kg' }, reps: 8 });
   assert.deepEqual([Math.round(result.confidence.weight), Math.round(result.confidence.reps)], [53, 66]);
   assert.equal(decide(result), 'reask');
+});
+
+test('correct ElevenLabs numeric scores from QA commit the same sets as typed input', () => {
+  for (const [text, metrics] of [
+    ['I just did eight reps at 60 kilograms on barbell bench press', { weight: { value: 60, unit: 'kg' }, reps: 8 }],
+    ['log eight reps', { reps: 8 }],
+  ]) {
+    const heard = `Hey Spotr, ${text}`;
+    const words = heard.split(' ').map(word => ({
+      text: word, type: 'word', logprob: word === 'eight' ? -0.88 : word === '60' ? -0.56 : -0.01,
+    }));
+    const transcript = afterWakePhrase(elevenLabsTranscript(heard, words), defaultWakePhrase);
+    const spoken = parseCommand(transcript, defaultExerciseCatalogue);
+    assert.deepEqual(spoken.intent.metrics, metrics);
+    assert.deepEqual(spoken.intent, parseCommand({ text }, defaultExerciseCatalogue).intent);
+    assert.equal(decide(spoken), 'reask');
+    assert.equal(decideTranscript(spoken, transcript), 'check_me');
+  }
+});
+
+test('uncertain, missing and implausible ElevenLabs numbers still require a user response', () => {
+  const text = '60 kilograms for eight';
+  for (const [logprob, previous, expected] of [
+    [-1.2, undefined, 'confirm'],
+    [-2, undefined, 'reask'],
+    [undefined, undefined, 'confirm'],
+    [-0.88, { weight: { value: 30, unit: 'kg' }, reps: 8 }, 'confirm'],
+  ]) {
+    const transcript = elevenLabsTranscript(text, text.split(' ').map(word => ({
+      text: word, type: 'word', logprob: word === 'eight' ? logprob : -0.56,
+    })));
+    assert.equal(decideTranscript(parseCommand(transcript, []), transcript, previous), expected);
+  }
 });
 
 test('prioritizes the configured wake word and current exercise within the provider keyterm limits', () => {

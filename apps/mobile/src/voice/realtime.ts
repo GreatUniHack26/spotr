@@ -1,8 +1,8 @@
 import type { Transcript } from '@spotr/domain';
+import { elevenLabsTranscript } from './confidence';
 import { realtimeTicket, type CloudSettings } from './elevenlabs';
 import { microphone } from './mic';
 import { pcm16, sampleRate, silenceDetector } from './pcm';
-import { normalizeConfidence } from './recognizer';
 import { RealtimeSessionExpiredError } from './session';
 
 export const defaultSilenceMs = 900;
@@ -117,15 +117,10 @@ export async function startRealtime(settings: CloudSettings, callbacks: Callback
       finalTimeout = setTimeout(() => {
         if (!fallbackText) return;
         lastFinal = fallbackText;
-        deliver({ text: fallbackText });
+        deliver(elevenLabsTranscript(fallbackText));
       }, 300);
     } else if (payload.message_type === 'committed_transcript_with_timestamps' && text && text !== lastFinal) {
-      deliver({
-        text,
-        words: payload.words?.filter(word => word.type === 'word').map(word => ({
-          text: word.text, confidence: normalizeConfidence(Math.exp(word.logprob ?? NaN)),
-        })),
-      });
+      deliver(elevenLabsTranscript(text, payload.words));
     } else if (payload.message_type === 'session_time_limit_exceeded') {
       end(new RealtimeSessionExpiredError('The listening session expired. Tap Start listening to reconnect.'));
     } else if (payload.message_type?.endsWith('error') && payload.message_type !== 'insufficient_audio_activity') {

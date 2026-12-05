@@ -41,7 +41,7 @@ export function afterWakePhrase(transcript: Transcript, phrase: string): Transcr
         return include;
       });
     }
-    return { text, words };
+    return { ...transcript, text, words };
   }
   return null;
 }

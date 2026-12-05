@@ -1,5 +1,5 @@
 import {
-  decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
+  defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
   type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
@@ -14,6 +14,7 @@ import { commitCommand } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
 import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
 import { duckAudio, mixAudio } from './voice/audioMode';
+import { decideTranscript } from './voice/confidence';
 import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
 import { createVoiceFeedback, watchClipStatus } from './voice/feedback';
 import { realtimeKeyterms } from './voice/keyterms';
@@ -263,7 +264,7 @@ export function useWorkoutController(openVoice?: () => void) {
     if (source === 'manual' && !command.inferredCorrection && !command.exerciseNeedsConfirmation) {
       return commit(command, source, 'confirmed');
     }
-    const decision = decide(command, priorFor(command.intent));
+    const decision = decideTranscript(command, result, priorFor(command.intent));
     if (decision === 'reask') {
       setStatus('I’m not sure about the numbers. Please say the command again.');
       void speak('Please repeat the command.');
@@ -525,7 +526,7 @@ export function useWorkoutController(openVoice?: () => void) {
         result => {
           const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', prior);
           return !command || Object.values(command.confidence).some(score => score === null) ||
-            decide(command, priorFor(command.intent)) === 'reask';
+            decideTranscript(command, result, priorFor(command.intent)) === 'reask';
         },
         Platform.OS === 'web',
       );
