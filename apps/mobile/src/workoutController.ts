@@ -120,7 +120,7 @@ export function useWorkoutController(openVoice?: () => void) {
     try {
       await savePreferences(next);
       feedbackEnabled.current = next.feedbackEnabled;
-      setOnboardingSound(next.feedbackEnabled);
+      if (typeof patch.feedbackEnabled === 'boolean') setOnboardingSound(patch.feedbackEnabled);
       setPreferences(next);
       setPreferenceError('');
       return true;
