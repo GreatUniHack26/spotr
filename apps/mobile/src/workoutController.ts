@@ -639,14 +639,14 @@ export function useWorkoutController(openVoice?: () => void) {
 
   return {
     historyReady: !!commands, historyError,
-    async finishWorkout() {
+    async finishWorkout(expectedStreamId: string) {
       if (!workout || pending || phase !== 'idle' || busy.current) return false;
       busy.current = true;
       setPhase('busy');
       try {
         const saved = await workout.store.listEvents();
         const current = currentWorkout(saved);
-        if (!current) return false;
+        if (!current || current.streamId !== expectedStreamId) return false;
         const finished = await workout.store.append(current.streamId, { event_type: 'command', target_event_id: null,
           payload: { source: 'manual', operations: [{ op: 'workout.update', name: current.workout.name,
             notes: current.workout.notes, started_at: current.workout.started_at, timezone: current.workout.timezone,

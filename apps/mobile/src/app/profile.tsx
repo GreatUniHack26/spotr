@@ -23,7 +23,7 @@ export default function Profile() {
   const [limit, setLimit] = useState(10);
   const [filter, setFilter] = useState<'all' | 'completed'>('all');
   const [section, setSection] = useState<'performance' | 'history'>('performance');
-  const [finishConfirm, setFinishConfirm] = useState(false);
+  const [finishConfirm, setFinishConfirm] = useState<string | null>(null);
   const [finishError, setFinishError] = useState('');
   useEffect(() => {
     let active = true;
@@ -61,10 +61,10 @@ export default function Profile() {
         <Text style={s.muted}>{summary.active.sets.filter(item => item.record.status === 'completed').length} saved sets · not included in rankings yet</Text>
         <Button secondary label="Continue workout" onPress={() => router.push('/')} />
         {app.phase === 'recording' && <Button secondary label="Stop listening" onPress={() => { void app.endVoice(); }} />}
-        {!finishConfirm ? <Button label="Finish workout" disabled={app.disabled} onPress={() => setFinishConfirm(true)} /> : <>
+        {!finishConfirm || finishConfirm !== summary.active.streamId ? <Button label="Finish workout" disabled={app.disabled} onPress={() => setFinishConfirm(summary.active!.streamId)} /> : <>
           <Text style={s.body}>Finish and save this workout to your history?</Text>
-          <Button label="Save finished workout" disabled={app.disabled} onPress={() => { void app.finishWorkout().then(saved => { if (saved) { setFinishConfirm(false); setFinishError(''); } else setFinishError('Could not finish workout. Try again.'); }); }} />
-          <Button secondary label="Keep training" disabled={app.phase === 'busy'} onPress={() => setFinishConfirm(false)} />
+          <Button label="Save finished workout" disabled={app.disabled} onPress={() => { void app.finishWorkout(finishConfirm).then(saved => { if (saved) { setFinishConfirm(null); setFinishError(''); } else setFinishError('Could not finish workout. Try again.'); }); }} />
+          <Button secondary label="Keep training" disabled={app.phase === 'busy'} onPress={() => setFinishConfirm(null)} />
         </>}
         {!!finishError && <Text style={s.muted} accessibilityRole="alert">{finishError}</Text>}
         {!!app.pending && <Button secondary label="Review pending entry" onPress={() => router.push('/voice')} />}
