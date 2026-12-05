@@ -1,74 +1,61 @@
-import hashlib
 import json
 import unittest
 
-from tools.bundle_exercise_images import match_images, pinned_images
-
-
-class PinnedImageTests(unittest.TestCase):
-    def test_uses_source_ids_and_skips_missing_or_unrelated_paths(self):
-        records = [
-            {"id": "Barbell_Bench_Press_-_Medium_Grip",
-             "images": ["Other/0.jpg", "Barbell_Bench_Press_-_Medium_Grip/1.jpg",
-                        "Barbell_Bench_Press_-_Medium_Grip/0.jpg"]},
-            {"id": "Kettlebell_Halo", "images": []},
-        ]
-        data = json.dumps(records).encode()
-        lock = {"name": "Free Exercise DB", "sha256": hashlib.sha256(data).hexdigest(), "record_count": 2}
-        catalogue = [{"id": "4e14c155-4dde-55f4-8451-59f9feefb4e2"}, {"id": "3e82e670-cc05-5efc-bbd4-772556309523"}]
-        self.assertEqual(pinned_images(data, lock, catalogue),
-                         {catalogue[0]["id"]: "Barbell_Bench_Press_-_Medium_Grip/1.jpg"})
-        with self.assertRaisesRegex(ValueError, "checksum"):
-            pinned_images(data + b" ", lock, catalogue)
-
-
-def exercise(id_, name, aliases=(), language=2):
-    return {"id": id_, "translations": [
-        {"language": language, "name": name, "aliases": [{"alias": alias} for alias in aliases]},
-    ]}
-
-
-def image(id_, exercise_id, author="Example Author", license_id=1, main=True):
-    return {"id": id_, "exercise": exercise_id, "is_main": main, "license": license_id,
-            "image": f"https://wger.de/media/{id_}.png", "license_author": author,
-            "thumbnails": {"small": f"https://wger.de/media/{id_}-small.png"},
-            "license_object_url": "https://example.com/original"}
+from tools.bundle_exercise_images import DOMAIN, LICENSE, ROOT, SOURCES, reviewed_images
 
 
 class ExerciseImageTests(unittest.TestCase):
     catalogue = [
-        {"id": "bench", "name": "Barbell Bench Press - Medium Grip", "aliases": ["bench press"]},
-        {"id": "incline", "name": "Incline Bench Press", "aliases": ["incline press"]},
-        {"id": "pull", "name": "Pull-Up", "aliases": ["pullups"]},
+        {"id": "bench", "name": "Barbell Bench Press", "aliases": ["bench press"]},
+        {"id": "smith", "name": "Smith Machine Bench Press", "aliases": []},
     ]
-    licenses = {
-        1: {"short_name": "CC-BY-SA 4", "url": "https://creativecommons.org/licenses/by-sa/4.0/"},
-        2: {"short_name": "CC-BY-NC", "url": "https://creativecommons.org/licenses/by-nc/4.0/"},
+    upstream = {"name": "Everkinetic", "url": "https://example.com/source", "changes": "Traced",
+                "license": "CC BY-SA 4.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"}
+    manifests = {
+        "Workout Guide": {"bench": {"frames": [
+            {"path": "assets/bench/frame-1.svg", "attribution": {"creator": "Bryl Lim", "source": upstream}},
+            {"path": "assets/bench/frame-3.svg", "attribution": {"creator": "Bryl Lim"}},
+        ]}},
+        "Open Exercise Art": {"bench": {"png": {"file": "png/bench.png"}}},
+        "Everkinetic": {"042": {"png": ["png/042-relaxation.png", "png/042-tension.png"]}},
     }
 
-    def match(self, exercises, images):
-        return match_images(self.catalogue, exercises, images, self.licenses, 2)
+    def test_reviewed_only_and_priority_with_per_frame_credit(self):
+        mappings = {source: {slug: "Barbell Bench Press"} for source, slug in
+                    [("Everkinetic", "042"), ("Open Exercise Art", "bench"), ("Workout Guide", "bench")]}
+        images = reviewed_images(self.catalogue, mappings, self.manifests)
+        self.assertEqual(set(images), {"bench"})
+        illustration = images["bench"]
+        self.assertEqual(illustration["source"], "Workout Guide")
+        first, last = illustration["poses"]
+        self.assertEqual(first["adaptedFrom"], self.upstream)
+        self.assertNotIn("adaptedFrom", last)
+        self.assertEqual(first["author"], "Bryl Lim")
+        self.assertTrue(last["url"].endswith("/frame-3.png"))
+        self.assertIn(SOURCES["Workout Guide"][1], last["sourceUrl"])
 
-    def test_matches_by_canonical_name_and_alias_and_keeps_credit(self):
-        matches = self.match([exercise(1, "Bench Press"), exercise(2, "Pull Up")],
-                             [image(3, 1, main=False), image(2, 2), image(1, 1)])
-        self.assertEqual(set(matches), {"bench", "pull"})
-        self.assertEqual(matches["bench"], {
-            "url": "https://wger.de/media/1-small.png", "author": "Example Author",
-            "license": "CC-BY-SA 4", "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-            "sourceUrl": "https://example.com/original",
-        })
+    def test_rejects_unreviewed_alias_and_missing_asset(self):
+        for slug, name in [("bench", "bench press"), ("missing", "Barbell Bench Press")]:
+            with self.subTest(slug=slug, name=name), self.assertRaisesRegex(ValueError, "Invalid reviewed match"):
+                reviewed_images(self.catalogue, {"Workout Guide": {slug: name}}, self.manifests)
 
-    def test_skips_variants_ambiguity_non_english_and_ineligible_images(self):
-        names = [exercise(1, "Wide Grip Bench Press"), exercise(2, "Press", ["bench press", "incline press"]),
-                 exercise(3, "Bench Press", language=1), exercise(4, "Incline Bench Press"),
-                 exercise(5, "Pull Up")]
-        images = [image(1, 1), image(2, 2), image(3, 3), image(4, 4, author=""), image(5, 5, license_id=2)]
-        self.assertEqual(self.match(names, images), {})
-
-    def test_prefers_canonical_match_and_skips_tied_matches(self):
-        names = [exercise(1, "Incline Press"), exercise(2, "Incline Bench Press"),
-                 exercise(3, "Pull Up"), exercise(4, "Pull-Up")]
-        self.assertEqual(self.match(names, [image(i, i) for i in range(1, 5)])["incline"]["url"],
-                         "https://wger.de/media/2-small.png")
-        self.assertNotIn("pull", self.match(names, [image(i, i) for i in range(1, 5)]))
+    def test_shipped_illustrations_match_review_list_and_never_use_photos(self):
+        catalogue = {row["name"]: row["id"] for row in
+                     (json.loads(line.rstrip(",")) for line in (DOMAIN / "exercises.ts").read_text().splitlines()
+                      if line.startswith("{"))}
+        generated = dict(json.loads("{" + line.strip().removesuffix(",") + "}").popitem()
+                         for line in (DOMAIN / "exerciseImages.ts").read_text().splitlines()
+                         if line.startswith('  "'))
+        reviewed = json.loads((ROOT / "database/catalogue/exercise-illustrations.json").read_text())
+        expected = {}
+        for source in SOURCES:
+            for name in reviewed[source].values():
+                expected.setdefault(catalogue[name], source)
+        self.assertEqual({key: asset["source"] for key, asset in generated.items()}, expected)
+        for asset in generated.values():
+            self.assertEqual(asset["license"], LICENSE)
+            repo, revision, _ = SOURCES[asset["source"]]
+            for frame in asset["poses"]:
+                self.assertTrue(frame["url"].startswith(f"https://raw.githubusercontent.com/{repo}/{revision}/"))
+                self.assertTrue(frame["url"].endswith(".png"))
+                self.assertTrue(frame["author"])

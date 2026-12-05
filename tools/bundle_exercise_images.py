@@ -1,170 +1,100 @@
-"""Bundle pinned Free Exercise DB image paths and licensed wger fallbacks."""
+"""Bundle poses selected by the reviewed exercise illustration allowlist."""
 
-import hashlib
 import json
-import re
-import unicodedata
-import uuid
-from collections import defaultdict
 from pathlib import Path
-from urllib.parse import quote, urlsplit, urlunsplit
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-API = "https://wger.de/api/v2/"
-LOCK = ROOT / "database/catalogue/free-exercise-db.source.json"
-# Same namespace as scripts/catalogue/import.py.
-NAMESPACE = uuid.UUID("c91a0b93-1d07-4b40-af94-6f9ca37aa815")
+DOMAIN = ROOT / "packages/domain/src"
+LICENSE = {"name": "CC BY-SA 4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/"}
+SOURCES = {
+    "Workout Guide": ("bryllim/workout-guide", "aac599224bb9780305239607ef98540b7e0ce389",
+                      "packages/workout-guide/manifest.json"),
+    "Open Exercise Art": ("AlexMollard/Open-Exercise-Art", "0f11ea4680746970e58b83448cdcdb64e4fc2793",
+                          "catalogue.json"),
+    "Everkinetic": ("everkinetic/data", "446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6", "dist/exercises.json"),
+}
 
 
-def pinned_images(data, lock, catalogue):
-    if hashlib.sha256(data).hexdigest() != lock["sha256"]:
-        raise ValueError("Free Exercise DB checksum does not match the catalogue lock")
-    records = json.loads(data)
-    if len(records) != lock["record_count"]:
-        raise ValueError("Free Exercise DB record count does not match the catalogue lock")
-    ids = {exercise["id"] for exercise in catalogue}
-    paths = {}
-    for row in records:
-        source_key = row["id"]
-        exercise_id = str(uuid.uuid5(NAMESPACE, f"exercise:{lock['name']}:{source_key}"))
-        if exercise_id not in ids:
-            raise ValueError(f"Missing catalogue entry for {source_key}")
-        for path in row.get("images", []):
-            if re.fullmatch(r"[\w-]+/[0-9]+\.jpg", path) and path.startswith(f"{source_key}/"):
-                paths[exercise_id] = quote(path)
-                break
-    return paths
+def poses(source, asset):
+    if source == "Workout Guide":
+        frames = [asset["frames"][0], asset["frames"][-1]]
+        return [
+            (f"packages/workout-guide/{Path(frame['path']).with_suffix('.png').as_posix()}",
+             frame["attribution"]["creator"], frame["attribution"].get("source"))
+            for frame in frames
+        ]
+    if source == "Open Exercise Art":
+        return [(asset["png"]["file"], "Alex Mollard", None)]
+    return [(f"dist/{path}", "Greg Priday", None) for path in asset["png"]]
 
 
-def wger_rows(endpoint):
-    url = f"{API}{endpoint}/?limit=100"
-    while url:
-        if not url.startswith(API):
-            raise ValueError(f"Unexpected pagination URL: {url}")
-        with urlopen(url, timeout=30) as response:
-            page = json.load(response)
-        yield from page["results"]
-        url = page["next"]
-
-
-def key(name):
-    return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", name).casefold()))
-
-
-def https_url(value, host=None):
-    parsed = urlsplit(value)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username is not None:
-        return None
-    if host and parsed.netloc != host:
-        return None
-    return urlunsplit(parsed._replace(scheme="https"))
-
-
-def image_credit(image, licenses):
-    license_row = licenses.get(image["license"])
-    if not license_row:
-        return None
-    url = https_url(license_row["url"], "creativecommons.org")
-    if not url or not re.fullmatch(r"/(?:licenses/(?:by|by-sa)/\d+\.\d+|publicdomain/zero/1\.0)(?:/[^/]+)?/?", urlsplit(url).path):
-        return None
-    original = https_url(image["image"], "wger.de")
-    author = image.get("license_author", "").strip()
-    if not original or not author:
-        return None
-    result = {
-        "url": https_url((image.get("thumbnails") or {}).get("small") or "", "wger.de") or original,
-        "author": author,
-        "license": license_row["short_name"],
-        "licenseUrl": url,
-        "sourceUrl": https_url(image.get("license_object_url") or "") or original,
-    }
-    if title := image.get("license_title", "").strip():
-        result["title"] = title
-    return result
-
-
-def match_images(catalogue, exercises, images, licenses, english_id):
-    canonical, aliases = defaultdict(set), defaultdict(set)
+def reviewed_images(catalogue, reviewed, manifests):
+    ids = {}
     for exercise in catalogue:
-        canonical[key(exercise["name"])].add(exercise["id"])
-        for alias in exercise["aliases"]:
-            aliases[key(alias)].add(exercise["id"])
-    credits = {}
-    for image in sorted(images, key=lambda row: (not row["is_main"], row["id"])):
-        if image["exercise"] not in credits and (credit := image_credit(image, licenses)):
-            credits[image["exercise"]] = credit
-
-    matches = defaultdict(list)
-    for exercise in exercises:
-        if exercise["id"] not in credits:
-            continue
-        # Canonical-to-canonical is stronger than any alias match. Do not remove modifiers.
-        names = set()
-        alternate = set()
-        for translation in exercise["translations"]:
-            if translation["language"] != english_id:
-                continue
-            names.add(key(translation["name"]))
-            alternate.update(key(alias["alias"]) for alias in translation.get("aliases", []))
-        exact = set().union(*(canonical[name] for name in names))
-        possible = exact or set().union(*(canonical[name] | aliases[name] for name in names | alternate))
-        if len(possible) == 1:
-            matches[next(iter(possible))].append((bool(exact), credits[exercise["id"]]))
-
+        ids.setdefault(exercise["name"], []).append(exercise["id"])
+    if set(reviewed) - set(SOURCES):
+        raise ValueError("Unknown illustration source")
     result = {}
-    for exercise_id, candidates in matches.items():
-        best = [credit for exact, credit in candidates if exact] or [credit for _, credit in candidates]
-        if len(best) == 1:
-            result[exercise_id] = best[0]
+    for source, (repo, revision, _) in SOURCES.items():
+        assets = manifests[source]
+        used = set()
+        for slug, name in reviewed.get(source, {}).items():
+            if len(ids.get(name, [])) != 1 or slug not in assets or name in used:
+                raise ValueError(f"Invalid reviewed match: {source}/{slug} → {name}")
+            used.add(name)
+            frames = [
+                {
+                    "url": f"https://raw.githubusercontent.com/{repo}/{revision}/{path}",
+                    "sourceUrl": f"https://github.com/{repo}/blob/{revision}/{path}",
+                    "author": author,
+                    **({"adaptedFrom": upstream} if upstream else {}),
+                }
+                for path, author, upstream in poses(source, assets[slug])
+            ]
+            if not frames:
+                raise ValueError(f"Missing poses: {source}/{slug}")
+            result.setdefault(ids[name][0], {"source": source, "poses": frames, "license": LICENSE})
     return result
 
 
 def main():
-    domain = ROOT / "packages/domain/src"
-    catalogue = [json.loads(line.rstrip(",")) for line in (domain / "exercises.ts").read_text().splitlines()
+    catalogue = [json.loads(line.rstrip(",")) for line in (DOMAIN / "exercises.ts").read_text().splitlines()
                  if line.startswith("{")]
-    lock = json.loads(LOCK.read_text())
-    with urlopen(lock["download_url"], timeout=30) as response:
-        paths = pinned_images(response.read(), lock, catalogue)
-    repo = lock["source_url"]
-    base = lock["download_url"].rsplit("/dist/", 1)[0] + "/exercises/"
-    source = f"{repo}/blob/{lock['version']}/exercises/"
-    english_id = next(row["id"] for row in wger_rows("language") if row["short_name"] == "en")
-    licenses = {row["id"]: row for row in wger_rows("license")}
-    images = list(wger_rows("exerciseimage"))
-    matches = {id_: credit for id_, credit in
-               match_images(catalogue, wger_rows("exerciseinfo"), images, licenses, english_id).items()
-               if id_ not in paths}
-
-    def entries(rows):
-        return "".join("  " + json.dumps(k) + ": " +
-                       json.dumps(v, ensure_ascii=False, separators=(",", ":")) + ",\n"
-                       for k, v in sorted(rows.items()))
-
-    output = domain / "exerciseImages.ts"
-    output.write_text(
+    reviewed = json.loads((ROOT / "database/catalogue/exercise-illustrations.json").read_text())
+    manifests = {}
+    for source, (repo, revision, path) in SOURCES.items():
+        with urlopen(f"https://raw.githubusercontent.com/{repo}/{revision}/{path}", timeout=30) as response:
+            manifest = json.load(response)
+        rows = manifest["exercises"] if isinstance(manifest, dict) else manifest
+        manifests[source] = {row.get("slug", row["id"]): row for row in rows}
+    images = reviewed_images(catalogue, reviewed, manifests)
+    entries = "".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False, separators=(',', ':'))},\n"
+                      for k, v in sorted(images.items()))
+    (DOMAIN / "exerciseImages.ts").write_text(
         "// Generated by tools/bundle_exercise_images.py.\n"
-        "export type ExerciseImage = { url: string; sourceUrl: string; licenseUrl: string } & (\n"
-        "  { source: 'Free Exercise DB' } | { source: 'wger'; author: string; license: string; title?: string }\n"
-        ");\n\n"
-        "const pinnedPaths: Readonly<Partial<Record<string, string>>> = {\n"
-        f"{entries(paths)}}};\n\n"
-        "const wgerImages: Readonly<Partial<Record<string, Omit<Extract<ExerciseImage, { source: 'wger' }>, 'source'>>>> = {\n"
-        f"{entries(matches)}}};\n\n"
+        "import { artRelease } from './generatedExerciseArt.ts';\n\n"
+        "type IllustrationPose = { url: string; sourceUrl: string; author: string;\n"
+        "  adaptedFrom?: { name: string; url: string; license: string; licenseUrl: string; changes: string } };\n"
+        "type ExerciseImage = { source: string; poses: readonly IllustrationPose[]; license?: { name: string; url: string } };\n\n"
+        "const images: Readonly<Partial<Record<string, ExerciseImage>>> = {\n"
+        f"{entries}}};\n\n"
+        "const generatedSource = 'Spotr (AI-generated)';\n\n"
         "export function exerciseImage(id: string): ExerciseImage | undefined {\n"
-        "  const path = pinnedPaths[id];\n"
-        "  if (path) return {\n"
-        "    source: 'Free Exercise DB',\n"
-        f"    url: {json.dumps(base)} + path,\n"
-        f"    sourceUrl: {json.dumps(source)} + path,\n"
-        f"    licenseUrl: {json.dumps(lock['license_url'])},\n"
-        "  };\n"
-        "  const fallback = wgerImages[id];\n"
-        "  return fallback && { source: 'wger', ...fallback };\n"
-        "}\n", encoding="utf-8")
-    print(f"{len(paths) + len(matches)}/{len(catalogue)} exercises with images "
-          f"({len(paths)} Free Exercise DB and {len(matches)} wger); {output.stat().st_size} bytes")
+        "  if (Object.hasOwn(images, id)) return images[id];\n"
+        "  const { revision, slugs } = artRelease;\n"
+        "  const slug = Object.hasOwn(slugs, id) ? slugs[id] : undefined;\n"
+        "  if (!slug || !revision) return undefined;\n"
+        "  const path = `${revision}/database/catalogue/generated-art/${slug}.webp`;\n"
+        "  return { source: generatedSource, poses: [{ author: generatedSource,\n"
+        "    url: `https://raw.githubusercontent.com/GreatUniHack26/spotr/${path}`,\n"
+        "    sourceUrl: `https://github.com/GreatUniHack26/spotr/blob/${path}`,\n"
+        "  }] };\n"
+        "}\n"
+    )
+    for source in SOURCES:
+        print(f"{source}: {sum(image['source'] == source for image in images.values())}")
+    print(f"Total: {len(images)} / {len(catalogue)}")
 
 
 if __name__ == "__main__":
