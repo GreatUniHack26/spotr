@@ -44,3 +44,10 @@ test('recognizes starts and finishes without intercepting plain logging requests
   assert.equal(planAction("don't start the next session"), null);
   assert.equal(planAction('start bench press'), null);
 });
+
+for (const text of ["I didn't finish my workout", 'How do I finish this workout?']) {
+  test(`does not finish a workout in response to "${text}"`, () => {
+    assert.equal(planAction(text), null);
+    assert.deepEqual(planAction('Could you please finish my workout?'), { kind: 'finish' });
+  });
+}

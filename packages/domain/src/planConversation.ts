@@ -126,9 +126,11 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
 }
 
 export function planAction(raw: string) {
-  const text = numeric(raw).replace(/’/g, "'");
+  const text = numeric(raw).replace(/’/g, "'").trim();
   if (negated(text)) return null;
-  if (/\b(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)\b/.test(text)) return { kind: 'finish' } as const;
+  if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:\s+(?:now|please))*[.!?]*$/.test(text)) {
+    return { kind: 'finish' } as const;
+  }
   if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
   const day = /\bday\s+(\d+)\b/.exec(text);
   const label = new RegExp(`\\b(${weekdays}|${splits})\\s+(?:day|session|workout)\\b`).exec(text)?.[1];
