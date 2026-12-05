@@ -402,6 +402,26 @@ test('routine exercise matches rank exact aliases and fewer extra modifiers, and
   assert.match(tie.text, /Which exercise\?.*Incline Dumbbell Press.*Decline Dumbbell Bench Press/);
 });
 
+test('routine edit exercise references ignore leading and trailing politeness', async () => {
+  const plans = await renameFixture('Strength');
+  const edit = text => routineConversation(text, plans, catalogue, null);
+  for (const text of ['Remove Seated Cable Rows please', 'Please, remove Seated Cable Rows now, thank you.']) {
+    const reply = edit(text);
+    assert.equal(reply?.kind, 'confirm', text);
+    assert.match(reply.text, /Remove Seated Cable Rows/);
+    assert.ok(!reply.plan.days[0].exercises.some(item => item.exercise.name === 'Seated Cable Rows'));
+  }
+  const rest = edit('Set rest for please Seated Cable Rows to 90 seconds for me');
+  assert.equal(rest?.kind, 'save');
+  assert.equal(rest.plan.days[0].exercises.find(item => item.exercise.name === 'Seated Cable Rows').restSeconds, 90);
+  const swap = edit('Swap Seated Cable Rows please for please Incline Dumbbell Press thanks');
+  assert.equal(swap?.kind, 'save');
+  assert.ok(swap.plan.days[0].exercises.some(item => item.exercise.name === 'Incline Dumbbell Press'));
+  const add = edit('Please, add Incline Dumbbell Press to day 1, thank you');
+  assert.equal(add?.kind, 'save');
+  assert.equal(add.plan.days[0].exercises.at(-1).exercise.name, 'Incline Dumbbell Press');
+});
+
 test('chat edits persist on the same routine streams and cover routine editor operations', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, planConversation('Make a one-day plan named Strength: day 1 bench press 3x8 and squat 3x8', null, catalogue).plan,
