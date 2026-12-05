@@ -1,5 +1,5 @@
 import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
-import { isQuestionClause, isWorkoutQuestion, parseCommandResult, type Exercise } from './voice.ts';
+import { isQuestionClause, isWorkoutQuestion, nextWorkoutProposalLead, parseCommandResult, type Exercise } from './voice.ts';
 
 type Target = Pick<PlanExercise, 'sets' | 'reps'>;
 type DraftDay = { name: string; exercises: { exercise: Exercise; target?: Target }[]; unknown: string[] };
@@ -173,8 +173,10 @@ export function planAction(raw: string) {
   if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(text)) {
     return { kind: 'finish' } as const;
   }
+  const opening = text.split(/(?<=[.!?;,])\s+/, 1)[0];
+  if (nextWorkoutProposalLead.test(opening.replace(/^please\s+/, ''))) return { kind: 'startAdvice' } as const;
   if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
-  const advice = /\b(?:should (?:i|we)|do you think|or (?:just )?rest)\b/.test(text);
+  const advice = /\b(?:should (?:i|we)|do you think|or (?:just )?rest)\b/.test(opening);
   if (!advice && isWorkoutQuestion(text) &&
     !/^(?:please\s+)?(?:(?:can|could|should|would|will) (?:i|we|you)\s+|let's\s+)?(?:please\s+)?(?:start|begin|do|run|ready for)\b/.test(text)) return null;
   const day = /\bday\s+(\d+)\b/.exec(text);

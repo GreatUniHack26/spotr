@@ -17,8 +17,6 @@ export function workoutConversation(
   if (plan) return { plan } as const;
   const action = planAction(text);
   if (action?.kind === 'startAdvice') {
-    const command = parseCommandResult({ text }, defaultExerciseCatalogue, unit);
-    if (command && (!('intent' in command) || command.intent.kind === 'log')) return null;
     return { questionReply: 'If you’re still recovering or unusually tired, consider resting. When you’re ready, tell me which day to start.' } as const;
   }
   if (action) return { action } as const;

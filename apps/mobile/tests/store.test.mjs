@@ -81,6 +81,14 @@ test('questions about whether to start a plan get advice instead of a start acti
   assert.equal(route('Please can we start Day 1?')?.action?.kind, 'start');
 });
 
+test('proposed workout targets go to advice rather than the set logger', () => {
+  for (const text of ['Do you think I should start my next workout at 60 kg for 8 reps',
+    'Should I start my next workout at 60 kg for 8 reps', 'For my next workout, 60 kg for 8 reps']) {
+    assert.ok(workoutConversation(text, null, undefined, undefined, new Map(), 'kg')?.questionReply, text);
+    assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null, text);
+  }
+});
+
 test('a workout question is acknowledged without adding exercises to the draft', () => {
   const draft = { name: 'Strength', count: 2, days: [] };
   const text = 'How many reps should I do for 3 sets on bench press?';

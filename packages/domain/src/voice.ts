@@ -114,12 +114,13 @@ const warmupPreface = new RegExp(`^\\s*after\\s+(?:(?:my|the|a)\\s+)?${warmupWor
 const warmupAside = new RegExp(`\\bafter (?:(?:my|the|a|i) )?${warmupWords}$`, 'i');
 const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/;
 const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correct|change|make|update|that was)\b)/;
-const questionLead = /^(?:what|how|where|when|why|does|(?:can|could|should|may|would) (?:i|we))\b/;
+export const nextWorkoutProposalLead = /^(?:for )?(?:(?:the|my|our) )?next (?:workout|session)\b/;
+const questionLead = /^(?:what|how|where|when|why|does|do you think|(?:can|could|should|may|would) (?:i|we))\b/;
 const completedSetLead = /^(?:i|we) (?:(?:have|ve) )?(?:did|finished|completed|performed|logged)\b/;
 const selfCorrectionLead = /^(?:actually|(?:what )?i meant)\b/;
 export const isQuestionClause = (clause: string) => {
   const request = normalizeRequest(tokens(clause).join(' '));
-  return questionLead.test(request) && !selfCorrectionLead.test(request);
+  return (questionLead.test(request) || nextWorkoutProposalLead.test(request)) && !selfCorrectionLead.test(request);
 };
 
 export function isWorkoutQuestion(text: string) {
