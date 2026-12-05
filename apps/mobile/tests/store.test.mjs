@@ -8,6 +8,7 @@ import test from 'node:test';
 import { defaultExerciseCatalogue, makeWorkoutCommands, metricsFor, parseCommand, parseHevyRoutinePage } from '@spotr/domain';
 import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
+import { recentWorkoutActions } from '../src/ui/activity.ts';
 
 const migration = await readFile(new URL('../../../database/sqlite/001_initial.sql', import.meta.url), 'utf8');
 const assets = JSON.parse(await readFile(new URL('../src/data/clientAssets.json', import.meta.url), 'utf8'));
@@ -141,6 +142,24 @@ test('an import failure rolls back every routine and custom exercise in the batc
     assert.deepEqual(await store.listEvents(), []);
     assert.deepEqual(await db.getAllAsync('SELECT id FROM exercises'), []);
     assert.deepEqual(await db.getAllAsync('SELECT id FROM streams'), []);
+  } finally {
+    db.close();
+  }
+});
+
+test('routine imports do not displace workout events from the Activity list', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const workoutEvents = await commitCommand(store, commands,
+      parseCommand({ text: 'start bench press' }, defaultExerciseCatalogue).intent, 'manual', 'confirmed');
+    const routine = await hevyRoutine();
+    await store.importRoutines(Array.from({ length: 50 }, () => routine));
+    const events = await store.listEvents();
+    assert.equal(events.length, 51);
+    assert.deepEqual(recentWorkoutActions(events), workoutEvents);
+    assert.deepEqual(recentWorkoutActions(events.slice(1)), []);
   } finally {
     db.close();
   }
