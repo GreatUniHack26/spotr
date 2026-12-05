@@ -17,6 +17,7 @@ export default function WorkoutScreen() {
       <Text style={s.title} accessibilityRole="header">Workout</Text>
       <Text style={[s.caption, s.numbers]}>{sets} saved {sets === 1 ? 'set' : 'sets'}</Text>
     </View>
+    <Button secondary label="Routines" onPress={() => router.push('/routines')} />
     {!state ? <View style={styles.empty}>
       <Text style={s.muted}>No exercises yet.</Text>
     </View> : <View style={s.gap}>
