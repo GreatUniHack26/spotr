@@ -38,6 +38,7 @@ function describe(intent: Intent) {
 function useWorkoutController() {
   const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [preferenceError, setPreferenceError] = useState('');
+  const feedbackEnabled = useRef(true);
   const [workout, setWorkout] = useState<{ store: WorkoutStore; commands: WorkoutCommands } | null>(null);
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
@@ -78,7 +79,9 @@ function useWorkoutController() {
 
   useEffect(() => {
     let active = true;
-    void loadPreferences().then(value => { if (active) setPreferences(value); }).catch(() => {
+    void loadPreferences().then(value => {
+      if (active) { feedbackEnabled.current = value.feedbackEnabled; setPreferences(value); }
+    }).catch(() => {
       if (active) {
         setPreferences({ ...defaultPreferences });
         setPreferenceError('Preferences could not be loaded. You can retry saving them.');
@@ -91,6 +94,7 @@ function useWorkoutController() {
     const next = { ...(preferences ?? defaultPreferences), ...patch };
     try {
       await savePreferences(next);
+      feedbackEnabled.current = next.feedbackEnabled;
       setPreferences(next);
       setPreferenceError('');
       return true;
@@ -165,7 +169,7 @@ function useWorkoutController() {
 
   async function speak(text: string) {
     stopFeedback();
-    if (!preferences?.feedbackEnabled) return;
+    if (!feedbackEnabled.current) return;
     const version = feedbackVersion.current;
     if (settings) {
       try {
@@ -231,7 +235,7 @@ function useWorkoutController() {
     } else {
       await commit(command, source, decision === 'check_me' ? 'check_me' : 'unreviewed');
       if (decision === 'beep') {
-        if (preferences?.feedbackEnabled) {
+        if (feedbackEnabled.current) {
           await beep.seekTo(0).catch(() => {});
           beep.play();
         }
@@ -446,7 +450,11 @@ function useWorkoutController() {
     toggleFeedback() {
       stopFeedback();
       beep.pause();
-      void updatePreferences({ feedbackEnabled: !preferences?.feedbackEnabled });
+      const enabled = !feedbackEnabled.current;
+      feedbackEnabled.current = enabled;
+      void updatePreferences({ feedbackEnabled: enabled }).then(saved => {
+        if (!saved) feedbackEnabled.current = preferences?.feedbackEnabled ?? true;
+      });
     },
     async saveWake() {
       const phrase = normalizeWakePhrase(wakeInput);
