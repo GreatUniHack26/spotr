@@ -32,9 +32,9 @@ and the PWA do not include the native integration.
 
 Each ElevenLabs realtime connection lasts at most **300 seconds (five minutes)**,
 even while locked. The proxy sets this per-session duration when issuing a
-single-use token; it is separate from the token's 15-minute use window. When the
-connection expires, Spotr stops capture and ends the listening activity. Open
-the app and start listening again to reconnect.
+single-use token; it is separate from the token's 15-minute use window. If the
+connection ends and Spotr cannot renew it, capture and the listening activity
+stop. Reopen the app and start listening again to reconnect.
 
 ## Local development and signing
 

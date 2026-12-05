@@ -6,6 +6,7 @@ import WidgetKit
 @main
 struct SpotrLiveActivity: Widget {
   private let lime = Color(red: 180 / 255, green: 242 / 255, blue: 46 / 255)
+  private let voiceURL = URL(string: "spotr://voice")
 
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
@@ -21,7 +22,7 @@ struct SpotrLiveActivity: Widget {
       .activityBackgroundTint(.black)
       .activitySystemActionForegroundColor(.white)
       .foregroundStyle(.white)
-      .widgetURL(URL(string: "spotr:///"))
+      .widgetURL(voiceURL)
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
@@ -38,7 +39,7 @@ struct SpotrLiveActivity: Widget {
         Image(systemName: icon(context.state)).foregroundStyle(lime)
           .accessibilityLabel(context.state.listening)
       }
-      .widgetURL(URL(string: "spotr:///"))
+      .widgetURL(voiceURL)
       .keylineTint(lime)
     }
   }
