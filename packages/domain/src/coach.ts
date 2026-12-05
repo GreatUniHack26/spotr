@@ -138,7 +138,7 @@ export function coachTarget(exercise: TargetExercise, history: CoachHistory, uni
 export type WorkingWeight = { weight: Weight; rir: number };
 
 export function parseWorkingWeight(text: string, unit: Unit, hasLastSet = false): WorkingWeight | undefined {
-  const match = /^(?:(?:any chance )?(?:can|could|would) (?:we|you|i) |please |i(?:'m| am) |let's )?(mov(?:e|ing) up|go(?:ing)? up|switch(?:ing)?|(?:set|change|update)(?: (?:the |my )?(?:working )?(?:weight|load))?|(?:bump(?: up)?|raise|up|drop|lower) (?:the |my )?(?:working )?(?:weight|load)) to (.+?)\s*[.!?]*$/i.exec(text.trim());
+  const match = /^(?:any chance (?:we|you|i) (?:can|could|would) |(?:can|could|would) (?:we|you|i) |please |i(?:'m| am) |let's )?(mov(?:e|ing) up|go(?:ing)? up|switch(?:ing)?|(?:set|change|update)(?: (?:the |my )?(?:working )?(?:weight|load))?|(?:bump(?: up)?|raise|up|drop|lower) (?:the |my )?(?:working )?(?:weight|load)) to (.+?)\s*[.!?]*$/i.exec(text.trim());
   if (!match) return undefined;
   if (hasLastSet && /^(?:change|update)\b/i.test(match[1]) && !/\b(?:working|load)\b/i.test(match[1])) return undefined;
   const effort = /\s+(?:at|with)\s+(rpe|rir)\s*(\d+(?:\.\d+)?)$/i.exec(match[2]);
