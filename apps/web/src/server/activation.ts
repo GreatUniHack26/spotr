@@ -76,9 +76,12 @@ export function createActivationStore({ supabaseUrl, serviceRoleKey, development
     const response = await fetch(`${supabaseUrl?.replace(/\/+$/, '')}/rest/v1/${path}`, {
       ...init,
       cache: 'no-store',
+      // Works with both key formats: a legacy service_role JWT goes in both headers;
+      // a new secret key (sb_secret_…) goes in `apikey` only, and Supabase's gateway
+      // swaps in the service-role JWT itself.
       headers: {
         apikey: serviceRoleKey ?? '',
-        Authorization: `Bearer ${serviceRoleKey}`,
+        ...(serviceRoleKey?.startsWith('eyJ') ? { Authorization: `Bearer ${serviceRoleKey}` } : {}),
         'Content-Type': 'application/json',
       },
     });

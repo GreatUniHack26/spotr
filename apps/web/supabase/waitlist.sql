@@ -12,3 +12,5 @@ create table if not exists public.waitlist (
 
 -- Only the server (service role) writes; nothing is readable with the public anon key.
 alter table public.waitlist enable row level security;
+revoke all on public.waitlist from anon, authenticated;
+grant select, insert on public.waitlist to service_role;
