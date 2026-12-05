@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, type Preferences } from './ui/preferences';
 import { loadPreferences, loadWorkingWeight, savePreferences, saveWorkingWeight } from './ui/storage';
-import type { SavedWorkingWeight } from './ui/workingWeight';
+import { recordWorkingWeight, undoWorkingWeight, type SavedWorkingWeight } from './ui/workingWeight';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
@@ -248,6 +248,15 @@ export function useWorkoutController(openVoice?: () => void) {
 
   async function commit(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
     if (!workout) return false;
+    const restored = undoWorkingWeight(command.intent, savedWorkingWeight, state?.activeBlock?.id, state?.lastCommandId);
+    if (restored !== undefined) {
+      await saveWorkingWeight(restored);
+      setSavedWorkingWeight(restored);
+      const reply = 'Working weight change undone.';
+      setStatus(reply);
+      if (source === 'voice') void speak(reply);
+      return true;
+    }
     const next = await commitCommand(workout.store, workout.commands, command.intent, source, review);
     setEvents(next);
     const projection = workout.commands.project(next);
@@ -311,8 +320,8 @@ export function useWorkoutController(openVoice?: () => void) {
     if (newWeight) {
       const block = state?.activeBlock;
       let reply = 'Start an exercise before setting its working weight.';
-      if (block && block.category === 'strength') {
-        const next = { ...newWeight, blockId: block.id };
+      if (block && block.category === 'strength' && state.lastCommandId) {
+        const next = recordWorkingWeight({ ...newWeight, blockId: block.id }, workingWeight, state.lastCommandId);
         await saveWorkingWeight(next);
         setSavedWorkingWeight(next);
         reply = targetText(state, buildCoachHistory(events), newWeight);

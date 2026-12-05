@@ -8,5 +8,5 @@ const key = 'spotr.preferences.v1';
 export const loadPreferences = async () => parsePreferences(await storage.getItem(key));
 export const savePreferences = (value: Preferences) => storage.setItem(key, JSON.stringify(value));
 export const loadWorkingWeight = async () => parseSavedWorkingWeight(await storage.getItem(workingWeightKey));
-export const saveWorkingWeight = (value: SavedWorkingWeight) => storage.setItem(workingWeightKey, JSON.stringify(value));
+export const saveWorkingWeight = (value: SavedWorkingWeight | null) => storage.setItem(workingWeightKey, JSON.stringify(value));
 export const getActivationDeviceId = createActivationDeviceIdLoader(storage, randomUUID);

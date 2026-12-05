@@ -1,16 +1,39 @@
-import type { WorkingWeight } from '@spotr/domain';
+import type { Intent, WorkingWeight } from '@spotr/domain';
 
 export const workingWeightKey = 'spotr.workingWeight.v1';
-export type SavedWorkingWeight = WorkingWeight & { blockId: string };
+type BlockWeight = WorkingWeight & { blockId: string };
+type WeightAction = BlockWeight & { commandId?: string };
+export type SavedWorkingWeight = WeightAction & { previous?: WeightAction[] };
+
+function validWeight(value: BlockWeight | null): value is BlockWeight {
+  return !!value && typeof value.blockId === 'string' &&
+      (value.weight?.unit === 'kg' || value.weight?.unit === 'lb') &&
+      Number.isFinite(value.weight.value) && value.weight.value > 0 &&
+      Number.isFinite(value.rir) && value.rir >= 0 && value.rir <= 4;
+}
 
 export function parseSavedWorkingWeight(raw: string | null): SavedWorkingWeight | null {
   try {
     const value = JSON.parse(raw ?? 'null') as SavedWorkingWeight | null;
-    return value && typeof value.blockId === 'string' &&
-      (value.weight?.unit === 'kg' || value.weight?.unit === 'lb') &&
-      Number.isFinite(value.weight.value) && value.weight.value > 0 &&
-      Number.isFinite(value.rir) && value.rir >= 0 && value.rir <= 4 ? value : null;
+    if (!validWeight(value)) return null;
+    const { commandId, previous, ...weight } = value;
+    return typeof commandId === 'string' && Array.isArray(previous) && previous.every(validWeight) ? value : weight;
   } catch {
     return null;
   }
+}
+
+export function recordWorkingWeight(weight: BlockWeight, previous: SavedWorkingWeight | null, commandId: string): SavedWorkingWeight {
+  if (!previous) return { ...weight, commandId, previous: [] };
+  const { previous: earlier = [], ...priorWeight } = previous;
+  return { ...weight, commandId, previous: [priorWeight, ...earlier] };
+}
+
+export function undoWorkingWeight(
+  intent: Intent, weight: SavedWorkingWeight | null, blockId: string | undefined, commandId: string | undefined,
+): SavedWorkingWeight | null | undefined {
+  if (intent.kind !== 'undo' || intent.target === 'set' || !weight?.previous ||
+    weight.blockId !== blockId || weight.commandId !== commandId) return undefined;
+  const [previous, ...earlier] = weight.previous;
+  return previous ? { ...previous, ...(previous.commandId && { previous: earlier }) } : null;
 }
