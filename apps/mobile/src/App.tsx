@@ -22,6 +22,7 @@ import { FallbackRecognizer } from './voice/recognizer';
 import { startRealtime, voiceSilenceMs, type RealtimeSession } from './voice/realtime';
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
+import { confirmationReply } from './voice/session';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.';
@@ -222,6 +223,19 @@ function useWorkoutController() {
 
   async function handle(result: Transcript, source: InputSource) {
     setTranscript(result.text);
+    if (source === 'voice' && pending?.source === 'voice') {
+      const reply = confirmationReply((afterWakePhrase(result, wakePhrase) ?? result).text);
+      if (!reply) {
+        setStatus('Say “confirm” to save, or “discard” to cancel.');
+        void speak('Please say confirm or discard.');
+        return;
+      }
+      setPending(null);
+      waitingForConfirm.current = false;
+      if (reply === 'confirm') { await commit(pending.command, 'voice', 'confirmed'); void speak('Saved.'); }
+      else { setStatus('Command discarded.'); void speak('Discarded.'); }
+      return;
+    }
     const outcome = parseCommandResult(result, exercises, undefined, prior);
     if (outcome && 'options' in outcome) {
       setParsed(null);
@@ -244,6 +258,7 @@ function useWorkoutController() {
       void speak('Please repeat the command.');
     } else if (decision === 'confirm') {
       setPending({ command, source });
+      waitingForConfirm.current = source === 'voice';
       setStatus('Check the command before it is saved.');
       if (source === 'voice') void speak(`Did you mean: ${describe(command.intent)}?`);
     } else {
@@ -261,7 +276,7 @@ function useWorkoutController() {
 
   useEffect(() => {
     latestVoiceHandler.current = result => handle(result, 'voice');
-    waitingForConfirm.current = !!pending;
+    waitingForConfirm.current = pending?.source === 'voice';
   });
 
   async function stopVoice() {
@@ -328,9 +343,9 @@ function useWorkoutController() {
       },
       onFinal(result) {
         if (generation !== voiceGeneration.current) return;
-        if (continuous && (busy.current || waitingForConfirm.current)) return;
+        if (continuous && busy.current) return;
         let command = result;
-        if (continuous) {
+        if (continuous && !waitingForConfirm.current) {
           const activated = afterWakePhrase(result, wakePhrase);
           if (activated) {
             if (!activated.text) {
