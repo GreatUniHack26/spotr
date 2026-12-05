@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canFinishWhileListening, confirmationReply, RealtimeSessionExpiredError, shouldAutoListen, shouldRenewSession } from '../src/voice/session.ts';
+import { canFinishWhileListening, confirmationReply, RealtimeSessionExpiredError, shouldAutoListen, shouldRenewSession, voiceCaptureFallback } from '../src/voice/session.ts';
+
+test('without continuous recognition a mic tap records, but automatic listening does not', () => {
+  assert.equal(voiceCaptureFallback(false, false), 'push-to-talk');
+  assert.equal(voiceCaptureFallback(false, true), 'manual-only');
+  assert.equal(voiceCaptureFallback(true, false), 'cloud-listening');
+  assert.equal(voiceCaptureFallback(true, true), 'cloud-listening');
+});
 
 test('finishing allows idle or hands-free recording, not another operation or push-to-talk', () => {
   assert.equal(canFinishWhileListening('idle', false), true);

@@ -37,7 +37,7 @@ import { startRealtime, voiceSilenceMs, type RealtimeSession } from './voice/rea
 import { allowRecordingHaptics } from './voice/recordingHaptics';
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
-import { canFinishWhileListening, confirmationReply, shouldAutoListen, shouldRenewSession } from './voice/session';
+import { canFinishWhileListening, confirmationReply, shouldAutoListen, shouldRenewSession, voiceCaptureFallback } from './voice/session';
 import { useFeedbackTone } from './voice/useFeedbackTone';
 import { commandDiscarded, workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
@@ -724,7 +724,7 @@ export function useWorkoutController(openVoice?: () => void) {
     setStatus(continuous ? `Listening for “${wakePhrase}”…` : 'Listening… pauses end the command.');
   }
 
-  async function startVoice(continuous = handsFree) {
+  async function startVoice(continuous = handsFree, automatic = false) {
     if (busy.current || !commands || pending || localContinuous.current || realtime.current || capture.current) return;
     if (feedbackEnabled.current) tone.prepare();
     const generation = ++voiceGeneration.current;
@@ -783,14 +783,21 @@ export function useWorkoutController(openVoice?: () => void) {
           setPhase('recording');
           setStatus(`Listening on device for “${wakePhrase}”…`);
           busy.current = false;
-        } else if (settings && supportsPcm()) {
-          await listenRealtime(settings, generation, continuous);
-        } else {
-          throw new Error(cloud && cloudIssue
-            ? `On-device hands-free listening is unavailable. ${cloudIssue} You can still type a command.`
-            : 'Hands-free listening is unavailable. Check microphone permission and on-device speech support, or type a command.');
+          return;
         }
-        return;
+        const fallback = voiceCaptureFallback(!!settings && supportsPcm(), automatic);
+        if (fallback === 'cloud-listening' && settings) {
+          await listenRealtime(settings, generation, true);
+          return;
+        }
+        setListeningSessionStarted(false);
+        if (fallback === 'manual-only') {
+          tone.release();
+          busy.current = false;
+          setPhase('idle');
+          setStatus('Hands-free listening is unavailable. Tap the microphone to speak, or type a command.');
+          return;
+        }
       }
       await mixAudio();
       if (generation !== voiceGeneration.current) return;
@@ -947,7 +954,7 @@ export function useWorkoutController(openVoice?: () => void) {
     const start = setTimeout(() => {
       if (!autoListenPending.current || busy.current) return;
       autoListenPending.current = false;
-      if (handsFree) void startVoice(true);
+      if (handsFree) void startVoice(true, true);
     }, 0);
     return () => clearTimeout(start);
   });

@@ -11,6 +11,10 @@ export function canFinishWhileListening(phase: 'idle' | 'starting' | 'recording'
   return phase === 'idle' || (phase === 'recording' && handsFreeListening);
 }
 
+export function voiceCaptureFallback(realtimeAvailable: boolean, automatic: boolean) {
+  return realtimeAvailable ? 'cloud-listening' : automatic ? 'manual-only' : 'push-to-talk';
+}
+
 /** Only explicit, whole-utterance answers can resolve a pending save. */
 export function confirmationReply(text: string): 'confirm' | 'discard' | null {
   const reply = text.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().replace(/\s+/g, ' ');
