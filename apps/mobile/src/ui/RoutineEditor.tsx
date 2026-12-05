@@ -6,8 +6,10 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, s } from './components';
+import { defaultPreferences } from './preferences';
+import { routineRestLabel, routineRestOptions } from './routineRest';
 
-type ExerciseDraft = PlanExercise & { key: number; setText: string; repText: string; restText: string };
+type ExerciseDraft = PlanExercise & { key: number; setText: string; repText: string };
 type DayDraft = { key: number; name: string; routineId?: string; exercises: ExerciseDraft[] };
 type Editor = { name: string; days: DayDraft[]; id?: string; version?: string };
 
@@ -21,19 +23,21 @@ export function RoutineEditor() {
   const [split, setSplit] = useState<RoutineSplit>('Full body');
   const [style, setStyle] = useState<RoutineStyle>('Rep range');
   const [picker, setPicker] = useState<{ day: number; replace?: number } | null>(null);
+  const [restPicker, setRestPicker] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const sequence = useRef(0);
   const inFlight = useRef(false);
   const disabled = saving || app.disabled;
+  const defaultSeconds = app.preferences?.restSeconds ?? defaultPreferences.restSeconds;
   const fieldStyle = [s.input, { minHeight: Math.max(54, 34 + Math.ceil(22 * fontScale)) }];
   useEffect(() => {
     if (status && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(status);
   }, [status]);
   const nextKey = () => ++sequence.current;
   const draftExercise = (item: PlanExercise): ExerciseDraft => ({
-    ...item, key: nextKey(), setText: String(item.sets), repText: targetLabel(item), restText: String(item.restSeconds ?? ''),
+    ...item, key: nextKey(), setText: String(item.sets), repText: targetLabel(item),
   });
   const begin = (plan: WorkoutPlan, id?: string, version?: string) => {
     setDraft({ name: plan.name, id, version, days: plan.days.map(day => ({
@@ -41,6 +45,7 @@ export function RoutineEditor() {
     })) });
     setStatus('');
     setPicker(null);
+    setRestPicker(null);
     setShowPresets(false);
   };
   const changeDay = (key: number, update: (day: DayDraft) => DayDraft) => {
@@ -62,6 +67,7 @@ export function RoutineEditor() {
       setStatus(await app.saveRoutine(build(), id, version));
       setDraft(null);
       setPicker(null);
+      setRestPicker(null);
       setShowPresets(false);
     } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not save routine.'); }
     finally { inFlight.current = false; setSaving(false); }
@@ -69,22 +75,22 @@ export function RoutineEditor() {
   const build = (editor: Editor): WorkoutPlan => ({
     name: editor.name.trim(),
     days: editor.days.map(day => ({ name: day.name.trim(), routineId: day.routineId,
-      exercises: day.exercises.map(({ exercise, setText, repText, restText }) => {
+      exercises: day.exercises.map(({ exercise, setText, repText, restSeconds }) => {
         const target = routineTarget(repText);
         if (!target) throw new Error(`Enter reps, a range, or “failure” for ${exercise.name}.`);
         if (!/^\d+$/.test(setText.trim())) throw new Error(`Enter a whole number of sets for ${exercise.name}.`);
-        if (restText.trim() && !/^\d+$/.test(restText.trim())) throw new Error(`Enter rest in whole seconds for ${exercise.name}.`);
-        return { exercise, sets: Number(setText), ...target, restSeconds: restText.trim() ? Number(restText) : undefined };
+        return { exercise, sets: Number(setText), ...target, restSeconds };
       }),
     })),
   });
   const openPicker = (day: number, replace?: number) => {
     setPicker({ day, replace });
+    setRestPicker(null);
     setQuery('');
   };
   const pick = (exercise: Exercise) => {
     if (!picker) return;
-    const entry = draftExercise({ exercise, sets: 3, reps: 8, maxReps: 12, restSeconds: defaultRestSeconds });
+    const entry = draftExercise({ exercise, sets: 3, reps: 8, maxReps: 12 });
     if (picker.replace !== undefined) changeExercise(picker.day, picker.replace, { exercise });
     else changeDay(picker.day, day => ({ ...day, exercises: [...day.exercises, entry] }));
     setPicker(null);
@@ -146,7 +152,26 @@ export function RoutineEditor() {
           <Text style={s.body}>{item.exercise.name}</Text>
           {input('Sets', item.setText, setText => changeExercise(day.key, item.key, { setText }), true, item.exercise.name)}
           {input('Reps, range, or failure', item.repText, repText => changeExercise(day.key, item.key, { repText }), false, item.exercise.name)}
-          {input('Rest (seconds, optional)', item.restText, restText => changeExercise(day.key, item.key, { restText }), true, item.exercise.name)}
+          <Pressable accessibilityRole="button"
+            accessibilityLabel={`Rest for ${item.exercise.name}, ${item.restSeconds === undefined ? 'default, ' : ''}${item.restSeconds ?? defaultSeconds} seconds`}
+            accessibilityState={{ disabled, expanded: restPicker === item.key }} disabled={disabled}
+            onPress={() => setRestPicker(restPicker === item.key ? null : item.key)} style={[restButton, disabled && s.disabled]}>
+            <Text style={[s.body, s.numbers]}>Rest: {routineRestLabel(item.restSeconds, defaultSeconds)}</Text>
+          </Pressable>
+          {restPicker === item.key && <View style={[s.row, { flexWrap: 'wrap', gap: 6 }]}>
+            {routineRestOptions.map(restSeconds => {
+              const selected = item.restSeconds === restSeconds;
+              return <Pressable key={restSeconds ?? 'default'} accessibilityRole="button"
+                accessibilityLabel={restSeconds === undefined ? `Default, ${defaultSeconds} seconds` : `${restSeconds} seconds`}
+                accessibilityState={{ disabled, selected }} aria-pressed={Platform.OS === 'web' ? selected : undefined}
+                disabled={disabled} onPress={() => {
+                  changeExercise(day.key, item.key, { restSeconds });
+                  setRestPicker(null);
+                }} style={[restButton, selected && restSelected, disabled && s.disabled]}>
+                <Text style={[s.body, s.numbers, selected && s.accent]}>{routineRestLabel(restSeconds, defaultSeconds)}</Text>
+              </Pressable>;
+            })}
+          </View>}
           <View style={[s.row, { flexWrap: 'wrap' }]}>
             {action('Move up', `Move ${item.exercise.name} up`, () => changeDay(day.key, value => ({ ...value, exercises: move(value.exercises, index, -1) })), index < 1)}
             {action('Swap', `Swap ${item.exercise.name}`, () => openPicker(day.key, item.key))}
@@ -176,8 +201,15 @@ export function RoutineEditor() {
       })} />
       <Button label={saving ? 'Saving…' : 'Save routine'} disabled={disabled} accessibilityState={{ busy: saving }}
         onPress={() => { void save(() => build(draft), draft.id, draft.version); }} />
-      <Button secondary label="Cancel editing" disabled={saving} onPress={() => { setDraft(null); setPicker(null); setStatus(''); }} />
+      <Button secondary label="Cancel editing" disabled={saving}
+        onPress={() => { setDraft(null); setPicker(null); setRestPicker(null); setStatus(''); }} />
     </>}
     {!!status && <Text style={s.muted} accessibilityLiveRegion="polite">{status}</Text>}
   </View>;
 }
+
+const restButton = {
+  ...s.secondaryButton, minHeight: 48, minWidth: 48, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8,
+  justifyContent: 'center',
+} as const;
+const restSelected = { borderColor: colors.lime };

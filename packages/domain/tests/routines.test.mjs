@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  defaultExerciseCatalogue as catalogue, editablePlan, parseCommand, planConversation, routineConversation,
-  routinePreset, routineSplits, routineStyles, savedPlans, savePlan,
+  currentWorkout, defaultExerciseCatalogue as catalogue, editablePlan, parseCommand, planConversation, routineConversation,
+  routinePreset, routineSplits, routineStyles, savedPlans, savePlan, startPlanDay,
 } from '@spotr/domain';
 
 function memory() {
@@ -36,6 +36,28 @@ test('each split produces a full routine with working range or failure sets and 
       }
     }
   }
+});
+
+test('routine edits and workout start preserve chosen rest and leave default rest unset', async () => {
+  const { store, uuid, events } = memory();
+  const plan = { name: 'Strength', days: [{ name: 'Day 1', exercises: [
+    { exercise: catalogue[0], sets: 1, reps: 8, restSeconds: 90 },
+    { exercise: catalogue[1], sets: 1, reps: 8 },
+  ] }] };
+  await savePlan(store, plan, uuid, 'manual');
+  const [saved] = savedPlans(JSON.parse(JSON.stringify(events)));
+  const draft = editablePlan(saved, catalogue);
+  assert.deepEqual(draft.days[0].exercises.map(item => item.restSeconds), [90, undefined]);
+  draft.days[0].exercises[0].restSeconds = undefined;
+  draft.days[0].exercises[1].restSeconds = 600;
+  await savePlan(store, draft, uuid, 'manual', saved);
+  const [edited] = savedPlans(JSON.parse(JSON.stringify(events)));
+  const append = async (streamId, body) => (await store.appendBatch([{ streamId, body }]))[0];
+  const started = await startPlanDay({ append }, events, edited.days[0], {
+    uuid, now: '2026-12-05T00:00:00Z', timezone: 'UTC',
+  });
+  assert.deepEqual(started.payload.operations[0].routine_snapshot.blocks.map(block => block.restSeconds), [undefined, 600]);
+  assert.deepEqual([...currentWorkout(events).blocks.values()].map(block => block.restSeconds), [undefined, 600]);
 });
 
 test('adding a numbered day while drafting does not edit a saved routine', async () => {
