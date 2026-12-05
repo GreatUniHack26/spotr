@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
 import { openStore } from '../data';
 import { Button, colors, s } from './components';
+import { ExerciseMuscleMap } from './ExerciseMuscleMap';
 
 export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight, editable = false }: {
   id: string; name: string; labelStyle?: StyleProp<TextStyle>; onSelect?: () => void; disabled?: boolean; weight?: Weight; editable?: boolean;
@@ -61,33 +62,40 @@ export function ExerciseLabel({ id, name, labelStyle, onSelect, disabled, weight
     } finally { setSaving(false); }
   }
   const showCredit = Boolean(image && creditId === id);
-  const url = image?.url;
-  const thumbnail = <View style={styles.thumbnail} accessible={false}>
-    <Text style={styles.placeholder} accessibilityElementsHidden importantForAccessibility="no">—</Text>
-    {!!url && url !== failedUrl && <Image source={url} recyclingKey={url} cachePolicy="disk"
-      contentFit="contain" style={styles.image} onError={() => setFailedUrl(url)} />}
-  </View>;
+  const url = image?.poses[0]?.url;
+  const lightArt = image?.source === 'Everkinetic' || image?.source === 'Spotr (AI-generated)';
   const label = <View style={styles.label}>
     <Text style={[s.body, labelStyle]}>{name}</Text>
     {guidance && <Text style={s.caption}>{guidance.text}</Text>}
   </View>;
   return <View>
     <View style={styles.row}>
-      {image ? <Pressable accessibilityRole="button" accessibilityLabel={`Image credits for ${name}`}
+      {!!url && <Pressable accessibilityRole="button" accessibilityLabel={`Illustration and credits for ${name}`}
+        style={[styles.thumbnail, url !== failedUrl && lightArt && styles.lightArt]}
         accessibilityState={{ expanded: showCredit }} onPress={() => setCreditId(showCredit ? undefined : id)}>
-        {thumbnail}
-      </Pressable> : thumbnail}
+        {url === failedUrl ? <Text style={s.caption}>Credits</Text> :
+          <Image source={url} recyclingKey={url} cachePolicy="disk" contentFit="contain"
+            style={styles.image} onError={() => setFailedUrl(url)} />}
+      </Pressable>}
+      <ExerciseMuscleMap id={id} />
       {onSelect ? <Pressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled}
         onPress={onSelect} style={styles.select}>{label}<Text style={s.muted}>+</Text></Pressable> : label}
     </View>
     {showCredit && image && <View style={styles.credit}>
-      <Text style={s.caption}>{image.source === 'wger'
-        ? `${image.title ? `${image.title} · ` : ''}${image.author} · via wger`
-        : 'Free Exercise DB · Original photographer not documented'}</Text>
-      <View style={s.row}>
-        <CreditLink label="Image source" url={image.sourceUrl} />
-        <CreditLink label={image.source === 'wger' ? image.license : 'Repository license'} url={image.licenseUrl} />
+      <View style={styles.poses}>
+        {image.poses.map((pose, index) => <View key={pose.url} style={styles.pose}>
+          {pose.url !== failedUrl && <Image source={pose.url} recyclingKey={pose.url} cachePolicy="disk"
+            contentFit="contain" accessible accessibilityLabel={`${name}, pose ${index + 1}`}
+            style={[styles.largeImage, lightArt && styles.lightArt]} />}
+          <Text style={s.caption}>{pose.author === image.source ? pose.author : `${pose.author} · ${image.source}`}</Text>
+          {pose.adaptedFrom && <>
+            <Text style={s.caption}>Adapted from {pose.adaptedFrom.name} · {pose.adaptedFrom.changes}</Text>
+            <CreditLink label={`${pose.adaptedFrom.name} source`} url={pose.adaptedFrom.url} />
+          </>}
+          <CreditLink label="Image source" url={pose.sourceUrl} />
+        </View>)}
       </View>
+      {image.license && <CreditLink label={image.license.name} url={image.license.url} />}
     </View>}
     {editable && <View style={styles.credit}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Equipment: ${selectedName}`}
@@ -137,12 +145,15 @@ const styles = StyleSheet.create({
   label: { flex: 1, gap: 4 },
   select: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 8 },
   thumbnail: {
-    width: 48, height: 48, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: colors.line,
-    backgroundColor: '#242427', alignItems: 'center', justifyContent: 'center',
+    width: 64, height: 64, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: colors.line,
+    backgroundColor: '#202023', alignItems: 'center', justifyContent: 'center',
   },
-  placeholder: { color: colors.quiet },
-  image: { ...StyleSheet.absoluteFill, backgroundColor: '#fff' },
-  credit: { paddingTop: 4, paddingLeft: 60 },
+  image: { ...StyleSheet.absoluteFill },
+  credit: { paddingTop: 4 },
+  poses: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  pose: { flexGrow: 1, flexBasis: 120, gap: 4 },
+  largeImage: { height: 112, borderRadius: 8, backgroundColor: '#202023' },
+  lightArt: { backgroundColor: '#fff' },
   equipmentButton: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   editor: { gap: 8 },
   equipmentOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
