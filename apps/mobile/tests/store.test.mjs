@@ -236,6 +236,76 @@ function connect(file) {
   };
 }
 
+test('custom exercises persist across reopen, deduplicate by name and enqueue owner-scoped sync', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-custom-'));
+  const path = join(directory, 'workout.db');
+  let db = connect(path);
+  try {
+    const first = await createStore(db, migration, randomUUID, now);
+    const exercise = await first.createCustomExercise('  Orion   Push-Up ', 'dumbbell');
+    assert.equal(exercise.name, 'Orion Push-Up');
+    assert.equal((await first.createCustomExercise('orion push up')).id, exercise.id);
+    assert.equal((await first.createCustomExercise('bench press')).name, 'Barbell Bench Press - Medium Grip');
+    db.close();
+    db = connect(path);
+    const store = await createStore(db, migration, randomUUID, now);
+    assert.deepEqual(await store.listCustomExercises(), [exercise]);
+    assert.deepEqual(await store.getCustomExerciseEquipment(exercise.id), ['dumbbell']);
+    assert.deepEqual(await store.getEquipmentPreference(exercise.id), { equipment: 'dumbbell' });
+    const batch = await store.listPendingSyncBatch(10, now());
+    assert.deepEqual(batch.exercises.map(({ id, owner_id }) => [id, owner_id]), [[exercise.id, store.ownerId]]);
+  } finally {
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('automatically creating an exercise and logging a set is atomic', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const log = name => store.logCustomExercise(name, { reps: 8 }, 'voice', 'confirmed', 'UTC', { equipment: 'dumbbell' });
+    await db.execAsync("CREATE TRIGGER fail_append BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'append failed'); END");
+    await assert.rejects(log('Orion Push-Up'), /append failed/);
+    assert.deepEqual(await store.listCustomExercises(), []);
+    assert.deepEqual(await store.listEvents(), []);
+    assert.equal(await store.getPendingSyncCount(), 0);
+    await db.execAsync('DROP TRIGGER fail_append');
+    const events = await log('Orion Push-Up');
+    const commands = makeWorkoutCommands(store, { uuid: randomUUID, now, timezone: () => 'UTC' });
+    const projection = commands.project(events);
+    assert.equal(projection.activeBlock.exercise_id, (await store.listCustomExercises())[0].id);
+    assert.deepEqual(metricsFor(projection.sets[0].record), { reps: 8 });
+    assert.equal((await log('orion push up')).length, 2);
+    assert.equal((await store.listCustomExercises()).length, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test('exercise preferences override per owner and stale sync acknowledgments keep newer writes queued', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    const exercise = defaultExerciseCatalogue.find(item => item.name === 'Barbell Squat');
+    await store.setEquipmentPreference(exercise.id, { equipment: 'smith_machine' });
+    const [first] = (await store.listPendingSyncBatch(10, now())).equipment_preferences;
+    await store.setEquipmentPreference(exercise.id, { equipment: 'barbell' });
+    await store.markEquipmentPreferencesSynced([first.id]);
+    const [second] = (await store.listPendingSyncBatch(10, now())).equipment_preferences;
+    assert.ok(second.revision > first.revision);
+    const pull = equipment_preferences => store.applyRemoteSyncBatch({
+      streams: [], exercises: [], events: [], equipment_preferences, nextCursor: null, pulledAt: now(),
+    });
+    await pull([first]);
+    assert.deepEqual(await store.getEquipmentPreference(exercise.id), { equipment: 'barbell' });
+    await assert.rejects(pull([{ ...second, owner_id: randomUUID() }]), /another owner/);
+    await pull([{ ...second, id: randomUUID(), revision: second.revision + 1, preference: null }]);
+    assert.equal(await store.getEquipmentPreference(exercise.id), null);
+    assert.equal(await store.getPendingSyncCount(), 0);
+  } finally { db.close(); }
+});
+
 test('editing a saved routine changes future starts without rewriting completed sessions', async () => {
   const db = connect(':memory:');
   try {

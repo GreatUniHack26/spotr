@@ -42,6 +42,38 @@ def event(
     }
 
 
+def test_equipment_preferences_push_and_pull_with_the_sync_role(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert PGURL
+    monkeypatch.setenv("DATABASE_URL", PGURL)
+    monkeypatch.setenv("SPOTR_SYNC_ALLOW_DEV_AUTH", "false")
+    secret = "integration-test-only"
+    monkeypatch.setenv("SPOTR_SYNC_JWT_SECRET", secret)
+    owner, other = (str(uuid4()) for _ in range(2))
+    headers = {"Authorization": f"Bearer {signed_token(owner, secret)}"}
+    other_headers = {"Authorization": f"Bearer {signed_token(other, secret)}"}
+    row = {"id": str(uuid4()), "owner_id": owner, "exercise_id": str(uuid4()), "revision": 1,
+           "preference": {"equipment": "smith_machine", "smithBarWeight": {"value": 10, "unit": "kg"}}}
+
+    async def check() -> None:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            before = await client.get("/v1/sync/pull", headers=headers)
+            assert before.status_code == 200, before.text
+            assert before.json()["equipment_preferences"] == []
+            for item in (row, {**row, "revision": 2, "preference": None}):
+                pushed = await client.post("/v1/sync/push", headers=headers, json={
+                    "events": [], "streams": [], "exercises": [], "equipment_preferences": [item],
+                })
+                assert pushed.status_code == 200, pushed.text
+                pulled = await client.get("/v1/sync/pull", headers=headers)
+                assert pulled.status_code == 200, pulled.text
+                assert pulled.json()["equipment_preferences"] == [item]
+            isolated = await client.get("/v1/sync/pull", headers=other_headers)
+            assert isolated.status_code == 200, isolated.text
+            assert isolated.json()["equipment_preferences"] == []
+
+    asyncio.run(check())
+
+
 def test_push_retry_conflict_dependencies_and_pull_isolation(monkeypatch: pytest.MonkeyPatch) -> None:
     assert PGURL
     monkeypatch.setenv("DATABASE_URL", PGURL)

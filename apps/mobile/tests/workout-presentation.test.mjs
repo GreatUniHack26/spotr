@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
-import { exerciseSetRows, exerciseSetSummary, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
+import { compile, defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
+import { activeExerciseTarget, exerciseSetRows, exerciseSetSummary, historicalTargetWeight, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
 
 const block = (id, exercise_id, exercise_name) => ({ id, exercise_id, exercise_name });
 const set = (id, block_id, value, unit, reps = 8) => ({ record: { id, block_id, actual: [
@@ -59,6 +59,20 @@ test('zero-weight and rep-only sets stay valid when changing display units', () 
   assert.deepEqual(metricsInUnit({ actual: [{ code: 'reps', value: 10, unit: 'rep' }] }, 'lb'), { reps: 10 });
 });
 
+test('custom exercises use the previous workout load even when categorized as other', () => {
+  const exercise = { id: 'custom', name: 'Orion Press', category: 'other', aliases: [] };
+  let id = 0;
+  const now = '2026-12-05T10:00:00.000Z';
+  const { streamId, body } = compile({
+    kind: 'log', exercise, metrics: { reps: 8, weight: { value: 40, unit: 'kg' } },
+  }, null, { uuid: () => `id-${++id}`, now, timezone: 'UTC', source: 'manual', review: 'confirmed' });
+  const events = [{ ...body, id: 'event', stream_id: streamId, occurred_at: now, lamport: 1,
+    schema_version: 1, owner_id: 'owner', device_id: 'device', device_sequence: 1 }];
+  assert.deepEqual(historicalTargetWeight(exercise.id, events, 'next-workout', 'kg'), { value: 40, unit: 'kg' });
+  assert.equal(weightText(historicalTargetWeight(exercise.id, events, 'next-workout', 'lb').value), '88.18');
+  assert.equal(historicalTargetWeight(exercise.id, events, streamId, 'kg'), undefined);
+});
+
 test('exercise summary keeps the latest completed metrics in the chosen unit when later sets are planned', () => {
   const logged = set('logged', bench1.id, 120, 'lb');
   logged.record.status = 'completed';
@@ -70,4 +84,44 @@ test('exercise summary keeps the latest completed metrics in the chosen unit whe
   assert.equal(summary.latest.weight.unit, 'kg');
   assert.equal(weightText(summary.latest.weight.value), '54.43');
   assert.deepEqual(exerciseSetSummary({ ...workout, sets: [planned] }, 'bench', 'kg'), { latest: null, planned: 1 });
+});
+
+const target = (blockId, status, reps, type = 'working') => ({ record: {
+  block_id: blockId, status, set_type: type, targets: reps.map(value => ({ code: 'reps', value })),
+} });
+
+test('coach line uses the next planned rep target without borrowing the historical load', () => {
+  const workout = { ...state, sets: [
+    target(bench3.id, 'completed', [6]),
+    target(squat.id, 'planned', [5]),
+    target(bench3.id, 'planned', [8, 12]),
+    target(bench3.id, 'planned', [10]),
+    target(bench3.id, 'planned', [], 'failure'),
+  ] };
+  const historyWeight = { value: 60, unit: 'kg' };
+  const displayed = projection => activeExerciseTarget(projection, bench3.id, 'Aim for 60 kg × 6 reps.', undefined, () => historyWeight);
+  assert.deepEqual(displayed(workout), { text: 'Aim for 8–12 reps.', weight: undefined });
+  assert.deepEqual(displayed({ ...workout, sets: workout.sets.slice(3) }), { text: 'Aim for 10 reps.', weight: undefined });
+  assert.deepEqual(displayed({ ...workout, sets: workout.sets.slice(4) }), { text: 'Next set: to failure.', weight: undefined });
+  assert.deepEqual(displayed({ ...workout, sets: workout.sets.slice(0, 2) }), { text: 'Aim for 60 kg × 6 reps.', weight: historyWeight });
+});
+
+test('a planned rep target stays paired with its own planned load', () => {
+  const planned = target(bench3.id, 'planned', [8, 12]);
+  planned.record.targets.push({ code: 'weight', value: 50, unit: 'kg' });
+  const displayed = activeExerciseTarget({ ...state, sets: [planned] }, bench3.id,
+    'Aim for 60 kg × 6 reps.', undefined, () => ({ value: 60, unit: 'kg' }));
+  assert.deepEqual(displayed, { text: 'Aim for 8–12 reps.', weight: { value: 50, unit: 'kg' } });
+});
+
+test('working weight and reserve guidance take precedence over rep ranges and failure sets', () => {
+  const workingWeight = { value: 60, unit: 'kg' };
+  const coaching = 'Working weight: 60 kg. Aim for 6 reps with about 2 in reserve.';
+  const range = target(bench3.id, 'planned', [8, 12]);
+  range.record.targets.push({ code: 'weight', value: 50, unit: 'kg' });
+  for (const set of [range, target(bench3.id, 'planned', [], 'failure')]) {
+    const displayed = activeExerciseTarget({ ...state, sets: [set] }, bench3.id, coaching, workingWeight,
+      () => assert.fail('Explicit working weight should bypass history'));
+    assert.deepEqual(displayed, { text: coaching, weight: workingWeight });
+  }
 });

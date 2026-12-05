@@ -33,6 +33,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-image",
       ["expo-audio", { "microphonePermission": "Allow Spotr to record workout voice commands." }],
       "expo-sqlite",
       ["expo-speech-recognition", {
