@@ -115,6 +115,28 @@ test('a complete next-workout proposal saves the open draft', () => {
   assert.deepEqual(result.plan.plan.days.map(day => day.exercises.map(({ sets, reps }) => [sets, reps])), [[[3, 8]], [[3, 5]]]);
 });
 
+test('a completed set does not inherit a planned load from the same message', () => {
+  const exercise = defaultExerciseCatalogue.find(exercise => exercise.name === 'Chest Press (Machine)');
+  for (const followUp of [", next time I'll use 65 kg", ', for my next workout at 65 kg',
+    ', next time, 65 kg', ' at 65 kg next time', " and I'll use 65 kg", ", I'm planning to use 65 kg"]) {
+    const text = `Should I start Day 1 or rest? I did 8 reps${followUp}.`;
+    assert.equal(workoutConversation(text, null, { exercise_id: exercise.id }, undefined, new Map(), 'kg'), null, text);
+    assert.deepEqual(parseCommand({ text }, defaultExerciseCatalogue)?.intent, {
+      kind: 'log', metrics: { reps: 8 },
+    }, text);
+  }
+});
+
+test('a trailing question does not add an exercise to the plan draft', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  for (const question of ['is that enough?', 'is 3x8 enough?']) {
+    const text = `For my next workout, Day 1 bench press 3x8, ${question}`;
+    const result = workoutConversation(text, draft, undefined, undefined, new Map(), 'kg');
+    assert.equal(result?.plan, undefined, text);
+    assert.ok(result?.questionReply, text);
+  }
+});
+
 test('a workout question is acknowledged without adding exercises to the draft', () => {
   const draft = { name: 'Strength', count: 2, days: [] };
   const text = 'How many reps should I do for 3 sets on bench press?';

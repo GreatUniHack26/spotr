@@ -115,12 +115,14 @@ const warmupAside = new RegExp(`\\bafter (?:(?:my|the|a|i) )?${warmupWords}$`, '
 const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/;
 const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correct|change|make|update|that was)\b)/;
 export const nextWorkoutProposalLead = /^(?:for )?(?:(?:the|my|our) )?next (?:workout|session)\b/;
-const questionLead = /^(?:what|how|where|when|why|does|do you think|(?:can|could|should|may|would) (?:i|we))\b/;
+const questionLead = /^(?:what|how|where|when|why|does|do you think|(?:is|are|was|were) (?:that|this|it|those|these|they)|(?:can|could|should|may|would) (?:i|we))\b/;
 const completedSetLead = /^(?:i|we) (?:(?:have|ve) )?(?:did|finished|completed|performed|logged)\b/;
 const selfCorrectionLead = /^(?:actually|(?:what )?i meant)\b/;
+const plannedLoad = /\b(?:(?:and|then|but) )?(?:(?:for )?(?:(?:the|my|our) )?next (?:time|workout|session)|(?:i|we) (?:ll|will) use|(?:i|we) (?:m|re|am|are) planning|planning (?:on|to))\b/;
 export const isQuestionClause = (clause: string) => {
   const request = normalizeRequest(tokens(clause).join(' ')).replace(/^or /, '');
-  return (questionLead.test(request) || nextWorkoutProposalLead.test(request)) && !selfCorrectionLead.test(request);
+  const copulaQuestion = /\?\s*$/.test(clause) && /^(?:is|are|am|was|were)\b/.test(request);
+  return (questionLead.test(request) || nextWorkoutProposalLead.test(request) || copulaQuestion) && !selfCorrectionLead.test(request);
 };
 
 export function isWorkoutQuestion(text: string) {
@@ -268,10 +270,30 @@ export function parseCommandResult(
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
   if ((logClause || completedSetLead.test(request)) && logClauses.slice(1).some(clause =>
     selfCorrectionLead.test(normalizeRequest(tokens(clause).join(' '))))) return { multipleSets: true };
-  if (logClauses.some(isQuestionClause) && (logClause || logClauses.some(clause =>
-    completedSetLead.test(normalizeRequest(tokens(clause).join(' ')))))) {
-    return parseWithClauses(clause => isQuestionClause(clause) ? [0, 0] : undefined) ??
-      (logClause ? { multipleSets: true } : null);
+  const hasSetReport = logClause || logClauses.some(clause =>
+    completedSetLead.test(normalizeRequest(tokens(clause).join(' '))));
+  const nonLogRanges = new Map<string, [number, number]>();
+  let continuingPlan = false;
+  for (const clause of logClauses) {
+    const clauseWords = tokens(clause);
+    const phrase = clauseWords.join(' ');
+    const planned = plannedLoad.exec(phrase);
+    const reportsSet = clause === logClause || completedSetLead.test(normalizeRequest(phrase));
+    if ((continuingPlan && !reportsSet) || (hasSetReport && isQuestionClause(clause))) {
+      nonLogRanges.set(clause, [0, 0]);
+    } else if (planned) {
+      const prefix = phrase.slice(0, planned.index).trim();
+      let end = prefix ? prefix.split(' ').length : 0;
+      if (/\bnext (?:time|workout|session)$/.test(phrase) && Object.hasOwn(unitNames, clauseWords[end - 1])) {
+        const weight = clauseWords.findIndex((_, from) => readNumber(clauseWords, from)?.to === end - 1);
+        if (weight >= 0) end = /^(?:at|with)$/.test(clauseWords[weight - 1]) ? weight - 1 : weight;
+      }
+      nonLogRanges.set(clause, [0, end]);
+    }
+    continuingPlan = /,$/.test(clause) && (!!planned || (continuingPlan && !reportsSet));
+  }
+  if (nonLogRanges.size) {
+    return parseWithClauses(clause => nonLogRanges.get(clause)) ?? (logClause ? { multipleSets: true } : null);
   }
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
   const aligned = scored.map(word => word.text).join(' ') === text;
