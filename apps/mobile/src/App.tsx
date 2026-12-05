@@ -1,6 +1,6 @@
 import {
   decide, lastSet, makeWorkoutCommands, metricsFor, parseCommand,
-  type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent,
+  type Intent, type Parsed, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { exercises, openStore } from './data';
+import { commitCommand } from './data/commands';
 import { deleteAudio, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
 import { localRecognizer } from './voice/local';
 import { confidenceLabel, type InputSource } from './voice/presentation';
@@ -28,7 +29,8 @@ function describe(intent: Intent) {
 }
 
 export default function App() {
-  const [commands, setCommands] = useState<WorkoutCommands | null>(null);
+  const [workout, setWorkout] = useState<{ store: WorkoutStore; commands: WorkoutCommands } | null>(null);
+  const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
   const [status, setStatus] = useState('Opening local SQLite…');
   const [input, setInput] = useState('');
@@ -58,10 +60,10 @@ export default function App() {
     openStore().then(async repository => {
       const saved = await repository.listEvents();
       if (!active) return;
-      setCommands(makeWorkoutCommands(repository, {
+      setWorkout({ store: repository, commands: makeWorkoutCommands(repository, {
         uuid: randomUUID, now: () => new Date().toISOString(),
         timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-      }));
+      }) });
       setEvents(saved);
       setStatus('Ready. Your workout is stored on this device.');
     }).catch(error => { if (active) setStatus(message(error)); });
@@ -129,9 +131,8 @@ export default function App() {
   }
 
   async function commit(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
-    if (!commands) return;
-    const event = await commands.execute(command.intent, state, source, review);
-    setEvents(existing => [...existing, event]);
+    if (!workout) return;
+    setEvents(await commitCommand(workout.store, workout.commands, command.intent, source, review));
     setStatus(review === 'check_me' ? 'Saved · check me' : 'Saved on this device.');
   }
 

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { makeWorkoutCommands, metricsFor, parseCommand } from '@spotr/domain';
+import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
 
 const migration = await readFile(new URL('../../../database/sqlite/001_initial.sql', import.meta.url), 'utf8');
@@ -66,5 +67,24 @@ test('applies the accepted migration, reopens durable data and replays correctio
   } finally {
     db.close();
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('committing uses corrections saved by another client since the last render', async () => {
+  const first = connect(':memory:');
+  try {
+    const store = await createStore(first, migration, randomUUID, now);
+    const clock = { uuid: randomUUID, now, timezone: () => 'UTC' };
+    const commands = makeWorkoutCommands(store, clock);
+    const otherCommands = makeWorkoutCommands(store, clock);
+    const intent = text => parseCommand({ text }, assets.exercises).intent;
+    await commitCommand(store, commands, intent('start bench press'), 'manual', 'confirmed');
+    const before = await commitCommand(store, commands, intent('60 kg for 8'), 'manual', 'confirmed');
+    const correction = await otherCommands.execute(intent('that was 7 reps'), otherCommands.project(before), 'manual', 'confirmed');
+    const after = await commitCommand(store, commands, intent('correct 65 kg'), 'manual', 'confirmed');
+    assert.equal(after.at(-1).payload.operations[0].corrects_event_id, correction.id);
+    assert.deepEqual(metricsFor(commands.project(after).sets[0].record), { reps: 7, weight: { value: 65, unit: 'kg' } });
+  } finally {
+    first.close();
   }
 });
