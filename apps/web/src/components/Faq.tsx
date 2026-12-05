@@ -7,7 +7,7 @@ import Reveal from './Reveal';
 const FAQS = [
   {
     q: 'When can I try it?',
-    a: 'Sign up and save your activation key. Enter it the first time you open Spotr on iPhone.',
+    a: 'Join the list and we’ll email you an activation key. Enter it the first time you open Spotr.',
   },
   {
     q: 'Which phones does it work on?',

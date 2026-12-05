@@ -75,3 +75,29 @@ test('Supabase signup and redeem use single RPCs that send only the key hash', a
   assert.equal(redeemUrl, `${origin}/rest/v1/rpc/redeem_activation`);
   assert.deepEqual(JSON.parse(redeemRequest.body), { activation_hash: hash, device_id: null });
 });
+
+test('reissue replaces an unredeemed key, revokes the old one, and refuses used keys', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'spotr-reissue-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createActivationStore({ developmentPath: join(directory, 'waitlist.json') });
+
+  assert.equal(await store.reissue('nobody@example.com'), null);
+
+  const first = await store.signup({ email: 'lifter@example.com', platform: 'ios' }, null);
+  const second = await store.reissue('  LIFTER@example.com ');
+  assert.ok(second);
+  assert.notEqual(second, first);
+  assert.equal(await store.redeem(first, 'phone'), false);
+  assert.equal(await store.redeem(second, 'phone'), true);
+  assert.equal(await store.reissue('lifter@example.com'), null);
+});
+
+test('Supabase reissue sends only the new key hash', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json(true));
+  const store = createActivationStore({ supabaseUrl: 'https://database.example', serviceRoleKey: 'fixture' });
+  const key = await store.reissue('Lifter@Example.com');
+  const [url, init] = request.mock.calls[0].arguments;
+  assert.equal(url, 'https://database.example/rest/v1/rpc/reissue_activation');
+  assert.deepEqual(JSON.parse(init.body), { signup_email: 'lifter@example.com', activation_hash: hashActivationKey(key) });
+  assert.equal(init.body.includes(key), false);
+});

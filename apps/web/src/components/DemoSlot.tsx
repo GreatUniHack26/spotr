@@ -41,7 +41,7 @@ export default function DemoSlot() {
         </Reveal>
 
         <Reveal delay={0.1} className="flex justify-center">
-          <div className="relative h-[600px] w-[290px] max-w-[78vw] rounded-[3rem] border border-white/15 bg-[#0a0a0a] p-2.5 shadow-[0_50px_120px_-40px_rgba(0,0,0,1)]">
+          <div className="relative h-[520px] w-[270px] max-w-[78vw] sm:h-[600px] sm:w-[290px] rounded-[3rem] border border-white/15 bg-[#0a0a0a] p-2.5 shadow-[0_50px_120px_-40px_rgba(0,0,0,1)]">
             <div className="relative h-full w-full overflow-hidden rounded-[2.45rem] bg-[radial-gradient(90%_60%_at_50%_100%,rgba(180,242,46,0.22),transparent_70%)]">
               {live && launched ? (
                 <iframe src={DEMO_URL} title="Spotr interactive demo" className="h-full w-full border-0" allow="autoplay; fullscreen" loading="lazy" />

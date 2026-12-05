@@ -49,10 +49,34 @@ as $$
   select exists (select 1 from redeemed);
 $$;
 
+-- New key for an existing waitlist email whose key hasn't been redeemed (lost email,
+-- or a signup from before keys were emailed). Replacing the hash revokes the old key.
+create or replace function public.reissue_activation(
+  signup_email text,
+  activation_hash text
+) returns boolean
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from public.waitlist where email = signup_email) then
+    return false;
+  end if;
+  insert into public.activation_keys as k (email, key_hash)
+    values (signup_email, activation_hash)
+    on conflict (email) do update
+      set key_hash = excluded.key_hash, created_at = now()
+      where k.redeemed_at is null;
+  return found;
+end;
+$$;
+
 grant select, insert, update on public.activation_keys to service_role;
 revoke execute on function public.signup_for_activation(text, text, text, text) from public, anon, authenticated;
 revoke execute on function public.redeem_activation(text, text) from public, anon, authenticated;
 grant execute on function public.signup_for_activation(text, text, text, text) to service_role;
 grant execute on function public.redeem_activation(text, text) to service_role;
+revoke execute on function public.reissue_activation(text, text) from public, anon, authenticated;
+grant execute on function public.reissue_activation(text, text) to service_role;
 
 commit;

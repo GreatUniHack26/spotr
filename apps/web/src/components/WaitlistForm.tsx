@@ -19,8 +19,23 @@ export default function WaitlistForm({ align = 'start' }: { align?: 'start' | 'c
   const [company, setCompany] = useState('');
   const [status, setStatus] = useState<Status>('idle');
   const [message, setMessage] = useState('');
-  const [activationKey, setActivationKey] = useState<string>();
   const [alreadySignedUp, setAlreadySignedUp] = useState(false);
+  const [resend, setResend] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+
+  async function requestNewKey() {
+    if (resend === 'sending') return;
+    setResend('sending');
+    try {
+      const res = await fetch('/api/activation/resend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      setResend(res.ok ? 'sent' : 'error');
+    } catch {
+      setResend('error');
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -33,9 +48,8 @@ export default function WaitlistForm({ align = 'start' }: { align?: 'start' | 'c
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, platform: platform || undefined, company }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; activationKey?: string; alreadySignedUp?: boolean };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; alreadySignedUp?: boolean };
       if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
-      setActivationKey(data.activationKey);
       setAlreadySignedUp(data.alreadySignedUp === true);
       setStatus('done');
     } catch (err) {
@@ -69,13 +83,40 @@ export default function WaitlistForm({ align = 'start' }: { align?: 'start' | 'c
                 </svg>
               </motion.span>
               <div>
-                <p className="font-medium">{alreadySignedUp ? 'You’ve already signed up.' : 'You’re on the list.'}</p>
-                {alreadySignedUp ? <p className="text-sm text-white/55">Check your saved activation key.</p> : activationKey && <>
-                  <p className="text-sm text-white/55">Save this key now. It won’t be shown again.</p>
-                  <code className="my-2 block select-all text-lime">{activationKey}</code>
-                  <p className="text-sm text-white/55">Enter it when you first open Spotr on iPhone.</p>
-                  {TESTFLIGHT_URL && <a href={TESTFLIGHT_URL} className="mt-2 inline-block text-sm font-medium text-lime underline">Open TestFlight</a>}
-                </>}
+                {alreadySignedUp ? (
+                  <>
+                    <p className="font-medium">You’re already on the list.</p>
+                    {resend === 'sent' ? (
+                      <p className="text-sm text-white/55">If that email is on the list, a new key is on its way.</p>
+                    ) : (
+                      <p className="text-sm text-white/55">
+                        Lost your key?{' '}
+                        <button
+                          type="button"
+                          onClick={requestNewKey}
+                          disabled={resend === 'sending'}
+                          className="font-medium text-lime underline-offset-2 hover:underline disabled:opacity-60"
+                        >
+                          {resend === 'sending' ? 'Sending…' : 'Email me a new one'}
+                        </button>
+                        {resend === 'error' && <span className="block text-red-300">That didn’t work. Try again in a minute.</span>}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="font-medium">Check your inbox.</p>
+                    <p className="text-sm text-white/55">
+                      We’ve emailed your activation key to <span className="text-white/80">{email.trim().toLowerCase()}</span>. Enter it the
+                      first time you open Spotr.
+                    </p>
+                    {TESTFLIGHT_URL && (
+                      <a href={TESTFLIGHT_URL} className="mt-2 inline-block text-sm font-medium text-lime underline-offset-2 hover:underline">
+                        Install with TestFlight
+                      </a>
+                    )}
+                  </>
+                )}
               </div>
             </LiquidGlass>
           </motion.div>
@@ -133,7 +174,7 @@ export default function WaitlistForm({ align = 'start' }: { align?: 'start' | 'c
                     key={o.value}
                     aria-pressed={on}
                     onClick={() => setPlatform(on ? '' : o.value)}
-                    className={`rounded-full px-3 py-1 transition-colors ${on ? 'bg-white text-black' : 'text-white/60 hover:text-white'}`}
+                    className={`min-h-11 rounded-full px-3.5 py-2 transition-colors ${on ? 'bg-white text-black' : 'text-white/60 hover:text-white'}`}
                   >
                     {o.label}
                   </button>

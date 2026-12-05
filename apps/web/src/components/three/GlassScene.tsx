@@ -151,7 +151,8 @@ function Rig({
     // Gentle, weighty tilt toward the cursor: small angles and slow easing, so the
     // bubble leans like a physical object instead of swinging and showing its sides.
     const idle = reducedMotion ? 0 : Math.sin(t * 0.45) * 0.04;
-    g.rotation.y = THREE.MathUtils.damp(g.rotation.y, px * 0.2 + idle + k * Math.PI * 0.9, 2.2, delta);
+    // Scroll turns it about 30°, never far enough to show the back of the earbud.
+    g.rotation.y = THREE.MathUtils.damp(g.rotation.y, px * 0.2 + idle + k * 0.5, 2.2, delta);
     g.rotation.x = THREE.MathUtils.damp(g.rotation.x, -py * 0.12 + k * 0.25, 2.2, delta);
 
     const bob = reducedMotion ? 0 : Math.sin(t * 0.8) * 0.04 * s0;

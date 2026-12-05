@@ -121,6 +121,37 @@ export function createActivationStore({ supabaseUrl, serviceRoleKey, development
       }
       return inserted ? key : null;
     },
+    /**
+     * Issues a fresh key for someone already on the waitlist whose key hasn't been
+     * used yet (lost email, or a signup from before email delivery). The old key stops
+     * working. Returns the new key, or null if there's nothing to reissue.
+     */
+    async reissue(rawEmail: string) {
+      const email = rawEmail.trim().toLowerCase();
+      const key = generateActivationKey();
+      const hash = hashActivationKey(key);
+      if (hash === null) throw new Error('Invalid generated activation key.');
+      let issued: boolean;
+      if (remote) {
+        issued = await rpc('reissue_activation', { signup_email: email, activation_hash: hash });
+      } else if (developmentPath) {
+        issued = await updateLocal(developmentPath, (data) => {
+          if (!data.waitlist.some(row => row.email === email)) return 'reject';
+          const row = data.activationKeys.find(row => row.email === email);
+          if (row && row.redeemed_at !== null) return 'reject';
+          if (row) {
+            row.key_hash = hash;
+            row.created_at = new Date().toISOString();
+          } else {
+            data.activationKeys.push({ email, key_hash: hash, created_at: new Date().toISOString(), redeemed_at: null, redeemed_device_id: null });
+          }
+          return 'write';
+        });
+      } else {
+        throw new Error('Waitlist storage is not configured.');
+      }
+      return issued ? key : null;
+    },
     async redeem(input: unknown, deviceId: string | null) {
       const hash = hashActivationKey(input);
       if (hash === null) return false;

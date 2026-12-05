@@ -82,7 +82,7 @@ export default function VoiceDemo() {
 
   return (
     <section id="how" ref={ref} className="relative" style={{ height: `${STEPS.length * 75 + 40}svh` }}>
-      <div className="sticky top-0 flex h-svh items-center overflow-hidden pt-16 md:pt-0">
+      <div className="sticky top-0 flex h-svh items-start overflow-hidden pt-24 md:items-center md:pt-0">
         <div className="mx-auto grid w-full max-w-7xl items-center gap-6 px-4 sm:px-6 md:grid-cols-[0.9fr_1.1fr] md:gap-12 lg:px-8">
           {/* Phone */}
           <div className="order-2 hidden justify-center md:order-1 md:flex" style={{ perspective: 1400 }}>

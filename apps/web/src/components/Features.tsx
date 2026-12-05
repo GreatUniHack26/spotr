@@ -58,7 +58,7 @@ function Panel({ f, i }: { f: Feature; i: number }) {
           {String(i + 1).padStart(2, '0')} / {String(FEATURES.length).padStart(2, '0')}
         </p>
       </div>
-      <div className="grid flex-1 place-items-center py-8">{f.visual}</div>
+      <div className="grid flex-1 place-items-center py-6 md:py-8">{f.visual}</div>
       <div>
         <h3 className="text-[clamp(1.5rem,2.4vw,2.2rem)] font-semibold tracking-[-0.03em]">{f.title}</h3>
         <p className="mt-3 max-w-md text-[16px] leading-relaxed text-white/55">{f.body}</p>
@@ -104,7 +104,7 @@ export default function Features() {
         <div className="mt-12 space-y-4">
           {FEATURES.map((f, i) => (
             <Reveal key={f.title} delay={0.04}>
-              <div className="h-[440px]">
+              <div className="grid min-h-[340px]">
                 <Panel f={f} i={i} />
               </div>
             </Reveal>

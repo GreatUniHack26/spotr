@@ -10,6 +10,7 @@ const LINKS = [
   { href: '#how', label: 'How it works' },
   { href: '#features', label: 'Features' },
   { href: '#try', label: 'Try it' },
+  { href: '#demo', label: 'Demo' },
 ];
 
 const spring = { type: 'spring', stiffness: 420, damping: 34 } as const;

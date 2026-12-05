@@ -1,5 +1,6 @@
 import { validateSignup } from '@/lib/waitlist-validation';
 import { activationStore } from '@/server/activation';
+import { deliverActivationKey } from '@/server/email';
 
 // Best-effort per-instance throttle. Enough to blunt a burst from one client.
 const hits = new Map<string, number[]>();
@@ -43,7 +44,10 @@ export async function POST(request: Request) {
   }
   try {
     const activationKey = await activationStore.signup(result.entry, request.headers.get('user-agent'));
-    return Response.json(activationKey ? { ok: true, activationKey } : { ok: true, alreadySignedUp: true }, { headers });
+    if (!activationKey) return Response.json({ ok: true, alreadySignedUp: true }, { headers });
+    // The key goes out by email only; it is never sent back to the browser.
+    await deliverActivationKey(result.entry.email, activationKey);
+    return Response.json({ ok: true }, { headers });
   } catch {
     return Response.json({ error: 'Signups are briefly unavailable. Please try again soon.' }, { status: 502, headers });
   }
