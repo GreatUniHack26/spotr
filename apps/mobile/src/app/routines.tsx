@@ -8,6 +8,7 @@ import { fetchHevyRoutines } from '../data/hevyRoutines';
 import { pickWorkoutCsv } from '../data/pickWorkoutCsv';
 import { Button, colors, Screen, s, Tabs, Wordmark } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
+import { RoutineEditor } from '../ui/RoutineEditor';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Could not load routines.';
 const switchColors = { false: '#353538', true: colors.lime };
@@ -138,6 +139,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
       <Button label={activeWorkout ? 'Resume workout' : 'Start empty workout'} onPress={() => router.push('/workout')} />
       <Button secondary label={app.phase === 'recording' ? 'Voice active' : 'Open voice'} onPress={() => router.push('/voice')} />
     </View>
+    <RoutineEditor />
     {loadError ? <View style={s.card}>
       <Text style={s.heading}>Could not load routines</Text>
       <Text style={s.muted}>Your saved routines could not be opened. Try again.</Text>
