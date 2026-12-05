@@ -6,6 +6,7 @@ import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Wordmark } from '../ui/components';
 import { VoiceOrb } from '../ui/VoiceOrb';
 import { Glass } from '../ui/Glass';
+import { canOpenWorkout } from '../ui/preferences';
 import { CurrentExercise } from '../ui/WorkoutLog';
 import { exerciseSetRows, metricsInUnit, weightText } from '../workoutPresentation';
 
@@ -19,7 +20,7 @@ export default function VoiceSession() {
   useEffect(() => { stop.current = app.endVoice; }, [app.endVoice]);
   useEffect(() => () => { void stop.current(); }, []);
   if (!app.preferences) return <Screen><Text style={s.muted}>Loading…</Text></Screen>;
-  if (!app.preferences.onboarded) return <Redirect href="/onboarding" />;
+  if (!canOpenWorkout(app.preferences, app.activationRequired)) return <Redirect href="/onboarding" />;
   const recording = app.phase === 'recording';
   const starting = app.phase === 'starting';
   const processing = app.phase === 'busy';

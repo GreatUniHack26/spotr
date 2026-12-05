@@ -7,7 +7,7 @@ import { randomUUID } from 'expo-crypto';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
-import { defaultPreferences, type Preferences } from './ui/preferences';
+import { canOpenWorkout, defaultPreferences, type Preferences } from './ui/preferences';
 import { loadPreferences, savePreferences } from './ui/storage';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
@@ -600,12 +600,14 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
+  const activationRequired = Platform.OS === 'ios';
+  const workoutAccess = canOpenWorkout(preferences, activationRequired);
   useWorkoutNative({
     state, phase, listeningSessionStarted, weightUnit: preferences?.weightUnit ?? 'kg',
-    shortcutReady: Boolean(workout && preferences?.onboarded && wakeReady),
+    shortcutReady: Boolean(workout && workoutAccess && wakeReady),
     stopListening: endVoice,
     async onStartWorkoutIntent() {
-      if (!workout || busy.current || pending) return;
+      if (!workout || !workoutAccess || busy.current || pending) return;
       try { if (!await startWorkoutIfNeeded()) return; }
       catch (error) { setStatus(message(error)); return; }
       if (listeningSessionStarted) { openVoice?.(); return; }
@@ -614,7 +616,7 @@ export function useWorkoutController(openVoice?: () => void) {
       await startVoice(true);
     },
     async onBackgroundWorkoutIntent(prepare, complete) {
-      if (!workout || busy.current || pending || capture.current) { await complete(false); return; }
+      if (!workout || !workoutAccess || busy.current || pending || capture.current) { await complete(false); return; }
       await startBackgroundWorkout({
         weightUnit: preferences?.weightUnit ?? 'kg',
         startWorkout: startWorkoutIfNeeded, prepare, complete,
@@ -629,6 +631,7 @@ export function useWorkoutController(openVoice?: () => void) {
     state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,
+    activationRequired,
     disabled: !commands || phase !== 'idle' || !!pending,
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
     cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,
