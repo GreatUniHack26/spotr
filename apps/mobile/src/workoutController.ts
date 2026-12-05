@@ -290,7 +290,7 @@ export function useWorkoutController(openVoice?: () => void) {
 
   async function stopVoice() {
     setListeningSessionStarted(false);
-    if (localContinuous.current) { await endVoice(); return; }
+    if (localContinuous.current) { await endVoice(false); return; }
     if (realtime.current) {
       await realtime.current.stop();
       return;
@@ -314,10 +314,10 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  async function endVoice() {
+  async function endVoice(discardVoiceConfirmation = true) {
     setListeningSessionStarted(false);
     const generation = ++voiceGeneration.current;
-    setPending(current => current?.source === 'voice' ? null : current);
+    if (discardVoiceConfirmation) setPending(current => current?.source === 'voice' ? null : current);
     clearTimeout(captureTimeout.current);
     stopFeedback();
     beep.pause();
@@ -336,7 +336,7 @@ export function useWorkoutController(openVoice?: () => void) {
       if (generation === voiceGeneration.current && !startingCapture.current) {
         busy.current = false;
         setPhase('idle');
-        setStatus('Voice session closed. Your saved sets are still here.');
+        setStatus(discardVoiceConfirmation ? 'Voice session closed. Your saved sets are still here.' : 'Microphone off.');
       }
     }
   }
