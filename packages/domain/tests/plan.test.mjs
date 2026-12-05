@@ -206,8 +206,18 @@ test('for me does not make a routine description a request', () => {
   }
 });
 
-test('plan, routine, program, and split work throughout the draft and saved-plan commands', () => {
-  for (const noun of ['plan', 'routine', 'program', 'split']) {
+test('split squat is an exercise in workout commands and draft answers', () => {
+  const text = 'Do my split squat with dumbbells for 8 reps';
+  assert.equal(planAction(text), null);
+  assert.equal(parseCommand({ text }, defaultExerciseCatalogue)?.intent.exercise?.name, 'Split Squat with Dumbbells');
+  const first = turn('Make a two day plan. Day 1: bench 3x8');
+  const reply = turn('Day 2 of my plan: split squat with dumbbells 3x8', first.draft);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.days[1].exercises[0].exercise.name, 'Split Squat with Dumbbells');
+});
+
+test('plan, routine, and program work throughout the draft and saved-plan commands', () => {
+  for (const noun of ['plan', 'routine', 'program']) {
     const initial = turn(`Make a one day ${noun} called Strength`);
     const result = turn(`I made the ${noun} for Monday: bench 3x8`, initial.draft);
     assert.equal(result?.kind, 'save', noun);

@@ -1,4 +1,4 @@
-export const planNoun = /\b(?:plan|routine|program|split|(?:weekly|\d+[- ]day) workout schedule)\b/i;
+export const planNoun = /\b(?:plan|routine|program|(?:weekly|\d+[- ]day) workout schedule)\b/i;
 export const describesPlanForMe = new RegExp(`^(?:(?:a|the)\\s+)?(?:(?:workout|training)\\s+)?${planNoun.source}\\s+for me\\b`, 'i');
 const createVerb = 'create|make|build|design|set up|put together|plan(?: out)?|suggest|save|give me';
 const requestPrefix = "(?:(?:can|could|would|will) you\\s+(?:please\\s+)?|let['’]s\\s+)?";

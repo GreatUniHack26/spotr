@@ -10,7 +10,7 @@ const numbers = 'zero one two three four five six seven eight nine ten eleven tw
 const weekdays = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 const splits = 'push|pull|legs|upper body|lower body|full body';
 const dayPattern = () => new RegExp(`\\b(?:day\\s+(\\d+)|(?:(?:on|for)\\s+)?(${weekdays})|(${splits})\\s+day)\\b[:,]?\\s*`, 'gi');
-const dayPlanReference = new RegExp(`^of\\s+(?:my|our|the|this|current)\\s+${planNoun.source}\\s*(?:to be\\s+)?`, 'i');
+const dayPlanReference = new RegExp(`^of\\s+(?:my|our|the|this|current)\\s+${planNoun.source}\\s*(?:(?:to be\\b|:)\\s*)?`, 'i');
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 const numeric = (text: string) => text.toLowerCase().replace(new RegExp(`\\b(${numbers.join('|')})\\b`, 'g'),
   word => String(numbers.indexOf(word)));
