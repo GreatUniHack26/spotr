@@ -11,8 +11,8 @@ export function CurrentExercise({ compact = false }: { compact?: boolean }) {
   if (!block || !app.state) return null;
   return <View style={styles.exercise} accessibilityLiveRegion="polite">
     <View style={s.spread}><View style={{ flex: 1, gap: 4 }}>
-      <Text style={s.caption}>Current exercise</Text><Text style={s.heading}>{block.exercise_name}</Text>
-    </View><Text style={styles.exerciseIcon}>↗</Text></View>
+      <Text style={[s.heading, s.accent]}>{block.exercise_name}</Text>
+    </View></View>
     <SetTable state={app.state} blockId={block.id} compact={compact} />
     {!compact && <QuickSet key={block.id} />}
   </View>;
@@ -22,16 +22,17 @@ export function SetTable({ state, blockId, compact = false }: { state: Projectio
   const all = state.sets.filter(set => set.record.block_id === blockId);
   const visible = compact ? all.slice(-2) : all;
   return <View style={{ gap: 6 }}>
-    {!compact && <View style={styles.columns}><Text style={[s.caption, styles.setNumber]}>Set</Text>
+    {!compact && <View style={styles.columns}><Text style={[s.caption, styles.setNumber]}>Set</Text><Text style={[s.caption, styles.previous]}>Previous</Text>
       <Text style={[s.caption, styles.metric]}>Weight</Text><Text style={[s.caption, styles.metric]}>Reps</Text><Text style={styles.tickSpace} /></View>}
     {visible.map(({ record }, index) => <SetLine key={`${record.id}-${JSON.stringify(record.actual)}-${record.review_state}`}
-      record={record} number={all.length - visible.length + index + 1} />)}
-    {all.length === 0 && <View style={styles.empty}><Text style={s.muted}>Ready for set one.</Text></View>}
+      record={record} number={all.length - visible.length + index + 1} compact={compact}
+      previous={state.sets.filter(set => set.record.block_id !== blockId && state.blocks.find(block => block.id === set.record.block_id)?.exercise_id === state.blocks.find(block => block.id === blockId)?.exercise_id)[index]?.record} />)}
   </View>;
 }
 
-function SetLine({ record, number }: { record: SetRecord; number: number }) {
+function SetLine({ record, number, previous, compact }: { record: SetRecord; number: number; previous?: SetRecord; compact: boolean }) {
   const { reps, weight } = metricsFor(record);
+  const prior = previous ? metricsFor(previous) : null;
   const [entry] = useState(() => new Animated.Value(1));
   useEffect(() => {
     let mounted = true;
@@ -44,6 +45,7 @@ function SetLine({ record, number }: { record: SetRecord; number: number }) {
   }, [entry]);
   return <Animated.View style={[styles.columns, styles.setRow, { opacity: entry, transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
     <Text style={[s.muted, s.numbers, styles.setNumber]}>{number}</Text>
+    {!compact && <Text accessibilityLabel="Previous visit to this exercise" style={[s.caption, s.numbers, styles.previous]}>{prior ? `${prior.weight?.value ?? '—'} × ${prior.reps}` : '—'}</Text>}
     <Text style={[s.body, s.numbers, styles.metric]}>{weight ? `${weight.value} ${weight.unit}` : '—'}</Text>
     <Text style={[s.body, s.numbers, styles.metric]}>{reps ?? '—'}</Text>
     <Text accessibilityLabel={record.review_state === 'check_me' ? 'Check this set' : 'Saved'} style={[styles.tickSpace, s.accent]}>{record.review_state === 'check_me' ? '?' : '✓'}</Text>
@@ -54,19 +56,19 @@ function QuickSet() {
   const app = useWorkout();
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
-  const [unit, setUnit] = useState<'kg' | 'lb'>('kg');
+  const unit = app.preferences?.weightUnit ?? 'kg';
+  const nextSet = (app.state?.sets.filter(set => set.record.block_id === app.state?.activeBlock?.id).length ?? 0) + 1;
   const normalizedWeight = weight.trim().replace(',', '.');
   const valid = /^\d+(\.\d+)?$/.test(normalizedWeight) && Number.isFinite(Number(normalizedWeight)) && /^\d+$/.test(reps) && Number(reps) > 0;
-  return <View style={{ gap: 12 }}>
-    <View style={styles.columns}>
-      <View style={{ flex: 1, gap: 6 }}><Text style={s.caption}>Weight</Text><TextInput value={weight} onChangeText={setWeight}
-        accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder="0" placeholderTextColor={colors.quiet} style={[s.input, styles.numberInput]} editable={!app.disabled} /></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Weight unit ${unit}. Switch unit`} disabled={app.disabled}
-        onPress={() => setUnit(unit === 'kg' ? 'lb' : 'kg')} style={styles.unit}><Text style={s.body}>{unit} ⇅</Text></Pressable>
-      <View style={{ flex: 1, gap: 6 }}><Text style={s.caption}>Reps</Text><TextInput value={reps} onChangeText={setReps}
-        accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="0" placeholderTextColor={colors.quiet} style={[s.input, styles.numberInput]} editable={!app.disabled} /></View>
+  function save() { if (valid) void app.submitIntent({ kind: 'log', metrics: { weight: { value: Number(normalizedWeight), unit }, reps: Number(reps) } }); }
+  return <View style={{ gap: 8 }}>
+    <View style={[styles.columns, styles.draftRow]}>
+      <Text style={[s.body, s.numbers, styles.setNumber]}>{nextSet}</Text><Text style={[s.caption, styles.previous]}>—</Text>
+      <TextInput value={weight} onChangeText={setWeight} accessibilityLabel="Set weight" keyboardType="decimal-pad" placeholder={unit} placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <TextInput value={reps} onChangeText={setReps} accessibilityLabel="Set reps" keyboardType="number-pad" placeholder="Reps" placeholderTextColor={colors.quiet} style={[styles.metric, styles.numberInput]} editable={!app.disabled} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Save set" disabled={app.disabled || !valid} onPress={save} style={[styles.tickSpace, styles.saveSet, (!valid || app.disabled) && { opacity: 0.35 }]}><Text style={s.accent}>✓</Text></Pressable>
     </View>
-    <Button label="Add set  +" secondary disabled={app.disabled || !valid} onPress={() => { void app.submitIntent({ kind: 'log', metrics: { weight: { value: Number(normalizedWeight), unit }, reps: Number(reps) } }); }} />
+    <View style={s.spread}><Pressable accessibilityRole="button" accessibilityLabel={`Weight unit ${unit}. Switch unit`} disabled={app.disabled} onPress={() => { void app.updatePreferences({ weightUnit: unit === 'kg' ? 'lb' : 'kg' }); }} style={styles.unit}><Text style={s.caption}>{unit} ⇅</Text></Pressable><Pressable accessibilityRole="button" disabled={app.disabled || !valid} onPress={save} style={styles.addSet}><Text style={s.accent}>＋ Add set</Text></Pressable></View>
   </View>;
 }
 
@@ -92,15 +94,18 @@ export function ExercisePicker() {
 
 const styles = StyleSheet.create({
   exercise: { gap: 18 },
-  exerciseIcon: { color: colors.lime, fontSize: 24 },
   columns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  setNumber: { width: 36, textAlign: 'center' },
+  setNumber: { width: 28, textAlign: 'center' },
+  previous: { width: 60, textAlign: 'center' },
   metric: { flex: 1, textAlign: 'center' },
   tickSpace: { width: 24, textAlign: 'center', fontSize: 16 },
-  setRow: { minHeight: 48, padding: 10, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12 },
+  setRow: { minHeight: 44, paddingVertical: 6, backgroundColor: 'rgba(180,242,46,0.10)', borderRadius: 8 },
+  draftRow: { minHeight: 48, paddingVertical: 4, backgroundColor: '#101012', borderRadius: 8 },
   empty: { paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line },
-  numberInput: { textAlign: 'center', borderRadius: 16, fontVariant: ['tabular-nums'] },
-  unit: { minWidth: 48, minHeight: 54, justifyContent: 'center', alignItems: 'center', alignSelf: 'flex-end' },
+  numberInput: { textAlign: 'center', borderRadius: 6, fontVariant: ['tabular-nums'], minWidth: 0, minHeight: 38, color: colors.text, backgroundColor: '#242427', fontSize: 16, paddingHorizontal: 3 },
+  unit: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  saveSet: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  addSet: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   backdrop: { flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.8)' },
   sheet: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: 24, gap: 18, backgroundColor: '#111113', borderWidth: 1, borderColor: '#454549', borderRadius: 28 },
   option: { minHeight: 56, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderColor: colors.line, gap: 12 },

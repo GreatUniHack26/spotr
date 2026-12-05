@@ -1,5 +1,5 @@
-export type Preferences = { onboarded: boolean; feedbackEnabled: boolean };
-export const defaultPreferences: Preferences = { onboarded: false, feedbackEnabled: true };
+export type Preferences = { onboarded: boolean; feedbackEnabled: boolean; weightUnit: 'kg' | 'lb' };
+export const defaultPreferences: Preferences = { onboarded: false, feedbackEnabled: true, weightUnit: 'kg' };
 
 export function parsePreferences(value: string | null): Preferences {
   try {
@@ -8,6 +8,7 @@ export function parsePreferences(value: string | null): Preferences {
     return {
       onboarded: 'onboarded' in saved && saved.onboarded === true,
       feedbackEnabled: !('feedbackEnabled' in saved) || saved.feedbackEnabled !== false,
+      weightUnit: 'weightUnit' in saved && saved.weightUnit === 'lb' ? 'lb' : 'kg',
     };
   } catch {
     return { ...defaultPreferences };

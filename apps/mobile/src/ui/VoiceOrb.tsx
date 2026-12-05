@@ -3,8 +3,8 @@ import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-nat
 import { colors } from './components';
 import { useVoiceMeter } from './useVoiceMeter';
 
-export function VoiceOrb({ active = false, busy = false, readLevel = () => 0 }: {
-  active?: boolean; busy?: boolean; readLevel?: () => number;
+export function VoiceOrb({ active = false, busy = false, readLevel = () => 0, compact = false }: {
+  active?: boolean; busy?: boolean; readLevel?: () => number; compact?: boolean;
 }) {
   const level = useVoiceMeter(active, readLevel);
   const [reducedMotion, setReducedMotion] = useState(true);
@@ -33,7 +33,7 @@ export function VoiceOrb({ active = false, busy = false, readLevel = () => 0 }: 
     return () => { clearInterval(timer); amplitude.stopAnimation(); };
   }, [active, amplitude, level, reducedMotion]);
   const scale = Animated.add(1, Animated.add(Animated.multiply(breath, 0.025), Animated.multiply(amplitude, 0.22)));
-  return <View style={styles.stage} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+  return <View style={[styles.stage, compact && { height: 228, transform: [{ scale: 0.82 }] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
     <Animated.View style={[styles.halo, { opacity: active ? 0.7 : 0.25, transform: [{ scale }] }]} />
     <Animated.View style={[styles.outerRing, { transform: [{ scale }] }]} />
     <Animated.View style={[styles.orb, { opacity: busy ? 0.7 : 1, transform: [{ scale }] }]}>
