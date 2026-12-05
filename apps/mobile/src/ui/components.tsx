@@ -1,5 +1,5 @@
-import { Link, router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Link, router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
@@ -55,19 +55,19 @@ export function Tabs({ active }: { active: 'workout' | 'activity' | 'settings' }
   const tabs = [{ key: 'workout', href: '/', label: 'Workout' }, { key: 'activity', href: '/activity', label: 'Activity' },
     { key: 'settings', href: '/settings', label: 'Settings' }] as const;
   const index = tabs.findIndex(tab => tab.key === active);
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (reducedMotion) { tabPosition.stopAnimation(); tabPosition.setValue(index); return; }
     const animation = Animated.spring(tabPosition, { toValue: index, speed: 20, bounciness: 3, useNativeDriver: true });
     animation.start();
     return () => animation.stop();
-  }, [index, reducedMotion, tabPosition]);
+  }, [index, reducedMotion, tabPosition]));
   return <Glass radius={32} style={s.tabBar}>
     <View style={s.tabTrack} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
       <Animated.View pointerEvents="none" style={[s.tabIndicator, { width: width / 3, opacity: width ? 1 : 0,
         transform: [{ translateX: Animated.multiply(tabPosition, width / 3) }] }]} />
       {tabs.map((tab, i) => <Link key={tab.key} href={tab.href} replace asChild>
         <Pressable accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: active === tab.key }}
-          style={({ pressed }) => [s.tab, pressed && { opacity: 0.65 }]}>
+          style={StyleSheet.flatten(s.tab)}>
           <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [
             { translateY: reducedMotion ? 0 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [0, -2, 0], extrapolate: 'clamp' }) },
             { scale: reducedMotion ? 1 : tabPosition.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [1, 1.08, 1], extrapolate: 'clamp' }) },
