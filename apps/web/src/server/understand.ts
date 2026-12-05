@@ -19,13 +19,13 @@ export const WorkoutContext = z.object({
 export type WorkoutContext = z.infer<typeof WorkoutContext>;
 
 const Action = z.object({
-  type: z.enum(['log', 'start', 'question', 'finish', 'undo', 'none']),
+  type: z.enum(['log', 'start', 'question', 'finish', 'undo', 'focus', 'none']),
   exercise: z.string().nullable(),
   reps: z.number().int().nullable(),
   weight: z.number().nullable(),
   unit: z.enum(['kg', 'lb']).nullable(),
   sets: z.number().int().nullable(),
-  question: z.enum(['sets_done', 'sets_left', 'last_set', 'next_exercise']).nullable(),
+  question: z.enum(['sets_done', 'sets_left', 'last_set', 'next_exercise', 'workout_summary']).nullable(),
 });
 export const Understood = z.object({ actions: z.array(Action).max(6) });
 export type Understood = z.infer<typeof Understood>;
@@ -37,7 +37,8 @@ The lifter talks naturally and is mid-conversation with you; much of what you he
 Actions:
 - log: a completed set. Fill exercise (or null for the active one), reps, weight (null if bodyweight or not said and not inferable), unit, sets (how many identical sets, 1 by default).
 - start: the user is moving to an exercise. exercise = its common name (e.g. "Tricep Pushdown", "Bench Press").
-- question: they ask about the workout. question = sets_done | sets_left | last_set | next_exercise, exercise if named.
+- question: they ask about the workout. question = sets_done | sets_left | last_set | next_exercise (exercise if named), or workout_summary for the whole workout so far ("what have I done", "what's my workout").
+- focus: they say what they're training today, usually answering "What are we training today?" (push, pull, legs, upper, chest and back...). exercise = the focus as a short title, e.g. "Pull". Recognition mishears these ("pool" is pull).
 - finish: they say the workout is over. undo: they want the last set removed.
 - none: chatter, or nothing to act on.
 Several actions are allowed (e.g. start an exercise and log a set). Never invent numbers that weren't said or implied by context.`;
