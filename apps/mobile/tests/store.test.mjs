@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { defaultExerciseCatalogue, finishWorkout, makeWorkoutCommands, metricsFor, nextPlanDay, parseCommand, parseHevyRoutinePage,
-  planConversation, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
+import { defaultExerciseCatalogue, editablePlan, finishWorkout, makeWorkoutCommands, metricsFor, nextPlanDay, parseCommand, parseHevyRoutinePage,
+  plannedReps, planConversation, routinePreset, savedPlans, savePlan, startPlanDay } from '@spotr/domain';
 import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
 import { activityRows } from '../src/ui/activity.ts';
@@ -236,6 +236,40 @@ function connect(file) {
   };
 }
 
+test('editing a saved routine changes future starts without rewriting completed sessions', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Full body', 'Failure'), randomUUID, 'manual');
+    const [original] = savedPlans(await store.listEvents());
+    const clock = { uuid: randomUUID, now: now(), timezone: 'UTC' };
+    await startPlanDay(store, await store.listEvents(), original.days[0], clock);
+    const commands = makeWorkoutCommands(store, { ...clock, now, timezone: () => 'UTC' });
+    const logged = await commitCommand(store, commands, { kind: 'log', metrics: { reps: 10 } }, 'manual', 'confirmed');
+    assert.equal(commands.project(logged).sets[0].record.set_type, 'failure');
+    await finishWorkout(store, logged, now(), 'manual');
+    const changed = editablePlan(original, defaultExerciseCatalogue);
+    changed.name = 'New routine name';
+    changed.days[0].exercises[0] = { ...changed.days[0].exercises[0], sets: 3, failure: false, reps: 8, maxReps: 12, restSeconds: 75 };
+    await savePlan(store, changed, randomUUID, 'manual', original);
+    const events = await store.listEvents();
+    const plans = savedPlans(events);
+    assert.equal(plans.length, 1);
+    const [updated] = plans;
+    assert.equal(updated.name, 'New routine name');
+    assert.equal(updated.days[0].routine_id, original.days[0].routine_id);
+    const oldStart = events.find(event => event.payload.operations?.some(op => op.op === 'workout.create'));
+    assert.equal(oldStart.payload.operations[0].routine_snapshot.blocks[0].restSeconds, 120);
+    assert.equal(plannedReps(oldStart.payload.operations[0].routine_snapshot.sets[0]), 'Failure');
+    await startPlanDay(store, events, updated.days[0], clock);
+    const projected = commands.project(await store.listEvents());
+    assert.equal(projected.activeBlock.restSeconds, 75);
+    assert.equal(plannedReps(projected.sets[0].record), '8–12');
+  } finally {
+    db.close();
+  }
+});
+
 test('creates a plan from chat, reopens SQLite, and starts separate workouts from its planned targets', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'spotr-plan-'));
   const path = join(directory, 'workout.db');
@@ -343,6 +377,27 @@ test('a concurrent workout start atomically rejects stale completion undo and fi
   } finally { db.close(); }
 });
 
+test('a failed routine edit write rolls back every day and preserves the prior version', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), randomUUID, 'manual');
+    const events = await store.listEvents();
+    const [original] = savedPlans(events);
+    const changed = editablePlan(original, defaultExerciseCatalogue);
+    changed.name = 'Changed';
+    const runAsync = db.runAsync;
+    let inserts = 0;
+    db.runAsync = (sql, params) => {
+      if (/INSERT INTO events\b/i.test(sql) && ++inserts === 2) throw new Error('Simulated write failure');
+      return runAsync(sql, params);
+    };
+    await assert.rejects(savePlan(store, changed, randomUUID, 'voice', original), /Simulated write failure/);
+    assert.deepEqual(await store.listEvents(), events);
+  } finally {
+    db.close();
+  }
+});
 test('applies the accepted migration, reopens durable data and replays correction, same again and undo', async () => {
   assert.equal(assets.migration, migration);
   const directory = await mkdtemp(join(tmpdir(), 'spotr-sqlite-'));

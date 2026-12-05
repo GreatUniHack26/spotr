@@ -240,7 +240,7 @@ export function compile(
       operations.push({ op: 'set.put', corrects_event_id: null, set: {
         id: planned?.id ?? env.uuid(), block_id: activeBlock.id,
         position: planned?.position ?? (state?.sets.at(-1)?.record.position ?? -1) + 1,
-        set_type: 'working', status: 'completed', targets: planned?.targets ?? [], actual: measurements(intent.metrics),
+        set_type: planned?.set_type ?? 'working', status: 'completed', targets: planned?.targets ?? [], actual: measurements(intent.metrics),
         review_state: env.review, performed_at: env.now, notes: '',
       } });
     } else {
@@ -258,6 +258,7 @@ export function compile(
           ...previous.record, id: planned?.id ?? env.uuid(),
           position: planned?.position ?? (state?.sets.at(-1)?.record.position ?? -1) + 1,
           targets: planned?.targets ?? [],
+          set_type: planned?.set_type ?? previous.record.set_type,
           performed_at: env.now, review_state: env.review,
         } });
       }

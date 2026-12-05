@@ -1,3 +1,5 @@
+import { routineEditReference, singleSetCount } from './planIntent.ts';
+
 export type Unit = 'kg' | 'lb';
 export type Exercise = {
   id: string;
@@ -97,6 +99,11 @@ export function parseCommand(
   return result && 'intent' in result ? result : null;
 }
 
+export function parseSpokenInteger(text: string): number | undefined {
+  const value = number(text.toLowerCase().trim().split(/\s+/));
+  return value !== null && Number.isSafeInteger(value) ? value : undefined;
+}
+
 const normalizeName = (name: string) => tokens(name).join(' ');
 const unorderedName = (name: string) => tokens(name).sort().join(' ');
 const withoutDefaultGrip = (name: string) => name.replace(/\s+[-–—]\s+Medium Grip$/i, '');
@@ -138,6 +145,7 @@ export function isWorkoutQuestion(text: string) {
 }
 
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
+const singleSetAddition = new RegExp(`^add ${singleSetCount} set of\\b`);
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
 const performedSetCount = /\b(?:did|finished|completed|performed|logged)(?: (?:the|my|our|last|final|remaining))*$/;
@@ -342,6 +350,11 @@ export function parseCommandResult(
   if (request === 'undo' || request === 'scratch that') return action({ kind: 'undo' });
   if (/^undo (?:last )?set$/.test(request)) return action({ kind: 'undo', target: 'set' });
   if (/^(?:undo|scratch|take that back|remove|delete)\b/.test(request)) return null;
+  const adding = /^add\b/.test(request);
+  if (adding && routineEditReference.test(transcript.text.trim())) return null;
+  const explicitSingleSet = singleSetAddition.test(request);
+  const setCountIndex = explicitSingleSet ? words.indexOf('add') + 1 : -1;
+  const addSet = adding && !explicitSingleSet;
   if (/^(?:(?:do|log|repeat) (?:the )?)?same(?: set)? again$|^repeat (?:that|the last set)$/.test(request)) {
     return action({ kind: 'same' });
   }
@@ -403,7 +416,7 @@ export function parseCommandResult(
   const quantities: { from: number; to: number; value: number; unit?: Unit; reps: boolean }[] = [];
   let ignoredMetadata = false;
   for (let from = 0; from < words.length; from++) {
-    if (named?.covered.has(from)) continue;
+    if (from === setCountIndex || named?.covered.has(from)) continue;
     if (!startsNumber(words[from])) continue;
     const before = words.slice(0, from).join(' ');
     if (words[from].startsWith('-') || /\b(?:minus|negative)(?: (?:about|around|roughly))?$/.test(before)) return unclear;
@@ -466,6 +479,12 @@ export function parseCommandResult(
   } else return null;
   const unitConfidence = first.unit ? { weightUnitConfidence: score(first.to, first.to + 1) } : {};
   if (correction) return { intent: { kind: 'correct', metrics }, confidence, ...unitConfidence, ...coverage };
+  if (addSet) {
+    const [left, right] = quantities;
+    if (!right || named?.options.length || !first.unit) return null;
+    const shape = normalizeRequest([...words.slice(0, left.from), '#', ...words.slice(left.to, right.from), '#', ...words.slice(right.to)].join(' '));
+    if (!/^add # (?:(?:reps? |repetitions? )?(?:at|with) # [a-z]+|[a-z]+ for #(?: reps?| repetitions?)?)$/.test(shape)) return null;
+  }
   if (named && named.options.length > 1) return { options: named.options };
   const exercise = named?.options[0];
   const qualifierConfidence = exercise && named?.covered.size
