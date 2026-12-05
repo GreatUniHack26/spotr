@@ -59,7 +59,7 @@ export default function Profile() {
       {summary.active && <View style={s.card}>
         <Text style={s.heading}>Workout in progress</Text>
         <Text style={s.muted}>{summary.active.sets.filter(item => item.record.status === 'completed').length} saved sets · not included in rankings yet</Text>
-        <Button secondary label="Continue workout" onPress={() => router.push('/')} />
+        <Button secondary label="Continue workout" onPress={() => router.push('/workout')} />
         {app.phase === 'recording' && <Button secondary label="Stop listening" onPress={() => { void app.stopVoice(); }} />}
         {!finishConfirm || finishConfirm !== summary.active.streamId ? <Button label="Finish workout" disabled={app.disabled} onPress={() => setFinishConfirm(summary.active!.streamId)} /> : <>
           <Text style={s.body}>Finish and save this workout to your history?</Text>
@@ -102,12 +102,17 @@ export default function Profile() {
       {section === 'history' && <>
       <Text style={s.heading} accessibilityRole="header">Previous workouts</Text>
       <View style={s.row}>{(['all', 'completed'] as const).map(value => <Pressable key={value} style={[styles.choice, filter === value && styles.selected]} accessibilityRole="button" accessibilityState={{ selected: filter === value }} onPress={() => { setFilter(value); setLimit(10); }}><Text style={[s.body, filter === value && { color: colors.ink }]}>{value === 'all' ? 'All' : 'Completed'}</Text></Pressable>)}</View>
-      {!history.length ? <View style={s.card}><Text style={s.heading}>No {filter === 'completed' ? 'completed ' : ''}workouts yet</Text><Text style={s.muted}>Finished workouts appear here with exercises, sets and volume.</Text><Button label={summary.active ? 'Continue workout' : 'Start a workout'} onPress={() => router.push('/')} /></View> : history.slice(0, limit).map(state =>
-        <Link key={state.streamId} href={{ pathname: '/workout-detail', params: { id: state.streamId } }} asChild><Pressable style={s.card} accessibilityRole="button" accessibilityLabel={`View ${state.workout.name}, ${new Date(state.workout.started_at).toLocaleDateString()}`}>
+      {!history.length ? <View style={s.card}><Text style={s.heading}>No {filter === 'completed' ? 'completed ' : ''}workouts yet</Text><Text style={s.muted}>Finished workouts appear here with exercises, sets and volume.</Text><Button label={summary.active ? 'Continue workout' : 'Start a workout'} onPress={() => router.push('/workout')} /></View> : history.slice(0, limit).map(state => {
+        const exercises = new Set(state.blocks.map(block => block.exercise_id)).size;
+        const sets = state.sets.filter(set => set.record.status === 'completed').length;
+        const names = [...new Set(state.blocks.map(block => block.exercise_name))].join(', ');
+        return <Link key={state.streamId} href={{ pathname: '/workout-detail', params: { id: state.streamId } }} asChild><Pressable style={s.card} accessibilityRole="button" accessibilityLabel={`View ${state.workout.name || 'Workout'}, ${new Date(state.workout.started_at).toLocaleString()}, ${names || 'no exercises'}, ${sets} ${sets === 1 ? 'set' : 'sets'}`}>
           <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>{state.workout.name || 'Workout'}</Text><Text style={s.muted}>›</Text></View>
           <Text style={s.muted}>{new Date(state.workout.started_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} · {state.workout.status === 'abandoned' ? 'Abandoned' : 'Completed'}</Text>
-          <Text style={s.caption}>{new Set(state.blocks.map(block => block.exercise_id)).size} exercises · {state.sets.filter(set => set.record.status === 'completed').length} sets · {weight(workoutVolumeKg(state))} volume</Text>
-        </Pressable></Link>)}
+          {!!names && <Text style={s.muted}>{names}</Text>}
+          <Text style={s.caption}>{exercises} {exercises === 1 ? 'exercise' : 'exercises'} · {sets} {sets === 1 ? 'set' : 'sets'} · {weight(workoutVolumeKg(state))} volume</Text>
+        </Pressable></Link>;
+      })}
       {history.length > limit && <Button secondary label="Load more workouts" onPress={() => setLimit(value => value + 10)} />}
       </>}
     </>}
