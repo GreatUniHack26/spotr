@@ -2,6 +2,8 @@ import { coachRequest, defaultExerciseCatalogue, isWorkoutQuestion, parseCommand
   type Block, type CoachHistory, type Exercise, type PlanDraft, type Unit } from '@spotr/domain';
 
 export const commandDiscarded = 'Command discarded.';
+/** Spoken when a workout starts empty; the answer picks the plan day. */
+export const greeting = 'Hey, what are we training today?';
 
 export function workoutConversation(
   text: string, draft: PlanDraft | null, active: Block | undefined, focus: Exercise | undefined, history: CoachHistory, unit: Unit,

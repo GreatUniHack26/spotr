@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { decideTranscript, parseCommand } from '@spotr/domain';
+import { createConversation } from '../src/voice/conversation.ts';
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -106,6 +107,28 @@ test('only final, wake-gated commands are emitted, using the same tolerant match
   assert.deepEqual(shown, commands);
 });
 
+test('iOS hands-free leaves music alone while listening, takes the AirPods mic and keeps a reply window across recognition restarts', async t => {
+  const conversation = createConversation(() => {});
+  const keyterms = ['hey spotr', 'bench press', 'four'];
+  const { commands } = await start(t, { keyterms, conversation: {
+    acceptSpeech: () => true,
+    command: result => conversation.final(result, 'hey spotr'),
+  } });
+  assert.equal(calls.started[0].iosVoiceProcessingEnabled, false);
+  assert.equal(calls.started[0].iosCategory.mode, 'default');
+  assert.ok(calls.started[0].iosCategory.categoryOptions.includes('allowBluetooth'));
+  assert.ok(!calls.started[0].iosCategory.categoryOptions.includes('duckOthers'));
+  assert.deepEqual(calls.started[0].contextualStrings, keyterms);
+  say('hey spot her log six reps');
+  conversation.expectReply(); // Spotr asked a follow-up question.
+  emit('end');
+  t.mock.timers.tick(1);
+  say('same again');
+  say('stop listening');
+  say('log seven reps');
+  assert.deepEqual(commands, ['log six reps', 'same again']);
+});
+
 test('a configurable wake-only utterance arms only the next command and expires', async t => {
   const { commands } = await start(t, { wakePhrase: 'hey coach' });
   say('hey spotr bench eight');
@@ -126,6 +149,40 @@ test('iOS local confidence endpoints are unknown, while meaningful segment confi
   say('hey spotr log 7 reps', true, 300, 0.99);
   assert.deepEqual(results.map(result => result.words[1].confidence), [null, null, 99]);
   assert.deepEqual(results.map(result => decideTranscript(parseCommand(result, []), result)), ['beep', 'confirm', 'beep']);
+});
+
+test('a partial that is already a whole command finalizes after a short pause', async t => {
+  await start(t, { conversation: {
+    acceptSpeech: () => true,
+    command: result => result,
+    isComplete: text => /for \d+$/.test(text),
+  } });
+  say('hey spotr bench 80', false);
+  t.mock.timers.tick(400);
+  assert.equal(calls.stopped, 0);
+  say('hey spotr bench 80 for 8', false);
+  t.mock.timers.tick(399);
+  assert.equal(calls.stopped, 0);
+  t.mock.timers.tick(1);
+  assert.equal(calls.stopped, 1);
+});
+
+test('listening survives iOS taking the mic (Siri closing) and only gives up on a permanent error', async t => {
+  const { ended } = await start(t);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    emit('error', { error: attempt % 2 ? 'aborted' : 'audio-capture' });
+    emit('end');
+    t.mock.timers.tick(3000);
+  }
+  assert.equal(calls.started.length, 9);
+  assert.equal(ended(), 0);
+  emit('start');
+  emit('error', { error: 'not-allowed' });
+  emit('end');
+  t.mock.timers.tick(3000);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(calls.started.length, 9);
+  assert.equal(ended(), 1);
 });
 
 test('silence finalizes the current utterance and end restarts without closing the session', async t => {
@@ -202,4 +259,49 @@ test('an interruption disarms the pending wake phrase and stop aborts capture on
 test('the non-iOS implementation reports unavailable', async () => {
   const recognizer = createUnavailable({ onCommand() { assert.fail(); } });
   assert.equal(await recognizer.start({ saveAudio: false, onTranscript() {} }), null);
+});
+
+test("an utterance that starts while Spotr talks is dropped even when its final lands after", async t => {
+  let talking = true;
+  const { commands } = await start(t, { conversation: {
+    acceptSpeech: () => !talking,
+    command: result => result,
+  } });
+  say('hey what are we training', false);
+  talking = false;
+  say('hey what are we training today');
+  say('push');
+  assert.deepEqual(commands, ['push']);
+});
+
+test('iOS 18 segmented mode never restarts the mic between sentences and acts after a short pause', async t => {
+  const { commands } = await start(t, { segmentedFinals: true, conversation: {
+    acceptSpeech: () => true,
+    command: result => result,
+    isComplete: text => /for \d+$/.test(text),
+  } });
+  say('hey spotr bench 80 for 8', false);
+  t.mock.timers.tick(400);
+  assert.deepEqual(commands, ['hey spotr bench 80 for 8']);
+  say('hey spotr bench 80 for 8');                // the recognizer's own final for the same words
+  assert.deepEqual(commands, ['hey spotr bench 80 for 8'], 'not handled twice');
+  say('same again', false);
+  t.mock.timers.tick(900);
+  say('same again');
+  assert.deepEqual(commands, ['hey spotr bench 80 for 8', 'same again']);
+  assert.equal(calls.stopped, 0, 'the mic is never stopped');
+  assert.equal(calls.started.length, 1, 'and never restarted');
+});
+
+test('segmented mode keeps the words said after an overlap with Spotr', async t => {
+  let talking = true;
+  const { commands } = await start(t, { segmentedFinals: true, conversation: {
+    acceptSpeech: () => !talking,
+    command: result => result,
+    stripEcho: text => text.replace(/^hey what are we training today\s*/i, ''),
+  } });
+  say('hey what are we training', false);
+  talking = false;
+  say("hey what are we training today we're doing push");
+  assert.deepEqual(commands, ["we're doing push"]);
 });

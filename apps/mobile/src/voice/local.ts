@@ -15,7 +15,7 @@ export async function hasLocalRecognition() {
 }
 
 export const localRecognizer: SpeechRecognizer = {
-  async start({ saveAudio, onTranscript, onEnd }): Promise<Capture | null> {
+  async start({ saveAudio, keyterms, onTranscript, onEnd }): Promise<Capture | null> {
     const native = await loadNative();
     if (!native?.supportsOnDeviceRecognition() || !native.isRecognitionAvailable()) return null;
     const permission = await native.requestPermissionsAsync();
@@ -50,8 +50,10 @@ export const localRecognizer: SpeechRecognizer = {
     try {
       native.start({
         lang: 'en-US', interimResults: true, maxAlternatives: 1, requiresOnDeviceRecognition: true,
+        contextualStrings: keyterms,
+        iosVoiceProcessingEnabled: true,
         recordingOptions: { persist: saveAudio && native.supportsRecording() },
-        iosCategory: { category: 'playAndRecord', categoryOptions: ['defaultToSpeaker', 'allowBluetooth', 'mixWithOthers'] },
+        iosCategory: { category: 'playAndRecord', mode: 'voiceChat', categoryOptions: ['defaultToSpeaker', 'allowBluetooth', 'mixWithOthers'] },
       });
     } catch (error) {
       listeners.forEach(listener => listener.remove());

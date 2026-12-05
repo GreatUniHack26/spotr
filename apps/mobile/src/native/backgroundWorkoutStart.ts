@@ -19,7 +19,13 @@ export async function startBackgroundWorkout({
   const activity = workoutActivity(workout, isRecording() ? 'Listening' : 'Connecting', weightUnit);
   if (!activity || !await prepare(activity)) { await complete(false); return; }
   const wasRecording = isRecording();
-  if (!wasRecording) await startRecording();
-  const recording = isRecording();
-  if (!await complete(recording) && recording && !wasRecording) await stopRecording();
+  let authorized = false;
+  try {
+    if (!wasRecording) await startRecording();
+    const recording = isRecording();
+    const accepted = await complete(recording);
+    authorized = recording && accepted;
+  } finally {
+    if (!wasRecording && !authorized) await stopRecording();
+  }
 }

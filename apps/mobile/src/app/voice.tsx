@@ -64,7 +64,8 @@ function VoiceControls({ app, preferences }: {
     if (router.canGoBack()) router.back();
     else router.replace('/');
   }
-  const status = recording ? 'Listening' : starting ? 'Connecting' : processing ? 'Processing' : 'Microphone off';
+  const status = recording ? app.cloudWakeListening ? 'Cloud listening · mic streaming' : app.conversationActive ? 'Conversation active' : 'Listening'
+    : starting ? app.cloudWakeListening ? 'Connecting to cloud voice' : 'Connecting' : processing ? 'Processing' : 'Microphone off';
   return <SafeAreaView style={s.page}>
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
@@ -88,7 +89,8 @@ function VoiceControls({ app, preferences }: {
         {!!app.pending ? <Glass style={styles.confirm}>
           <Text style={s.body}>{app.pending}</Text>
           <Text style={s.caption}>{recording && app.handsFree
-            ? `Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”, or type yes or no.`
+            ? app.conversationActive ? 'Say “confirm” or “discard”, or type yes or no.'
+              : `Say “${app.wakePhrase} confirm” or “${app.wakePhrase} discard”, or type yes or no.`
             : 'Type yes or no, or use the buttons.'}</Text>
           <View style={styles.actions} onPointerDown={preserveComposerFocus}><View style={{ flex: 1 }}><Button label="Confirm" disabled={processing} onPress={() => { void app.accept(); }} /></View><View style={{ flex: 1 }}><Button label="Discard" secondary disabled={processing} onPress={app.cancel} /></View></View>
         </Glass> : <View style={styles.response}>

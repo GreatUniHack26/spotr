@@ -6,15 +6,17 @@ import { extname, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { defaultCloudVoiceId, isCloudVoiceId } from '@spotr/domain';
+import { createVoiceHandler } from '../../../services/voice-proxy/handler.mjs';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const port = Number(process.env.PORT || 4173);
 const host = process.env.HOST || '127.0.0.1';
 const key = process.env.ELEVENLABS_API_KEY;
 const token = process.env.VOICE_TESTER_TOKEN;
-const voice = process.env.ELEVENLABS_VOICE_ID;
 const zeroRetention = process.env.ELEVENLABS_ZERO_RETENTION !== 'false';
 const configured = Boolean(key?.trim() && token && token.length >= 24);
+const productionVoice = createVoiceHandler({ env: process.env, defaultCloudVoiceId, isCloudVoiceId });
 const requestedLimit = Number(process.env.VOICE_TESTER_DAILY_LIMIT);
 const dailyLimit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? requestedLimit : 100;
 const dayMs = 86_400_000;
@@ -55,7 +57,6 @@ async function proxy(request, response, type) {
   if (!hasAccess(request)) return response.writeHead(401).end();
   const mint = type === 'realtime-token';
   const transcribing = type === 'transcribe';
-  if (!mint && !transcribing && (!voice || !/^[\w-]+$/.test(voice))) return voiceStatus(response, false);
   const bytes = mint ? null : await readBody(request, transcribing ? 3_000_000 : 4096);
   if (!mint && !bytes?.length) return response.writeHead(400).end();
   let body;
@@ -76,9 +77,10 @@ async function proxy(request, response, type) {
     body.set('timestamps_granularity', 'word');
     body.set('file', new Blob([bytes], { type: mime }), `command.${extensions[mime]}`);
   } else {
-    let text;
-    try { ({ text } = JSON.parse(bytes.toString())); } catch { return response.writeHead(400).end(); }
-    if (typeof text !== 'string' || !text.trim() || text.length > 300) return response.writeHead(400).end();
+    let text, voiceId;
+    try { ({ text, voiceId } = JSON.parse(bytes.toString())); } catch { return response.writeHead(400).end(); }
+    if (typeof text !== 'string' || !text.trim() || text.length > 300 || (voiceId != null && !isCloudVoiceId(voiceId))) return response.writeHead(400).end();
+    const voice = voiceId ?? defaultCloudVoiceId;
     path = `/text-to-speech/${voice}/stream?enable_logging=${!zeroRetention}`;
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify({ text, model_id: 'eleven_flash_v2_5' });
@@ -113,6 +115,19 @@ const server = createServer(async (request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   try {
     const url = new URL(request.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/voice/')) {
+      const origin = request.headers.origin;
+      const base = origin && new URL(origin).host === request.headers.host ? origin : `http://${request.headers.host ?? 'localhost'}`;
+      const incoming = new Request(new URL(url.pathname + url.search, base), {
+        method: request.method, headers: request.headers,
+        ...(request.method === 'POST' ? { body: Readable.toWeb(request), duplex: 'half' } : {}),
+      });
+      const result = await productionVoice(incoming);
+      response.writeHead(result.status, Object.fromEntries(result.headers));
+      if (result.body) await pipeline(Readable.fromWeb(result.body), response);
+      else response.end();
+      return;
+    }
     if (['GET', 'HEAD'].includes(request.method) && url.pathname === '/voice/status') {
       return voiceStatus(response, configured);
     }

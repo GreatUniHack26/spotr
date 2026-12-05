@@ -12,6 +12,11 @@ export async function duckAudio(kind: 'clip' | 'speech', isListening: () => bool
     if (native) {
       const current = native.getAudioSessionCategoryAndOptionsIOS();
       const recordingCategory = current.category === 'playAndRecord';
+      // Changing the session's options while recording interrupts the mic (seen on device every
+      // time Spotr spoke, and again when it un-ducked as the phone locked). Locked, iOS won't let
+      // the mic restart, so listening died. While listening, Spotr speaks over the music and
+      // never touches the session.
+      if (recordingCategory) return () => {};
       native.setCategoryIOS({
         category: recordingCategory ? current.category : 'playback',
         mode: recordingCategory ? current.mode : 'default',

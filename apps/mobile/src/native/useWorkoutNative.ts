@@ -1,3 +1,4 @@
+import { voiceLog } from '../voice/debugLog';
 import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -15,6 +16,12 @@ export type WorkoutNativeOptions = {
   listeningSessionStarted: boolean;
   shortcutReady: boolean;
   shortcutBlockedByActivation: boolean;
+  /** Spotr takes speech without the wake phrase right now (it's awake). */
+  conversationActive?: boolean;
+  /** False while the mic is down and retrying. */
+  micUp?: boolean;
+  /** True while the user switches workouts by voice: listening carries on into the new one. */
+  switchingWorkout?(): boolean;
   onStartWorkoutIntent(): void | Promise<void>;
   onBackgroundWorkoutIntent?(
     prepare: (activity: ActivityData) => Promise<boolean>,
@@ -45,17 +52,27 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
   useEffect(() => { current.current = options; });
   const active = options.state?.workout.status === 'active' && !options.state.archived ? options.state.streamId : undefined;
   const activeListening = options.listeningSessionStarted && options.phase !== 'idle';
-  const listening = options.phase === 'recording' ? 'Listening' : options.phase === 'starting' ? 'Connecting' : 'Processing';
-  const data = JSON.stringify(activeListening ? workoutActivity(options.state, listening, options.weightUnit) : null);
+  // On the lock screen: "Listening" while Spotr is awake, "Say Spotter" while it waits for the wake word.
+  const listening = options.phase === 'recording'
+    ? options.micUp === false ? 'Mic paused – open Spotr' : options.conversationActive ? 'Listening' : 'Say “Spotter”'
+    : options.phase === 'starting' ? 'Connecting'
+    : activeListening ? 'Processing' : 'Paused';
+  // The Live Activity stays for the whole workout, not just while the mic is on: if listening
+  // drops (a call, Siri, a lost route) the workout is still on the lock screen, marked Paused.
+  const data = JSON.stringify(activeListening || active ? workoutActivity(options.state, listening, options.weightUnit) : null);
 
   useEffect(() => {
-    const listener = native?.addListener('onAudioPlaybackInterrupted', () => current.current.stopFeedback());
+    const listener = native?.addListener('onAudioPlaybackInterrupted', () => {
+      voiceLog('audioInterrupted');
+      current.current.stopFeedback();
+    });
     return () => listener?.remove();
   }, []);
 
   useEffect(() => {
     if (!native) return;
     const listener = AppState.addEventListener('change', status => {
+      voiceLog('appState', { status, phase: current.current.phase, listening: current.current.listeningSessionStarted });
       setForeground(status === 'active');
       const { phase, state, listeningSessionStarted, stopListening } = current.current;
       const hasWorkout = state?.workout.status === 'active' && !state.archived;
@@ -70,7 +87,7 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
     if (!native) return;
     const previous = previousActiveSession.current;
     previousActiveSession.current = activeListening ? active : undefined;
-    if (previous && previous !== active && activeListening) {
+    if (previous && previous !== active && activeListening && !current.current.switchingWorkout?.()) {
       void Promise.resolve(current.current.stopListening()).catch(() => {});
     }
   }, [active, activeListening]);

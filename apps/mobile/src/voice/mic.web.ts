@@ -13,7 +13,9 @@ export const microphone: PcmInput = {
       return context.close().catch(() => {});
     };
     try {
-      const mic = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } })
+      const mic = navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      })
         .then(value => { stream = value; return value; });
       const [audio] = await Promise.all([mic, context.resume()]);
       await context.audioWorklet.addModule('/voice-pcm-worklet.js');

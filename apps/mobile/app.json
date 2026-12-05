@@ -12,7 +12,12 @@
       "bundleIdentifier": "com.sportter.com",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Spotr does not access your photo library.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleSpokenName": "Spotter",
+        "INAlternativeAppNames": [
+          { "INAlternativeAppName": "Spotter", "INAlternativeAppNamePronunciationHint": "spotter" },
+          { "INAlternativeAppName": "Spottr", "INAlternativeAppNamePronunciationHint": "spotter" }
+        ]
       }
     },
     "android": {

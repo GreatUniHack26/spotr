@@ -57,7 +57,7 @@ test('matches nearby wake-word pronunciations without accepting unrelated words'
     assert.equal(afterWakePhrase({ text: `Hey, ${name}! sixty kilos for eight` }, defaultWakePhrase)?.text,
       'sixty kilos for eight', name);
   }
-  for (const name of ['speaker', 'spider', 'sports', 'spot', 'sporter', 'coach', 'spoders']) {
+  for (const name of ['speaker', 'spider', 'sports', 'spot', 'coach', 'spoders']) {
     assert.equal(afterWakePhrase({ text: `Hey ${name}, sixty kilos for eight` }, defaultWakePhrase), null, name);
   }
   assert.equal(afterWakePhrase({ text: 'Okay Spoder, scratch that' }, defaultWakePhrase), null);
@@ -185,8 +185,10 @@ test('on-device confidence fallback does not apply to ElevenLabs', () => {
 test('prioritizes the configured wake word and current exercise within the provider keyterm limits', () => {
   const active = { id: 'active', name: 'Smith Machine Bench Press', aliases: [] };
   const bench = { id: 'bench', name: 'Barbell Bench Press', aliases: ['bench press', 'BENCH PRESS'] };
-  assert.deepEqual(realtimeKeyterms('Hey Coach!', [bench, active], active.id),
-    ['hey coach', 'coach', 'Smith Machine Bench Press', 'bench press', 'Barbell Bench Press']);
+  const hinted = realtimeKeyterms('Hey Coach!', [bench, active], active.id);
+  assert.deepEqual(hinted.slice(0, 3), ['hey coach', 'coach', 'Smith Machine Bench Press']);
+  assert.deepEqual(hinted.slice(-2), ['bench press', 'Barbell Bench Press']);
+  assert.ok(['reps', 'kilos', 'four', 'sixty'].every(term => hinted.includes(term)));
   const names = Array.from({ length: 120 }, (_, i) => `e${i}`);
   const terms = realtimeKeyterms('spotr', [{ ...bench, aliases: names }]);
   assert.equal(terms[0], 'spotr');

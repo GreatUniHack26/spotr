@@ -4,6 +4,7 @@ import { decide, decideTranscript, parseCommand } from '@spotr/domain';
 import { createLocalContinuousRecognizer } from '../src/voice/local-continuous.web.ts';
 import { localRecognizer, localSpeechTranscript } from '../src/voice/local.web.ts';
 import { afterWakePhrase } from '../src/voice/wake.ts';
+import { createConversation } from '../src/voice/conversation.ts';
 
 test('web hands-free asks for local recognition and only dispatches finalized wake-gated commands', async t => {
   let instance;
@@ -54,6 +55,49 @@ test('web hands-free does not start browser-managed cloud speech when a local mo
   t.after(() => { delete globalThis.SpeechRecognition; });
   const adapter = createLocalContinuousRecognizer({ onCommand() {} });
   assert.equal(await adapter.start({ saveAudio: false, onTranscript() {} }), null);
+});
+
+test('web hands-free ignores speech while Spotr talks and stays in the conversation after a command', async t => {
+  let recognition;
+  class Recognition {
+    static async available() { return 'available'; }
+    processLocally = false;
+    constructor() { recognition = this; }
+    start() { queueMicrotask(() => this.onstart()); }
+    abort() { this.onend(); }
+  }
+  Object.defineProperty(globalThis, 'SpeechRecognition', { value: Recognition, configurable: true });
+  t.after(() => { delete globalThis.SpeechRecognition; });
+  const conversation = createConversation(() => {});
+  let prompt;
+  const commands = [];
+  const capture = await createLocalContinuousRecognizer({
+    conversation: {
+      // Mirrors the controller: nothing is accepted while Spotr is speaking.
+      acceptSpeech() { return !prompt; },
+      command: result => conversation.final(result, 'hey spotr'),
+    },
+    onCommand: result => commands.push(result.text),
+  }).start({ saveAudio: false, onTranscript() {} });
+  assert.ok(capture);
+  assert.equal(recognition.interimResults, true);
+  t.after(() => { conversation.close(); return capture.stop(); });
+  const say = (transcript, isFinal = true) => recognition.onresult({
+    resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal })],
+  });
+  say('hey spotter log six reps');
+  assert.deepEqual(commands, ['log six reps']);
+  prompt = 'How many reps?';
+  conversation.expectReply();
+  say('how many reps');
+  say('ten');
+  assert.deepEqual(commands, ['log six reps'], 'its own voice and speech over it are ignored');
+  prompt = undefined;
+  say('ten', false);
+  assert.deepEqual(commands, ['log six reps'], 'interim results never dispatch');
+  say('ten');
+  say('and again');
+  assert.deepEqual(commands, ['log six reps', 'ten', 'and again'], 'the conversation stays open after a command');
 });
 
 test('browser confidence placeholders use parser-only logging without bypassing ambiguity checks', () => {

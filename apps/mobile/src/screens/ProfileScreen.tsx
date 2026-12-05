@@ -61,7 +61,7 @@ export default function ProfileScreen() {
         <Text style={s.heading}>Workout in progress</Text>
         <Text style={s.muted}>{summary.active.sets.filter(item => item.record.status === 'completed').length} saved sets · not included in rankings yet</Text>
         <Button secondary label="Continue workout" onPress={() => router.push('/workout')} />
-        {app.phase === 'recording' && <Button secondary label="Stop listening" onPress={() => { void app.stopVoice(); }} />}
+        {app.phase === 'recording' && <Button secondary label={app.cloudWakeListening ? 'Stop cloud listening' : 'Stop listening'} onPress={() => { void app.stopVoice(); }} />}
         {!finishConfirm || finishConfirm !== summary.active.streamId ? <Button label="Finish workout" disabled={app.disabled} onPress={() => setFinishConfirm(summary.active!.streamId)} /> : <>
           <Text style={s.body}>Finish and save this workout to your history?</Text>
           <Button label="Save finished workout" disabled={app.disabled} onPress={() => { void app.finishWorkout(finishConfirm).then(saved => { if (saved) { setFinishConfirm(null); setFinishError(''); } else setFinishError('Could not finish workout. Try again.'); }); }} />

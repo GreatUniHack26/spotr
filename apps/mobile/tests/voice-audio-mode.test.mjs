@@ -13,6 +13,7 @@ registerHooks({
     const sources = {
       'spotr-audio-mode:react-native': `
         export const Platform = { OS: 'android' };
+        export const AppState = { currentState: 'active' };
         export const TurboModuleRegistry = { get: () => null };
       `,
       'spotr-audio-mode:expo-audio': `

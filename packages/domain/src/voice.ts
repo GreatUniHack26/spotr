@@ -28,6 +28,7 @@ export type Parsed = {
   partialConfidence?: true;
   inferredCorrection?: true;
   exerciseNeedsConfirmation?: true;
+  speechRepair?: true;
 };
 type AmbiguousExercise = { options: readonly Exercise[] };
 type OneSetRequired = { multipleSets: true };
@@ -89,8 +90,34 @@ function readNumber(words: readonly string[], from: number, covered?: ReadonlySe
   return candidate;
 }
 
-function startsNumber(word: string) {
-  return /^-?(?:\d|\.\d)/.test(word) || small.includes(word) || tens.includes(word);
+export function normalizeSpokenNumbers(text: string): string[] {
+  const spoken = tokens(text);
+  const result: string[] = [];
+  for (let i = 0; i < spoken.length;) {
+    const quantity = readNumber(spoken, i);
+    result.push(quantity ? String(quantity.value) : spoken[i]);
+    i = quantity?.to ?? i + 1;
+  }
+  return result;
+}
+
+function startsNumber(word: string | undefined) {
+  return word !== undefined && (/^-?(?:\d|\.\d)/.test(word) || small.includes(word) || tens.includes(word));
+}
+
+function repairSpeech(words: string[]) {
+  const labels = words.map((word, i) => {
+    if (!startsNumber(words[i - 1])) return word;
+    if (/^keylows?$/.test(word)) return 'kilos';
+    if (/^(?:wraps|traps|raps|reps?)$/.test(word) && (!words[i + 1] || /^(?:at|with|on|please|now)$/.test(words[i + 1]))) return 'reps';
+    return word;
+  });
+  return labels.map((word, i) => {
+    if (word === 'four' && Object.hasOwn(unitNames, labels[i - 1]) && startsNumber(labels[i + 1])) return 'for';
+    if (word === 'for' && /^(?:log|record|did|for|at|with|was)$/.test(labels[i - 1]) &&
+      (Object.hasOwn(unitNames, labels[i + 1]) || /^(?:rep|reps)$/.test(labels[i + 1]))) return 'four';
+    return word;
+  });
 }
 export function parseCommand(
   transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg', previous?: Metrics,
@@ -216,9 +243,9 @@ function inferCorrection(value: number, previous: Metrics | undefined): 'reps' |
 export function parseCommandResult(
   transcript: Transcript, catalogue: readonly Exercise[], defaultUnit: Unit = 'kg', previous?: Metrics,
 ): Parsed | AmbiguousExercise | OneSetRequired | null {
-  const words = tokens(transcript.text);
-  const text = words.join(' ');
-  const request = normalizeRequest(text);
+  const original = tokens(transcript.text);
+  const words = transcript.recognition || transcript.confidenceSource ? repairSpeech(original) : original;
+  const request = normalizeRequest(words.join(' '));
   const logClauses = transcript.text.split(/(?<=[.!?;,])\s+|(?=\bbut\s+)/i);
   const logClause = logClauses.find(clause => /^log\b/.test(clauseRequest(tokens(clause).join(' '))));
   const equipmentNote = (clause: string): [number, number] | undefined => {
@@ -242,7 +269,7 @@ export function parseCommandResult(
   };
   const parseWithClauses = (retain: (clause: string) => [number, number] | undefined) => {
     const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence })));
-    const aligned = scored?.map(word => word.text).join(' ') === text ? scored : undefined;
+    const aligned = scored?.map(word => word.text).join(' ') === original.join(' ') ? scored : undefined;
     let from = 0;
     const retained: string[] = [];
     const retainedWords = [];
@@ -322,8 +349,9 @@ export function parseCommandResult(
     return parseWithClauses(clause => nonLogRanges.get(clause)) ?? (logClause ? { multipleSets: true } : null);
   }
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
-  const aligned = scored.map(word => word.text).join(' ') === text;
-  const coverage: Pick<Parsed, 'partialConfidence'> = {};
+  const aligned = scored.map(word => word.text).join(' ') === original.join(' ');
+  const coverage: Pick<Parsed, 'partialConfidence' | 'speechRepair'> = {};
+  if (words.some((word, i) => word !== original[i])) coverage.speechRepair = true;
   const score = (start: number, end: number) => {
     if (!aligned) return null;
     const scores = scored.slice(start, end).map(word => word.confidence);
@@ -344,7 +372,7 @@ export function parseCommandResult(
   const preface = warmupPreface.exec(transcript.text)?.[0];
   const unclear: OneSetRequired | null = mentionsWarmup ? { multipleSets: true } : null;
   if (mentionsWarmup && (warmups.length !== 1 || (!preface && !warmupAside.test(request)))) return unclear;
-  const command = preface ? normalizeRequest(tokens(transcript.text.slice(preface.length)).join(' ')) : request;
+  const command = preface ? normalizeRequest(words.slice(tokens(preface).length).join(' ')) : request;
   const correctionCommand = command.replace(correctionFillers, '');
   if (/ \bactually\b/.test(correctionCommand)) return { multipleSets: true };
   if (request === 'undo' || request === 'scratch that') return action({ kind: 'undo' });
@@ -545,7 +573,7 @@ export function decideTranscript(parsed: Parsed, transcript: Transcript, previou
 }
 
 function needsReview(parsed: Parsed, previous: Metrics | undefined, config: ConfidenceConfig): boolean {
-  if (parsed.inferredCorrection || parsed.exerciseNeedsConfirmation) return true;
+  if (parsed.inferredCorrection || parsed.exerciseNeedsConfirmation || parsed.speechRepair) return true;
   const metrics = 'metrics' in parsed.intent ? parsed.intent.metrics : {};
   const kg = (weight: Weight) => weight.value * (weight.unit === 'lb' ? 0.45359237 : 1);
   if (metrics.weight) {

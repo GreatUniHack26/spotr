@@ -13,15 +13,13 @@ test('typed input is labeled without showing unknown STT scores; voice still sho
   assert.equal(confidenceLabel('voice', { weight: null, reps: 93.5 }), ' · weight: unknown · reps: 94%');
 });
 
-test('optional cloud voice identifies the missing configuration before recording', () => {
+test('cloud voice handles deployment status without requiring a tester token', () => {
   const endpoint = 'https://spotr.example';
-  assert.match(cloudVoiceIssue('', '', null), /No voice service URL/);
-  assert.match(cloudVoiceIssue(endpoint, '', 'ready'), /Enter the tester access token/);
-  assert.match(cloudVoiceIssue(endpoint, '', 'not-configured'), /server API key.*token is also required/);
-  assert.match(cloudVoiceIssue(endpoint, 'tester', 'not-configured'), /server API key/);
-  assert.match(cloudVoiceIssue(endpoint, 'tester', 'unavailable'), /Cannot reach/);
-  assert.match(cloudVoiceIssue(endpoint, 'tester', null), /Checking/);
-  assert.equal(cloudVoiceIssue(endpoint, 'tester', 'ready'), null);
+  assert.match(cloudVoiceIssue('', null), /No voice service URL/);
+  assert.match(cloudVoiceIssue(endpoint, 'not-configured'), /not configured/);
+  assert.match(cloudVoiceIssue(endpoint, 'unavailable'), /Cannot reach/);
+  assert.match(cloudVoiceIssue(endpoint, null), /Checking/);
+  assert.equal(cloudVoiceIssue(endpoint, 'ready'), null);
 });
 
 test('retains high-confidence local results and does not send audio without opt-in', async () => {

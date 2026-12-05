@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { cloudVoices, defaultCloudVoiceId } from '@spotr/domain';
 
 const server = fileURLToPath(new URL('../scripts/serve-pwa.mjs', import.meta.url));
 
@@ -46,6 +47,21 @@ test('configured voice requests still need authorization', async () => {
   });
 });
 
+test('same-origin production adapter preserves the Scribe keyterms query', async () => {
+  const stub = `globalThis.fetch = async (url, { body }) => url === 'https://redis.example.test'
+    ? Response.json({ result: 1 })
+    : Response.json({ keyterms: body.getAll('keyterms'), audio: await body.get('file').text() })`;
+  await withProxy('not-a-real-provider-key', async origin => {
+    const response = await fetch(`${origin}/api/voice/transcribe?keyterms=bench+press&keyterms=eight`, {
+      method: 'POST', body: 'test audio',
+      headers: { 'X-Spotr-Device-Id': '26cfcee2-7ad3-49da-84a1-23b08f320fa3', 'Content-Type': 'audio/wav' },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { keyterms: ['bench press', 'eight'], audio: 'test audio' });
+  }, { args: ['--import', `data:text/javascript,${encodeURIComponent(stub)}`],
+    env: { VOICE_REDIS_REST_URL: 'https://redis.example.test', VOICE_REDIS_REST_TOKEN: 'test-redis-token' } });
+});
+
 test('only requests forwarded to the provider count toward the shared tester cap', async () => {
   const stub = 'globalThis.fetch = async () => new Response("{}")';
   await withProxy('not-a-real-provider-key', async origin => {
@@ -80,6 +96,27 @@ test('provider logging is off by default and enabled only by an explicit false z
       }
     }, { args, env: { ELEVENLABS_ZERO_RETENTION: setting, ELEVENLABS_VOICE_ID: 'test-voice', VOICE_TESTER_DAILY_LIMIT: '100' } });
   }
+});
+
+test('synthesis defaults to Jessica and forwards only allowlisted voice selections', async () => {
+  const stub = 'globalThis.fetch = async (url, { body }) => Response.json({ path: new URL(url).pathname, model: JSON.parse(body).model_id })';
+  await withProxy('not-a-real-provider-key', async origin => {
+    async function speak(voiceId) {
+      return fetch(`${origin}/voice/speak`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer example-test-token-no-network', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Nice work.', voiceId }),
+      });
+    }
+    assert.equal((await speak('not-allowed')).status, 400);
+    for (const voiceId of [undefined, ...cloudVoices.map(voice => voice.id)]) {
+      const response = await speak(voiceId);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        path: `/v1/text-to-speech/${voiceId ?? defaultCloudVoiceId}/stream`, model: 'eleven_flash_v2_5',
+      });
+    }
+  }, { args: ['--import', `data:text/javascript,${encodeURIComponent(stub)}`] });
 });
 
 test('minting requires tester authorization, returns one scoped token, and shares the provider cap', async () => {
