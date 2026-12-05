@@ -7,6 +7,9 @@ export function continuousVoiceEntry(preferred: boolean, platform: string, cloud
 }
 
 /** A deliberately tapped single-command mic accepts both bare and wake-prefixed speech. */
-export function singleCommandTranscript(result: Transcript, wakePhrase: string) {
-  return afterWakePhrase(result, wakePhrase) ?? result;
+export function singleCommandTranscript(result: Transcript, wakePhrase: string, bareIsCommand: boolean) {
+  // An exercise name can itself be the wake phrase. Never rewrite a valid bare command.
+  if (bareIsCommand) return result;
+  const stripped = afterWakePhrase(result, wakePhrase, { leadingOnly: true });
+  return stripped?.text.trim() ? stripped : result;
 }

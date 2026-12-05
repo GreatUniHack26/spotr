@@ -194,6 +194,10 @@ export function useWorkoutController(openVoice?: () => void) {
   const { canonical: prior, preferred: parsePrior } = commandMetricContext(previous?.record, preferences?.weightUnit ?? 'kg');
   const priorFor = (intent: Intent) => intent.kind === 'log' && intent.exercise &&
     intent.exercise.id !== state?.activeBlock?.exercise_id ? undefined : prior;
+  function prepareSingleCommand(result: Transcript) {
+    return singleCommandTranscript(result, wakePhrase,
+      !!parseCommandResult(result, exercises, weightUnit, parsePrior));
+  }
   const endpoint = process.env.EXPO_PUBLIC_VOICE_PROXY_URL ||
     (Platform.OS === 'web' ? globalThis.location.origin : '');
   const testerToken = token.trim();
@@ -573,7 +577,7 @@ export function useWorkoutController(openVoice?: () => void) {
     try {
       const result = await session.stop();
       if (generation !== voiceGeneration.current) return;
-      if (result) await handle(singleCommandTranscript(result, wakePhrase), 'voice');
+      if (result) await handle(prepareSingleCommand(result), 'voice');
       else setStatus('No speech recognized. Try again or type a command.');
     } catch (error) {
       if (generation === voiceGeneration.current) setStatus(message(error));
@@ -790,7 +794,7 @@ export function useWorkoutController(openVoice?: () => void) {
         },
         deleteAudio,
         raw => {
-          const result = singleCommandTranscript(raw, wakePhrase);
+          const result = prepareSingleCommand(raw);
           if (!waitingForConfirm.current && (parseWorkingWeight(result.text, weightUnit, !!previous) ||
             workoutConversation(result.text, planDraft.current, state?.activeBlock, coachFocus.current, coachHistory, weightUnit))) return false;
           const command = parseCommandResult(result, exercises, preferences?.weightUnit ?? 'kg', parsePrior);
