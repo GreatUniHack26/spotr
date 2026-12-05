@@ -24,6 +24,7 @@ public enum SpotrWorkoutRequest {
 struct WorkoutActivityData: Record {
   @Field var workoutId: String = ""
   @Field var exercise: String = ""
+  @Field var nextExercise: String?
   @Field var lastSet: String?
   @Field var setCount: Int = 0
   @Field var listening: String = ""
@@ -32,7 +33,7 @@ struct WorkoutActivityData: Record {
 
   @available(iOS 16.2, *)
   var content: ActivityContent<WorkoutActivityAttributes.ContentState> {
-    ActivityContent(state: WorkoutActivityAttributes.ContentState(exercise: exercise, lastSet: lastSet,
+    ActivityContent(state: WorkoutActivityAttributes.ContentState(exercise: exercise, nextExercise: nextExercise, lastSet: lastSet,
       setCount: setCount, listening: listening, start: Date(timeIntervalSince1970: startedAt / 1_000),
       restEnd: restEndsAt.map { Date(timeIntervalSince1970: $0 / 1_000) }), staleDate: nil)
   }

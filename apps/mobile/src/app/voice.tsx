@@ -71,6 +71,7 @@ function VoiceControls({ app, preferences }: {
           <ScrollView key={app.status} style={styles.reply}>
             <Text accessibilityLiveRegion="polite" style={[s.caption, { textAlign: 'center' }]}><Text key={app.events.at(-1)?.id}>{app.status}</Text></Text>
           </ScrollView>
+          {app.state?.nextExercise && <Text accessibilityLiveRegion="polite" style={[s.body, s.accent, { textAlign: 'center' }]}>Next: {app.state.nextExercise.exercise_name}</Text>}
         </View>}
         <View style={styles.actions}>
           <Glass radius={999} style={styles.inputPill}>
