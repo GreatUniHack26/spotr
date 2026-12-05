@@ -171,6 +171,21 @@ test('renaming strips an explicit trailing routine selector before taking the ne
   assert.equal(routine.plan.name, 'Summer');
 });
 
+test('rename comparisons ignore case and trailing punctuation and new names are trimmed', async () => {
+  const { store, uuid, events } = memory();
+  const plan = routinePreset('Upper / Lower', 'Rep range');
+  plan.name = 'Strength!';
+  plan.days[0].name = 'Upper!';
+  await savePlan(store, plan, uuid, 'manual');
+  const plans = savedPlans(events);
+  const routine = routineConversation('Rename sTrEnGtH? to Summer! ', plans, catalogue, null);
+  assert.equal(routine?.kind, 'save');
+  assert.equal(routine.plan.name, 'Summer');
+  const day = routineConversation('Rename day uPpEr. to Heavy Push?! in plan strength. ', plans, catalogue, null);
+  assert.equal(day?.kind, 'save');
+  assert.equal(day.plan.days[0].name, 'Heavy Push');
+});
+
 test('removing saved days and exercises requires explicit confirmation first', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), uuid, 'manual');
