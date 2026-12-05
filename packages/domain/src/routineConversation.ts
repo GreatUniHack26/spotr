@@ -169,7 +169,7 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   let detail = command[2].trim(), requestedRoutine: string | undefined, dayName: string | undefined;
   const routineSuffix = routineEditReference.exec(detail);
   if (routineSuffix) { requestedRoutine = routineSuffix[1] ?? routineSuffix[2]; detail = detail.slice(0, routineSuffix.index); }
-  const daySuffix = /\s+on day (.+)$/i.exec(detail);
+  const daySuffix = /\s+(?:to|on|in)\s+day\s+(.+)$/i.exec(detail);
   if (daySuffix) { dayName = daySuffix[1]; detail = detail.slice(0, daySuffix.index); }
   if (verb === 'add' && !routineSuffix && !dayName) {
     const workoutSet = parseCommandResult({ text }, catalogue);

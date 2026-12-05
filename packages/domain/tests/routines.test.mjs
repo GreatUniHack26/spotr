@@ -62,6 +62,17 @@ test('adding an exercise for eight reps defaults its planned sets and never logs
   assert.equal(routineConversation(text, [], catalogue, null)?.kind, 'say');
 });
 
+test('adding an exercise accepts to, on and in before a day target', async () => {
+  const plans = await renameFixture('Strength');
+  for (const preposition of ['to', 'on', 'in']) {
+    const text = `add Incline Dumbbell Press ${preposition} day 1`;
+    const reply = routineConversation(text, plans, catalogue, null);
+    assert.equal(reply?.kind, 'save', text);
+    assert.equal(reply.plan.days[0].exercises.at(-1).exercise.name, 'Incline Dumbbell Press');
+    assert.deepEqual(reply.plan.days[1], editablePlan(plans[0], catalogue).days[1]);
+  }
+});
+
 test('adding reps and weight without a routine target logs a workout set', async () => {
   const { store, uuid, events } = memory();
   await savePlan(store, routinePreset('Full body', 'Rep range'), uuid, 'manual');
