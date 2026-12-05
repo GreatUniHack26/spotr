@@ -145,6 +145,16 @@ test('finishing a routine on a day is a report, not finishing a plan for that da
   }
 });
 
+test('finished routines for split days fill the draft, not reports on those days', () => {
+  const initial = turn('Make a one day routine called Strength');
+  for (const day of ['Push day', 'Pull day', 'Legs day', 'Upper body day', 'Lower body day', 'Full body day']) {
+    const reply = turn(`I finished my routine for ${day}: bench 3x8`, initial.draft);
+    assert.equal(reply?.kind, 'save', day);
+    assert.equal(reply.plan.days[0].name, day.replace(/ day$/, ''));
+    assert.equal(turn(`I finished my routine on ${day}: bench 3x8`, initial.draft), null, day);
+  }
+});
+
 test('an explicit workout plan for a named day fills the draft', () => {
   const initial = turn('Make a one day plan called Strength');
   const reply = turn('I finished my workout plan for Monday: bench press 3x8', initial.draft);

@@ -9,7 +9,8 @@ type Reply = { kind: 'ask'; draft: PlanDraft; prompt: string } | { kind: 'save';
 const numbers = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const weekdays = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 const splits = 'push|pull|legs|upper body|lower body|full body';
-const dayPattern = () => new RegExp(`\\b(?:day\\s+(\\d+)|(?:(?:on|for)\\s+)?(${weekdays})|(${splits})\\s+day)\\b[:,]?\\s*`, 'gi');
+const dayName = `(?:day\\s+(\\d+)|(${weekdays})|(${splits})\\s+day)\\b`;
+const dayPattern = () => new RegExp(`\\b(?:(?:on|for)\\s+)?${dayName}[:,]?\\s*`, 'gi');
 const dayPlanReference = new RegExp(`^of\\s+(?:my|our|the|this|current)\\s+${planNoun.source}\\s*(?:(?:to be\\b|:)\\s*)?`, 'i');
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 const numeric = (text: string) => text.toLowerCase().replace(new RegExp(`\\b(${numbers.join('|')})\\b`, 'g'),
@@ -17,7 +18,7 @@ const numeric = (text: string) => text.toLowerCase().replace(new RegExp(`\\b(${n
 const negated = (text: string) => /\b(?:don't|don’t|do not|not|never)\b/i.test(text);
 const pastPerformance = /^(?:i|we)\s+(?:did|performed|completed|finished|logged)\b/i;
 const planObject = new RegExp(`^(?:i|we)\\s+(completed|finished|made|built|created|designed)\\s+(?:(writing|making|building|putting together)\\s+)?(?:(?:a|the|my|our|this)\\s+)?(?:workout\\s+)?(${planNoun.source})`, 'i');
-const plannedDay = new RegExp(`^\\s+for\\s+(?:(?:next\\s+)?(?:${weekdays})|day\\s+\\d+)\\b`, 'i');
+const plannedDay = new RegExp(`^\\s+for\\s+(?:next\\s+)?${dayName}`, 'i');
 const cancelPlan = new RegExp(`^(?:please\\s+)?(?:cancel|discard|forget|never mind|nevermind)(?:\\s+(?:(?:the|this|my)\\s+)?(?:${planNoun.source}|it|that)\\b)?[.!]?$`, 'i');
 const savedPlanReference = new RegExp(`\\b(?:today's (?:session|workout)|(?:the |my )?(?:next|saved|planned) (?:session|workout|day)|(?:my|the|today's) ${planNoun.source})\\b`, 'i');
 const afterWorkoutReport = /^(?:i|we)\s+(?:finished|completed)\s+(?:(?:my|our|the|this)\s+)?(?:workout|session)\s*[,;.!]\s*(?:and\s+)?(.+)$/i;
