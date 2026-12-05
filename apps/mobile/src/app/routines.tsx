@@ -114,7 +114,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
   return <Screen>
     <Back label="Workout" />
     <Text style={s.title} accessibilityRole="header">Routines</Text>
-    {source === null ? <View style={s.gap}>
+    {!saved?.length && (source === null ? <View style={s.gap}>
       <Button label="Import from Hevy" onPress={() => changeSource('hevy')} disabled={busy || !saved} />
       <Button secondary label="Import a workout CSV" onPress={() => changeSource('csv')} disabled={busy || !saved} />
     </View> : <>
@@ -164,7 +164,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
           disabled={busy || selected.size === 0} />
       </>}
       <Button secondary label="Cancel import" disabled={busy} onPress={() => changeSource(null)} />
-    </>}
+    </>)}
     {!!(error || status || busy) && <Text style={s.muted} accessibilityLiveRegion="polite">{error || status || 'Working…'}</Text>}
     <View style={s.divider} />
     <Text style={s.heading} accessibilityRole="header">Imported routines</Text>
