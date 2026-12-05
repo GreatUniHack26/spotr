@@ -93,10 +93,22 @@ and all optional contract checks in isolated CI; a local skip is not evidence of
 ### Workout sync
 
 Apply `database/postgres/001_initial.sql` to a disposable PostgreSQL 17 database.
-Set `DATABASE_URL` to a **non-owner**, non-`BYPASSRLS` login with schema usage,
-`SELECT, INSERT` on `users, devices, streams, events, exercises`, and `SELECT` on
-`stream_shares` (needed by the stream/event RLS policies). The API will not sync
-as the migration owner. `/health` does not require the database.
+
+Exercise equipment overrides use the existing owner-scoped `user_preferences.settings`
+column. As the migration owner, grant privileges to the existing runtime login
+on new and existing databases before deploying the updated sync API:
+
+```sh
+psql "$MIGRATION_DATABASE_URL" -v sync_role=spotr_runtime -f database/postgres/grant_sync_role.sql
+```
+
+Replace `spotr_runtime` with the login used by `DATABASE_URL`. It must be a
+**non-owner**, non-`BYPASSRLS` login. The grant script gives it schema usage,
+`SELECT, INSERT` on `users, devices, streams, events, exercises`, `SELECT` on
+`stream_shares` (needed by RLS), and column-level access to read `owner_id` and
+`settings`, insert `owner_id`, and update `settings` on `user_preferences`.
+Deploy the updated API before shipping a client that sends `equipment_preferences`.
+`/health` does not require the database.
 
 For an isolated development server, set `SPOTR_SYNC_ALLOW_DEV_AUTH=true`. The API
 then accepts the local owner UUID in `X-Spotr-User-Id`, optionally protected by

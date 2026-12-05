@@ -1,8 +1,12 @@
 import {
-  compileRoutineImport, EVENT_SCHEMA_VERSION, importedRoutineFromEvent, matchImportedExercise,
-  type EventBody, type Exercise, type ImportedRoutine, type SavedRoutine, type WorkoutEvent, type WorkoutStore,
+  compile, compileRoutineImport, currentWorkout, EVENT_SCHEMA_VERSION, importedRoutineFromEvent, matchImportedExercise,
+  type EventBody, type Exercise, type ImportedRoutine, type Metrics, type SavedRoutine, type SetRecord,
+  type Source, type WorkoutEvent, type WorkoutStore,
 } from '@spotr/domain';
-import type { SyncExercise, SyncRows, SyncState, SyncStore, SyncStream } from './sync';
+import { exerciseNameKey, exerciseNameMatches } from '@spotr/domain/exerciseLookup';
+import type { EquipmentPreference } from '@spotr/domain/equipmentPreference';
+import type { CustomEquipment } from '@spotr/domain/loadGuidance';
+import type { SyncEquipmentPreference, SyncExercise, SyncRows, SyncState, SyncStore, SyncStream } from './sync';
 
 type Value = number | string | null;
 export interface Database {
@@ -16,6 +20,8 @@ type Identity = { owner_id: string; device_id: string };
 type EventRow = Omit<WorkoutEvent, 'payload'> & { payload: string };
 type ExerciseRow = Omit<SyncExercise, 'equipment'> & { equipment: string };
 type PendingEvent = EventRow & { attempts: number; next_retry_at: string | null };
+type CustomExercise = Exercise & { equipment: readonly string[] };
+type CustomExerciseRow = Omit<CustomExercise, 'equipment' | 'aliases'> & { equipment: string };
 const pending = 'synced_at IS NULL AND (last_error IS NULL OR next_retry_at IS NOT NULL)';
 const eventColumns = 'id, owner_id, stream_id, device_id, device_sequence, lamport, event_type, target_event_id, schema_version, occurred_at, payload';
 const exerciseColumns = 'id, owner_id, name, category, equipment, instructions, archived_at, created_at, updated_at';
@@ -52,6 +58,11 @@ export async function createStore(db: Database, migration: string, uuid: () => s
       CREATE TABLE IF NOT EXISTS sync_exercise_outbox (exercise_id TEXT PRIMARY KEY, enqueued_at TEXT NOT NULL, synced_at TEXT);
       CREATE TABLE IF NOT EXISTS sync_state (slot INTEGER PRIMARY KEY CHECK (slot = 1),
         pull_cursor TEXT, last_pushed_at TEXT, last_pulled_at TEXT);
+      CREATE TABLE IF NOT EXISTS exercise_equipment_preferences (
+        owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, exercise_id TEXT NOT NULL,
+        id TEXT NOT NULL, revision INTEGER NOT NULL, preference TEXT NOT NULL,
+        synced INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+        PRIMARY KEY (owner_id, exercise_id));
       INSERT OR IGNORE INTO sync_state (slot) VALUES (1);
     `);
     const exerciseOutboxColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(sync_exercise_outbox)', []);
@@ -63,6 +74,7 @@ export async function createStore(db: Database, migration: string, uuid: () => s
   });
   let queue = Promise.resolve();
   const localWrites = new Set<() => void>();
+  const equipmentChanges = new Set<(id: string) => void>();
   function notifyLocalWrite() {
     for (const listener of localWrites) {
       try { listener(); } catch { /* The write is already committed. */ }
@@ -72,6 +84,39 @@ export async function createStore(db: Database, migration: string, uuid: () => s
     const result = queue.then(task);
     queue = result.then(() => {}, () => {});
     return result;
+  }
+  function notifyEquipmentChange(id: string) {
+    for (const listener of equipmentChanges) {
+      try { listener(id); } catch { /* The write is already committed. */ }
+    }
+  }
+  async function equipmentPreference(id: string) {
+    const row = await db.getFirstAsync<{ preference: string }>(
+      'SELECT preference FROM exercise_equipment_preferences WHERE owner_id = ? AND exercise_id = ?', [owner_id, id],
+    );
+    return row ? JSON.parse(row.preference) as EquipmentPreference | null : null;
+  }
+  async function writeEquipmentPreference(row: SyncEquipmentPreference, synced: number) {
+    const prior = await db.getFirstAsync<{ id: string; revision: number }>(
+      'SELECT id, revision FROM exercise_equipment_preferences WHERE owner_id = ? AND exercise_id = ?',
+      [owner_id, row.exercise_id],
+    );
+    if (prior && (prior.revision > row.revision || (prior.revision === row.revision && prior.id >= row.id))) return false;
+    await db.runAsync(
+      `INSERT INTO exercise_equipment_preferences (owner_id, exercise_id, id, revision, preference, synced)
+       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, exercise_id) DO UPDATE
+       SET id = excluded.id, revision = excluded.revision, preference = excluded.preference,
+           synced = excluded.synced, last_error = NULL`,
+      [owner_id, row.exercise_id, row.id, row.revision, JSON.stringify(row.preference), synced],
+    );
+    return true;
+  }
+  async function setEquipmentPreference(exercise_id: string, preference: EquipmentPreference | null) {
+    const prior = await db.getFirstAsync<{ revision: number }>(
+      'SELECT revision FROM exercise_equipment_preferences WHERE owner_id = ? AND exercise_id = ?', [owner_id, exercise_id],
+    );
+    const revision = Math.max(Date.parse(now()), (prior?.revision ?? 0) + 1);
+    return writeEquipmentPreference({ id: uuid(), owner_id, exercise_id, revision, preference }, 0);
   }
   async function appendEvent(streamId: string, body: EventBody) {
     const event: WorkoutEvent = {
@@ -96,22 +141,46 @@ export async function createStore(db: Database, migration: string, uuid: () => s
     return event;
   }
 
-  async function resolveExercise(name: string): Promise<Exercise> {
-    const match = matchImportedExercise(name);
-    if (match) return match;
-    const prior = await db.getFirstAsync<Omit<Exercise, 'aliases'>>(
-      'SELECT id, name, category FROM exercises WHERE owner_id = ? AND name = ? COLLATE NOCASE AND archived_at IS NULL ORDER BY id LIMIT 1',
-      [owner_id, name],
+  async function readCustomExercises(): Promise<CustomExercise[]> {
+    const rows = await db.getAllAsync<CustomExerciseRow>(
+      'SELECT id, name, category, equipment FROM exercises WHERE owner_id = ? AND archived_at IS NULL ORDER BY name COLLATE NOCASE, id',
+      [owner_id],
     );
-    if (prior) return { ...prior, aliases: [] };
-    const exercise: Exercise = { id: uuid(), name, category: 'other', aliases: [] };
-    await db.runAsync('INSERT INTO exercises (id, owner_id, name, category) VALUES (?, ?, ?, ?)',
-      [exercise.id, owner_id, exercise.name, exercise.category]);
+    return rows.map(row => ({ ...row, aliases: [], equipment: JSON.parse(row.equipment) as string[] }));
+  }
+
+  async function upsertCustomExercise(name: string, equipment: CustomEquipment = 'unknown'): Promise<CustomExercise> {
+    const key = exerciseNameKey(name);
+    const prior = key && (await readCustomExercises()).find(exercise => exerciseNameKey(exercise.name) === key);
+    if (prior) return prior;
+    const exercise: CustomExercise = {
+      id: uuid(), name, category: 'other', aliases: [], equipment: equipment === 'unknown' ? [] : [equipment],
+    };
+    await db.runAsync('INSERT INTO exercises (id, owner_id, name, category, equipment) VALUES (?, ?, ?, ?, ?)',
+      [exercise.id, owner_id, exercise.name, exercise.category, JSON.stringify(exercise.equipment)]);
     await db.runAsync('INSERT INTO sync_exercise_outbox (exercise_id, enqueued_at) VALUES (?, ?)', [exercise.id, now()]);
     return exercise;
   }
 
+  async function resolveExercise(name: string): Promise<Exercise> {
+    return matchImportedExercise(name) ?? upsertCustomExercise(name);
+  }
+
+  function resolveCustomName(input: string, equipment?: CustomEquipment) {
+    const name = input.trim().replace(/\s+/g, ' ');
+    if (!exerciseNameKey(name) || name.length > 100) throw new Error('Enter an exercise name up to 100 characters.');
+    const matches = exerciseNameMatches(name);
+    if (matches.length > 1) throw new Error('More than one exercise matches that name.');
+    return matches[0] ?? upsertCustomExercise(name, equipment);
+  }
+
   const readEvent = (row: EventRow) => ({ ...row, payload: JSON.parse(row.payload) }) as WorkoutEvent;
+  async function readEvents() {
+    const rows = await db.getAllAsync<EventRow>(
+      'SELECT * FROM events WHERE owner_id = ? ORDER BY lamport, device_id, device_sequence, id', [owner_id],
+    );
+    return rows.map(readEvent);
+  }
   function eventValues(event: WorkoutEvent): Value[] {
     return [event.id, event.owner_id, event.stream_id, event.device_id, event.device_sequence, event.lamport,
       event.event_type, event.target_event_id, event.schema_version, event.occurred_at, JSON.stringify(event.payload)];
@@ -136,11 +205,55 @@ export async function createStore(db: Database, migration: string, uuid: () => s
   });
   return {
     ownerId: owner_id,
-    listEvents: () => enqueue(async () => {
-      const rows = await db.getAllAsync<EventRow>(
-        'SELECT * FROM events WHERE owner_id = ? ORDER BY lamport, device_id, device_sequence, id', [owner_id],
+    listEvents: () => enqueue(readEvents),
+    listCustomExercises: () => enqueue(readCustomExercises),
+    getEquipmentPreference: (id: string) => enqueue(() => equipmentPreference(id)),
+    subscribeToEquipmentPreferences(listener: (id: string) => void) {
+      equipmentChanges.add(listener);
+      return () => { equipmentChanges.delete(listener); };
+    },
+    setEquipmentPreference: (id: string, preference: EquipmentPreference | null) => enqueue(async () => {
+      await db.withTransactionAsync(async () => { await setEquipmentPreference(id, preference); });
+      notifyEquipmentChange(id);
+      notifyLocalWrite();
+    }),
+    getCustomExerciseEquipment: (id: string) => enqueue(async () => {
+      const row = await db.getFirstAsync<{ equipment: string }>(
+        'SELECT equipment FROM exercises WHERE owner_id = ? AND id = ?', [owner_id, id],
       );
-      return rows.map(readEvent);
+      return row ? JSON.parse(row.equipment) as string[] : [];
+    }),
+    createCustomExercise: (name: string, equipment: CustomEquipment = 'unknown') => enqueue(async () => {
+      let exercise!: Exercise;
+      let saved = false;
+      await db.withTransactionAsync(async () => {
+        exercise = await resolveCustomName(name, equipment);
+        if (equipment !== 'unknown' && !await equipmentPreference(exercise.id)) {
+          saved = await setEquipmentPreference(exercise.id, { equipment });
+        }
+      });
+      if (saved) notifyEquipmentChange(exercise.id);
+      notifyLocalWrite();
+      return exercise;
+    }),
+    logCustomExercise: (name: string, metrics: Metrics, source: Source, review: SetRecord['review_state'],
+      timezone: string, preference?: EquipmentPreference) => enqueue(async () => {
+      let events!: WorkoutEvent[];
+      let preferenceId: string | undefined;
+      await db.withTransactionAsync(async () => {
+        const exercise = await resolveCustomName(name);
+        if (preference) {
+          await setEquipmentPreference(exercise.id, preference);
+          preferenceId = exercise.id;
+        }
+        const prior = await readEvents();
+        const { streamId, body } = compile({ kind: 'log', metrics, exercise }, currentWorkout(prior),
+          { uuid, now: now(), timezone, source, review });
+        events = [...prior, await appendEvent(streamId, body)];
+      });
+      if (preferenceId) notifyEquipmentChange(preferenceId);
+      notifyLocalWrite();
+      return events;
     }),
     appendBatch,
     async append(streamId, body, expectedEventCount) {
@@ -180,7 +293,12 @@ export async function createStore(db: Database, migration: string, uuid: () => s
           SELECT exercise_id FROM sync_exercise_outbox WHERE synced_at IS NULL AND last_error IS NULL
           ORDER BY enqueued_at, exercise_id LIMIT ?)`, [owner_id, limit],
       )).map(row => ({ ...row, equipment: JSON.parse(row.equipment) as string[] }));
-      const events = exercises.length === limit ? [] : ready.map(row => {
+      const remaining = limit - exercises.length;
+      const equipment_preferences = (await db.getAllAsync<Omit<SyncEquipmentPreference, 'preference'> & { preference: string }>(
+        `SELECT id, owner_id, exercise_id, revision, preference FROM exercise_equipment_preferences
+         WHERE owner_id = ? AND synced = 0 AND last_error IS NULL ORDER BY revision, id LIMIT ?`, [owner_id, remaining],
+      )).map(row => ({ ...row, preference: JSON.parse(row.preference) as EquipmentPreference | null }));
+      const events = ready.slice(0, remaining - equipment_preferences.length).map(row => {
         const event: Partial<PendingEvent> = { ...row };
         delete event.attempts;
         delete event.next_retry_at;
@@ -191,7 +309,7 @@ export async function createStore(db: Database, migration: string, uuid: () => s
         `SELECT * FROM streams WHERE owner_id = ? AND id IN (${streamIds.map(() => '?').join(', ')})`, [owner_id, ...streamIds],
       ) : [];
       return {
-        streams, exercises, events,
+        streams, exercises, events, equipment_preferences,
         attempts: Math.max(0, ...ready.map(event => event.attempts)),
         nextRetryAt: blocked === -1 ? null : pendingEvents[blocked].next_retry_at,
       };
@@ -212,6 +330,18 @@ export async function createStore(db: Database, migration: string, uuid: () => s
         await db.runAsync('UPDATE sync_state SET last_pushed_at = ? WHERE slot = 1', [at]);
       });
     }),
+    markEquipmentPreferencesSynced: (ids: readonly string[]) => enqueue(async () => {
+      if (!ids.length) return;
+      await db.withTransactionAsync(async () => {
+        for (const id of ids) await db.runAsync('UPDATE exercise_equipment_preferences SET synced = 1 WHERE owner_id = ? AND id = ?', [owner_id, id]);
+      });
+    }),
+    rejectEquipmentPreferenceSync: (id: string, reason: string) => enqueue(async () => {
+      await db.withTransactionAsync(async () => {
+        await db.runAsync('UPDATE exercise_equipment_preferences SET last_error = ? WHERE owner_id = ? AND id = ? AND synced = 0',
+          [reason, owner_id, id]);
+      });
+    }),
     recordSyncFailures: (ids: readonly string[], reason: string, nextRetryAt: string | null) => enqueue(async () => {
       if (!ids.length) return;
       await db.withTransactionAsync(async () => {
@@ -227,14 +357,18 @@ export async function createStore(db: Database, migration: string, uuid: () => s
       });
     }),
     getSyncState: () => enqueue(readState),
-    applyRemoteSyncBatch: ({ streams, exercises, events, nextCursor, pulledAt }: SyncRows & {
+    applyRemoteSyncBatch: ({ streams, exercises, events, equipment_preferences = [], nextCursor, pulledAt }: SyncRows & {
       nextCursor: string | null; pulledAt: string;
     }) => enqueue(async () => {
-      if ([...streams, ...exercises, ...events].some(row => row.owner_id !== owner_id)) {
+      if ([...streams, ...exercises, ...events, ...equipment_preferences].some(row => row.owner_id !== owner_id)) {
         throw new Error('Sync response contains another owner’s data.');
       }
       const added: WorkoutEvent[] = [];
+      const equipmentChanged = new Set<string>();
       await db.withTransactionAsync(async () => {
+        for (const row of equipment_preferences) {
+          if (await writeEquipmentPreference(row, 1)) equipmentChanged.add(row.exercise_id);
+        }
         for (const stream of streams) await db.runAsync(
           'INSERT OR IGNORE INTO streams (id, owner_id, kind, created_at) VALUES (?, ?, ?, ?)',
           [stream.id, owner_id, stream.kind, stream.created_at],
@@ -257,17 +391,20 @@ export async function createStore(db: Database, migration: string, uuid: () => s
         }
         await db.runAsync('UPDATE sync_state SET pull_cursor = ?, last_pulled_at = ? WHERE slot = 1', [nextCursor, pulledAt]);
       });
+      for (const id of equipmentChanged) notifyEquipmentChange(id);
       return added;
     }),
     getPendingSyncCount: () => enqueue(async () => {
       const result = await db.getFirstAsync<{ count: number }>(`SELECT
         (SELECT COUNT(*) FROM sync_outbox WHERE ${pending}) +
-        (SELECT COUNT(*) FROM sync_exercise_outbox WHERE synced_at IS NULL AND last_error IS NULL) AS count`, []);
+        (SELECT COUNT(*) FROM sync_exercise_outbox WHERE synced_at IS NULL AND last_error IS NULL) +
+        (SELECT COUNT(*) FROM exercise_equipment_preferences WHERE synced = 0 AND last_error IS NULL) AS count`, []);
       return result?.count ?? 0;
     }),
     hasRejectedSyncWrites: () => enqueue(async () => Boolean(await db.getFirstAsync(
       `SELECT 1 FROM sync_outbox WHERE synced_at IS NULL AND last_error IS NOT NULL AND next_retry_at IS NULL
-       UNION ALL SELECT 1 FROM sync_exercise_outbox WHERE synced_at IS NULL AND last_error IS NOT NULL LIMIT 1`, [],
+       UNION ALL SELECT 1 FROM sync_exercise_outbox WHERE synced_at IS NULL AND last_error IS NOT NULL
+       UNION ALL SELECT 1 FROM exercise_equipment_preferences WHERE synced = 0 AND last_error IS NOT NULL LIMIT 1`, [],
     ))),
     subscribeToLocalWrites(listener: () => void) {
       localWrites.add(listener);
@@ -275,6 +412,14 @@ export async function createStore(db: Database, migration: string, uuid: () => s
     },
   } satisfies WorkoutStore & SyncStore & {
     ownerId: string;
+    getEquipmentPreference(id: string): Promise<EquipmentPreference | null>;
+    setEquipmentPreference(id: string, preference: EquipmentPreference | null): Promise<void>;
+    subscribeToEquipmentPreferences(listener: (id: string) => void): () => void;
+    listCustomExercises(): Promise<CustomExercise[]>;
+    getCustomExerciseEquipment(id: string): Promise<string[]>;
+    createCustomExercise(name: string, equipment?: CustomEquipment): Promise<Exercise>;
+    logCustomExercise(name: string, metrics: Metrics, source: Source, review: SetRecord['review_state'],
+      timezone: string, preference?: EquipmentPreference): Promise<WorkoutEvent[]>;
     importRoutines(routines: readonly ImportedRoutine[]): Promise<SavedRoutine[]>;
     listImportedRoutines(): Promise<SavedRoutine[]>;
   };

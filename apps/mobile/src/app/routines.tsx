@@ -9,6 +9,7 @@ import { pickWorkoutCsv } from '../data/pickWorkoutCsv';
 import { Button, colors, Screen, s, Tabs, Wordmark } from '../ui/components';
 import { canOpenWorkout } from '../ui/preferences';
 import { RoutineEditor } from '../ui/RoutineEditor';
+import { ExercisePicker } from '../ui/WorkoutLog';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Could not load routines.';
 const switchColors = { false: '#353538', true: colors.lime };
@@ -139,6 +140,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
       <Button label={activeWorkout ? 'Resume workout' : 'Start empty workout'} onPress={() => router.push('/workout')} />
       <Button secondary label={app.phase === 'recording' ? 'Voice active' : 'Open voice'} onPress={() => router.push('/voice')} />
     </View>
+    <ExercisePicker label="Exercise library" onSelected={() => router.push('/workout')} />
     <RoutineEditor />
     {loadError ? <View style={s.card}>
       <Text style={s.heading}>Could not load routines</Text>
@@ -146,7 +148,7 @@ function Routines({ preferredUnit }: { preferredUnit: 'kg' | 'lb' }) {
       <Button secondary label="Retry loading routines" onPress={() => { setLoadError(false); setReload(previous => previous + 1); }} />
     </View> : saved === null ? <Text style={s.muted} accessibilityLiveRegion="polite">Loading routines…</Text>
       : saved.length === 0 ? <View style={s.card}>
-        <Text style={s.heading}>No routines yet</Text>
+        <Text style={s.heading}>No imported routines yet</Text>
         <Text style={s.muted}>Import routines from Hevy or a Hevy / Strong CSV export.</Text>
       </View> : <View style={s.gap}>
         {saved.map(routine => <View key={routine.id} style={s.card}>
