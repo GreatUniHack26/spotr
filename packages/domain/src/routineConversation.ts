@@ -45,6 +45,55 @@ function renameTarget(detail: string, plans: readonly SavedPlan[]) {
   return { detail, routine: undefined };
 }
 
+function renameRoutine(detail: string, plans: readonly SavedPlan[], catalogue: readonly Exercise[]): Reply {
+  const target = renameTarget(detail, plans);
+  const scope = target.routine ? plans.filter(plan => plan.name.toLowerCase() === target.routine!.toLowerCase()) : plans;
+  for (const delimiter of target.detail.matchAll(/\s+to\s+/gi)) {
+    let selector = target.detail.slice(0, delimiter.index).trim();
+    const newName = target.detail.slice(delimiter.index + delimiter[0].length).trim();
+    if (!newName) break;
+
+    const generic = /^(?:(?:my|the)\s+)?routine$/i.test(selector);
+    const named = scope.filter(plan => plan.name.toLowerCase() === selector.toLowerCase());
+    const prefix = /^(?:(?:my|the)\s+)?routine\s+/i;
+    const matches = generic ? scope : named.length ? named :
+      prefix.test(selector) ? scope.filter(plan => plan.name.toLowerCase() === selector.replace(prefix, '').toLowerCase()) : [];
+    if (matches.length || generic) {
+      if (matches.length > 1) return say(generic && !target.routine
+        ? 'Which routine? Add “in routine” and its name to your request.'
+        : 'More than one routine has that name. Rename one in Routines first.');
+      const prior = matches[0];
+      if (!prior) return say('Create a routine before editing it.');
+      return { kind: 'save', plan: { ...editablePlan(prior, catalogue), name: newName }, prior };
+    }
+
+    const legacyScope = target.routine ? undefined : renameTarget(selector, scope);
+    if (legacyScope) selector = legacyScope.detail;
+    const daySelector = /^day\s+(.+)$/i.exec(selector)?.[1];
+    const candidates = legacyScope?.routine
+      ? scope.filter(plan => plan.name.toLowerCase() === legacyScope.routine!.toLowerCase()) : scope;
+    const dayMatches = candidates.flatMap(prior => {
+      const index = daySelector ? findDayIndex(prior.days.map(day => day.dayName), daySelector) :
+        prior.days.findIndex(day => day.dayName.toLowerCase() === selector.toLowerCase());
+      return index >= 0 && index < prior.days.length ? [{ prior, index }] : [];
+    });
+    if (dayMatches.length > 1) return say('Which routine? Add “in routine” and its name to your request.');
+    if (dayMatches.length) {
+      const { prior, index } = dayMatches[0];
+      const plan = editablePlan(prior, catalogue);
+      plan.days[index].name = newName;
+      return { kind: 'save', plan, prior };
+    }
+  }
+  return say(/^day\s+/i.test(detail) ? 'Say “rename day 2 to” and the new name.' :
+    'Say “rename routine to” followed by the new name.');
+}
+
+function findDayIndex(names: readonly string[], name: string) {
+  const index = /^(\d+)$/.exec(normalizeNumbers(name));
+  return index ? Number(index[1]) - 1 : names.findIndex(candidate => candidate.toLowerCase() === name.toLowerCase());
+}
+
 export function routineRemovalReply(raw: string, removal: RoutineRemoval): Reply | null {
   const text = raw.trim().replace(/[.!?]+$/, '');
   if (/^(?:confirm|yes(?:,? please)?)$/i.test(text)) return { kind: 'save', plan: removal.plan, prior: removal.prior };
@@ -80,9 +129,10 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
       return { kind: 'preview', plan, text: `${choice} ${restPrompt}` };
     }
   }
-  const renameCommand = /^(?:please\s+)?(rename day|rename)\s+(.+)$/i.exec(raw.trim());
-  if (!renameCommand && /\b(?:don't|don’t|do not|not|never)\b/i.test(text)) return null;
-  if (!renameCommand && /\b(?:suggest|recommend)\b.*\b(?:workout|routine|plan)\b/i.test(text)) {
+  const renameCommand = /^(?:please\s+)?rename\s+(.+)$/i.exec(raw.trim());
+  if (renameCommand) return renameRoutine(renameCommand[1], plans, catalogue);
+  if (/\b(?:don't|don’t|do not|not|never)\b/i.test(text)) return null;
+  if (/\b(?:suggest|recommend)\b.*\b(?:workout|routine|plan)\b/i.test(text)) {
     const split: RoutineSplit = /\b(?:ppl|push[ /,-]+pull[ /,-]+legs)\b/i.test(text) ? 'Push / Pull / Legs' :
       /\bupper[ /,-]+lower\b/i.test(text) ? 'Upper / Lower' : 'Full body';
     const failure = /\bfailure\b/i.test(text);
@@ -94,22 +144,13 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
   }
   if (/^(?:please\s+)?move on\b/i.test(text)) return null;
 
-  const command = renameCommand ?? /^(?:please\s+)?(add|remove|swap|move|(?:set|change) (?:reps|rest|sets)(?: for)?)\b\s+(.+)$/i.exec(text);
+  const command = /^(?:please\s+)?(add|remove|swap|move|(?:set|change) (?:reps|rest|sets)(?: for)?)\b\s+(.+)$/i.exec(text);
   if (!command) return null;
   const verb = command[1].toLowerCase();
-  const target = renameCommand ? renameTarget(command[2], plans) : undefined;
-  const rename = target && /^(.+)\s+to(?:\s+|$)(.*)$/i.exec(target.detail);
-  const newName = rename?.[2].trim();
-  if (renameCommand && !newName) return say(verb === 'rename day' ? 'Say “rename day 2 to” and the new name.' :
-    'Say “rename routine to” followed by the new name.');
-  let detail = (rename?.[1] ?? command[2]).trim(), requestedRoutine = target?.routine, dayName: string | undefined;
-  if (verb === 'rename' && !/^(?:(?:my|the)\s+)?routine$/i.test(detail)) {
-    requestedRoutine = plans.some(plan => plan.name.toLowerCase() === detail.toLowerCase()) ? detail :
-      detail.replace(/^(?:(?:my|the)\s+)?routine\s+/i, '');
-  }
-  const routineSuffix = verb === 'rename' ? null : routineEditReference.exec(detail);
+  let detail = command[2].trim(), requestedRoutine: string | undefined, dayName: string | undefined;
+  const routineSuffix = routineEditReference.exec(detail);
   if (routineSuffix) { requestedRoutine = routineSuffix[1] ?? routineSuffix[2]; detail = detail.slice(0, routineSuffix.index); }
-  const daySuffix = renameCommand ? null : /\s+on day (.+)$/i.exec(detail);
+  const daySuffix = /\s+on day (.+)$/i.exec(detail);
   if (daySuffix) { dayName = daySuffix[1]; detail = detail.slice(0, daySuffix.index); }
   if (verb === 'add' && !routineSuffix && !dayName) {
     const workoutSet = parseCommandResult({ text }, catalogue);
@@ -151,10 +192,6 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     kind: 'confirm', plan, prior, text: `Remove ${label} from ${plan.name}? Say or type “confirm” or “cancel”.`,
   });
 
-  if (verb === 'rename' && newName) {
-    plan.name = newName;
-    return save();
-  }
   const addExercise = (value: string) => {
     const parts = additionParts(value);
     const exercise = resolve(parts.name);
@@ -168,16 +205,7 @@ export function routineConversation(raw: string, plans: readonly SavedPlan[], ca
     plan.days.push({ name, exercises: [item] });
     return save();
   }
-  const findDay = (name: string) => {
-    const index = /^(\d+)$/.exec(normalizeNumbers(name));
-    return index ? plan.days[Number(index[1]) - 1] : plan.days.find(day => day.name.toLowerCase() === name.toLowerCase());
-  };
-  if (verb === 'rename day' && newName) {
-    const day = findDay(detail);
-    if (!day) return say('Say “rename day 2 to” and the new name.');
-    day.name = newName;
-    return save();
-  }
+  const findDay = (name: string) => plan.days[findDayIndex(plan.days.map(day => day.name), name)];
   if (verb === 'remove' && dayChange) {
     const day = findDay(dayChange[1]);
     if (!day) return say('No matching day in that routine.');

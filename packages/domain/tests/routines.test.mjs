@@ -111,7 +111,7 @@ test('a single set with no routine reference logs for spoken and typed counts', 
   assert.equal(parseCommand({ text: 'Add two sets of eight reps to bench press' }, catalogue), null);
 });
 
-test('renaming takes the selector before the last to and preserves the full new name', async () => {
+test('renaming resolves the selector and preserves the full new name', async () => {
   const { store, uuid, events } = memory();
   for (const name of ['2026', 'Back to Basics']) {
     const { plan } = planConversation(`Make a one day plan called ${name}: bench press 3x8`, null, catalogue);
@@ -136,6 +136,21 @@ test('renaming takes the selector before the last to and preserves the full new 
   assert.equal(day?.kind, 'save');
   assert.equal(day.prior.name, '2026');
   assert.equal(day.plan.days[0].name, 'My Routine');
+});
+
+test('the first to after a valid rename selector preserves later to words', async () => {
+  const { store, uuid, events } = memory();
+  await savePlan(store, { ...routinePreset('Upper / Lower', 'Rep range'), name: 'Strength' }, uuid, 'manual');
+  const plans = savedPlans(events);
+  const routine = routineConversation('Rename Strength to Back to Basics', plans, catalogue, null);
+  assert.equal(routine?.kind, 'save');
+  assert.equal(routine.plan.name, 'Back to Basics');
+  const day = routineConversation('Rename day 1 to Back to Basics', plans, catalogue, null);
+  assert.equal(day?.kind, 'save');
+  assert.equal(day.plan.days[0].name, 'Back to Basics');
+  const namedDay = routineConversation(`Rename ${plans[0].days[0].dayName} to Push to Pull`, plans, catalogue, null);
+  assert.equal(namedDay?.kind, 'save');
+  assert.equal(namedDay.plan.days[0].name, 'Push to Pull');
 });
 
 test('renaming strips an explicit trailing routine selector before taking the new name', async () => {
