@@ -147,6 +147,28 @@ test('creates a plan from chat, reopens SQLite, and starts separate workouts fro
   }
 });
 
+test('a failed routine edit write rolls back every day and preserves the prior version', async () => {
+  const db = connect(':memory:');
+  try {
+    const store = await createStore(db, migration, randomUUID, now);
+    await savePlan(store, routinePreset('Upper / Lower', 'Rep range'), randomUUID, 'manual');
+    const events = await store.listEvents();
+    const [original] = savedPlans(events);
+    const changed = editablePlan(original, defaultExerciseCatalogue);
+    changed.name = 'Changed';
+    const runAsync = db.runAsync;
+    let inserts = 0;
+    db.runAsync = (sql, params) => {
+      if (/INSERT INTO events\b/i.test(sql) && ++inserts === 2) throw new Error('Simulated write failure');
+      return runAsync(sql, params);
+    };
+    await assert.rejects(savePlan(store, changed, randomUUID, 'voice', original), /Simulated write failure/);
+    assert.deepEqual(await store.listEvents(), events);
+  } finally {
+    db.close();
+  }
+});
+
 test('applies the accepted migration, reopens durable data and replays correction, same again and undo', async () => {
   assert.equal(assets.migration, migration);
   const directory = await mkdtemp(join(tmpdir(), 'spotr-sqlite-'));
