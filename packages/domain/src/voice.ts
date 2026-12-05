@@ -1,3 +1,5 @@
+import { isPlanCreationQuestion } from './planIntent.ts';
+
 export type Unit = 'kg' | 'lb';
 export type Exercise = {
   id: string;
@@ -122,6 +124,7 @@ export function parseCommandResult(
   const words = tokens(transcript.text);
   const text = words.join(' ');
   const request = normalizeRequest(text);
+  if (isPlanCreationQuestion(transcript.text)) return null;
   if (/\b(?:don t|do not|didn t|not|never)\b/.test(request)) return null;
   if (request === 'undo' || request === 'scratch that') return { intent: { kind: 'undo' }, confidence: {} };
   if (/^undo (?:last )?set$/.test(request)) return { intent: { kind: 'undo', target: 'set' }, confidence: {} };

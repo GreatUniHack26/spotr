@@ -1,4 +1,5 @@
 import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
+import { mentionsCreation, planForMe, requestsPlan } from './planIntent.ts';
 import { parseCommandResult, type Exercise } from './voice.ts';
 
 type Target = Pick<PlanExercise, 'sets' | 'reps'>;
@@ -14,15 +15,9 @@ const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 const numeric = (text: string) => text.toLowerCase().replace(new RegExp(`\\b(${numbers.join('|')})\\b`, 'g'),
   word => String(numbers.indexOf(word)));
 const negated = (text: string) => /\b(?:don't|don’t|do not|not|never)\b/i.test(text);
-const planNoun = /\b(?:plan|routine|(?:weekly|\d+[- ]day) workout schedule)\b/i;
 const pastPerformance = /^(?:i|we)\s+(?:did|performed|completed|finished|logged)\b/i;
 const planObject = /^(?:i|we)\s+(?:did|performed|completed|finished|logged|made|built|created|designed)\s+(?:(?:writing|making|building|putting together)\s+)?(?:(?:a|the|my|our|this)\s+)?(?:workout\s+)?plan\b/i;
 const afterWorkoutReport = /^(?:i|we)\s+(?:finished|completed)\s+(?:(?:my|our|the|this)\s+)?(?:workout|session)\s*[,;.!]\s*(?:and\s+)?(.+)$/i;
-const createVerb = 'create|make|build|design|set up|put together|plan out|save|give me|help me with';
-const addressedRequest = new RegExp(`^(?:please\\s+)?(?:(?:(?:can|could|would|will) you\\s+(?:please\\s+)?|let['’]s\\s+)?(?:${createVerb})|i (?:need|want|would like)|i['’]d like)\\b`, 'i');
-const planForMe = /^(?:(?:a|the)\s+)?(?:(?:workout|training)\s+)?(?:plan|routine)\s+for me\b/i;
-const mentionsCreation = new RegExp(`\\b(?:${createVerb}|created|made|built|designed|saved)\\b.*${planNoun.source}`, 'i');
-const requestsPlan = (text: string) => planNoun.test(text) && (addressedRequest.test(text) || planForMe.test(text));
 const planName = /\b(?:called|named)\s+["“]?([^"”,;:.!?\n]+?)["”]?(?=\s+with\b|[,;:.!?\n]|$)/i;
 const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
 const getTarget = (text: string) => {
