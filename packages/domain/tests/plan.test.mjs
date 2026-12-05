@@ -72,3 +72,13 @@ for (const [text, reps] of [['three sets and eight reps', 8], ['three sets of fi
     assert.deepEqual(reply.plan.days[0].exercises.map(item => [item.sets, item.reps]), [[3, reps]]);
   });
 }
+
+test('starts a fresh draft when asked for a different named plan', () => {
+  const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
+  assert.equal(initial.kind, 'ask');
+  const reply = turn('Make me a one day plan called Mobility', initial.draft);
+  assert.equal(reply.kind, 'ask');
+  assert.equal(reply.draft.name, 'Mobility');
+  assert.match(reply.prompt, /Which exercises/);
+  assert.equal(reply.draft.days.length, 0);
+});

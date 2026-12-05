@@ -71,7 +71,7 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
     const isPlanTarget = targetPattern.test(text);
     if (!isDayCount && !isPlanTarget && !dayPattern().test(text) && parseCommandResult({ text: raw }, catalogue)) return null;
   }
-  const draft: PlanDraft = previous ? { ...previous, days: previous.days.map(day => ({
+  const draft: PlanDraft = previous && !creating ? { ...previous, days: previous.days.map(day => ({
     ...day, exercises: day.exercises.map(exercise => ({ ...exercise })), unknown: [...day.unknown],
   })) } : { name: 'Workout plan', days: [] };
   const splitName = /\bpush[\s/,-]+pull[\s/,-]+legs\b/i.test(text) ? 'Push / Pull / Legs' :
