@@ -1,6 +1,3 @@
-import { registerRootComponent } from 'expo';
-
-import App from './src/App';
 import './src/pwa';
-
-registerRootComponent(App);
+import './src/native/registerBackgroundWorkout';
+import 'expo-router/entry';

@@ -10,7 +10,7 @@ export const microphone: PcmInput = {
     const stop = () => {
       node?.disconnect();
       stream?.getTracks().forEach(track => track.stop());
-      void context.close().catch(() => {});
+      return context.close().catch(() => {});
     };
     try {
       const mic = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } })
@@ -23,7 +23,7 @@ export const microphone: PcmInput = {
       context.createMediaStreamSource(audio).connect(node).connect(context.destination);
       return stop;
     } catch (error) {
-      stop();
+      await stop();
       throw error;
     }
   },

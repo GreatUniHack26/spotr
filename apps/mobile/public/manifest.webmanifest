@@ -5,8 +5,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6f7f9",
-  "theme_color": "#f6f7f9",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "icons": [
     { "src": "/spotr-icon.png", "sizes": "1024x1024", "type": "image/png" }
   ]

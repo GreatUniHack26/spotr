@@ -26,7 +26,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (event.request.mode === 'navigate' && ['/', '/index.html'].includes(url.pathname)) {
+  if (event.request.mode === 'navigate' && ['/', '/index.html', '/onboarding', '/activity', '/settings', '/voice'].includes(url.pathname)) {
     event.respondWith(caches.open(cacheName).then(async cache => (await cache.match('/')) ?? fetch(event.request)));
   } else if (assets.includes(url.pathname)) {
     event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(event.request, { ignoreSearch: true })) ?? fetch(event.request)));

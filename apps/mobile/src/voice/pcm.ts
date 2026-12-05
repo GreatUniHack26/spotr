@@ -1,7 +1,7 @@
 export const sampleRate = 16_000;
 
 export type PcmInput = {
-  start(push: (samples: Float32Array) => void, fail: (error: Error) => void): Promise<() => void>;
+  start(push: (samples: Float32Array) => void, fail: (error: Error) => void): Promise<() => void | Promise<void>>;
 };
 
 export function pcm16(samples: Float32Array): string {

@@ -41,8 +41,9 @@ change. pnpm uses its default isolated layout, supported by Expo SDK 58.
 
 ## Layout and boundaries
 
-- `apps/mobile`: one React Native app for iOS and Android. `index.ts` registers
-  `src/App.tsx`; it imports `@spotr/domain` through `workspace:*`.
+- `apps/mobile`: one React Native app for iOS and Android. `index.ts` loads Expo
+  Router, `src/app/` defines screens, and `src/App.tsx` provides shared workout and
+  voice state; it imports `@spotr/domain` through `workspace:*`.
 - `packages/domain`: internal, platform-independent TypeScript source exports.
   It currently exports only the existing event schema version. Future models, parser,
   handlers, replay and store interfaces belong here after their prerequisite issues;

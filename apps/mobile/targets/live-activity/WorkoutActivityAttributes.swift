@@ -1,0 +1,1 @@
+../../modules/spotr-workout/ios/WorkoutActivityAttributes.swift
