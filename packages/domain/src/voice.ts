@@ -103,6 +103,7 @@ const warmupPreface = new RegExp(`^\\s*after\\s+(?:(?:my|the|a)\\s+)?${warmupWor
 const warmupAside = new RegExp(`\\bafter (?:(?:my|the|a|i) )?${warmupWords}$`, 'i');
 const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/;
 const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correct|change|make|update|that was)\b)/;
+const questionLead = /^(?:what|how|where|when|why|(?:can|could|should|may|would) (?:i|we))\b/;
 const numberedSetBefore = /\bset(?: (?:number|no))?(?: (?:about|around))?$/;
 const ordinalSet = /\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+ (?:st|nd|rd|th)) set\b/;
 const metadataBefore = /\b(?:round(?: (?:number|no))? |(?:rpe|r p e|rir|r i r|rest(?:ed|ing)?(?: time)?|tempo) (?:of |for )?)(?:about |around )?$/;
@@ -159,7 +160,7 @@ export function parseCommandResult(
     const note = /^(.+?)\s+(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))(?:\s+(?:right now|now|at the moment|currently))?[.!;,]?$/i.exec(clause.trim());
     return note && !/\b(?:log|cancel|undo|actually|reps?|sets?|not|never|dont|don t|didnt|didn t)\b/.test(tokens(note[1]).join(' '));
   };
-  if (logClause && logClauses.some(isEquipmentNote)) {
+  const parseWithoutClauses = (omit: (clause: string) => unknown) => {
     const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence })));
     const aligned = scored?.map(word => word.text).join(' ') === text ? scored : undefined;
     let from = 0;
@@ -167,7 +168,7 @@ export function parseCommandResult(
     const retainedWords = [];
     for (const clause of logClauses) {
       const to = from + tokens(clause).length;
-      if (!isEquipmentNote(clause)) {
+      if (!omit(clause)) {
         retained.push(clause);
         if (aligned) retainedWords.push(...aligned.slice(from, to));
       }
@@ -176,7 +177,12 @@ export function parseCommandResult(
     return parseCommandResult({ ...transcript, text: retained.join(' '), words: aligned ? retainedWords : undefined },
       catalogue, defaultUnit, previous);
   }
+  if (logClause && logClauses.some(isEquipmentNote)) return parseWithoutClauses(isEquipmentNote);
   if (/\b(?:don t|dont|do not|didn t|didnt|not|never|cancel)\b/.test(request)) return null;
+  const isQuestionClause = (clause: string) => questionLead.test(normalizeRequest(tokens(clause).join(' ')));
+  if (logClause && logClauses.some(isQuestionClause)) {
+    return parseWithoutClauses(isQuestionClause) ?? { multipleSets: true };
+  }
   const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
   const aligned = scored.map(word => word.text).join(' ') === text;
   const coverage: Pick<Parsed, 'partialConfidence'> = {};

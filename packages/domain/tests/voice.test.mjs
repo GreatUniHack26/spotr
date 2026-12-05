@@ -160,6 +160,11 @@ test('ignores workout metadata numbers and requires context for an unlabeled wei
   }
 });
 
+test('an explicit weight-only log cannot borrow proposed reps from its follow-up question', () => {
+  const text = 'Log 60 kg, the bench is busy, can I do 10 reps?';
+  assert.deepEqual(parseCommandResult({ text }, defaultExerciseCatalogue), { multipleSets: true });
+});
+
 test('asks for clarification instead of interpreting a batch as one set', () => {
   for (const text of ['bench 26kg 3 sets of 8 reps', 'three sets of 8 reps', 'log twenty five sets of eight reps',
     'bench 3 sets of 8', 'bench 3x8', 'bench 3×8', '8 reps for three sets', '60 kg for 8 reps for 3 sets',
