@@ -38,7 +38,7 @@ test('exercise-name wake phrases never strip a valid bare exercise command', () 
   }
 });
 test('single-command wake prefixes must be leading and contain a following message', () => {
-  const interior = { text: 'noise hey coach start bench press' };
+  const interior = { text: 'okay hey coach start bench press' };
   assert.equal(prepare(interior, 'hey coach'), interior);
   assert.equal(afterWakePhrase(interior, 'hey coach').text, 'start bench press');
   assert.equal(prepare({ text: 'Hey, coach! start bench press' }, 'hey coach').text, 'start bench press');

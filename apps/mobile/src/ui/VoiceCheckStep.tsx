@@ -22,9 +22,9 @@ export function VoiceCheckStep({ ready, checking, next, back, step = 6, total = 
   const example = unit === 'kg' ? 'Bench press. 60 kilos for 8.' : 'Bench press. 135 pounds for 8.';
   const footer = <View style={o.footer}>
     <Button label={checking ? 'Checking…' : passed || !ready ? 'Continue' : listening ? 'Done' : busy ? state.phase === 'starting' ? 'Starting…' : 'Checking voice…' : state.phase === 'failed' ? 'Try again' : 'Start voice check'}
-      disabled={busy || checking} onPress={() => { if (passed || !ready) next(); else if (listening) void session.stop(); else void session.start(() => app.endVoice(false)); }} />
+      disabled={busy || checking} onPress={() => { if (passed || !ready) next(); else if (listening) void session.stop(); else void session.start(() => app.endVoice('mute')); }} />
     {!passed && ready && <Pressable accessibilityRole="button" onPress={next} style={o.skip}><Text style={s.muted}>Skip voice check</Text></Pressable>}
-    {passed && <Pressable accessibilityRole="button" onPress={() => { void session.start(() => app.endVoice(false)); }} style={o.skip}><Text style={s.muted}>Check again</Text></Pressable>}
+    {passed && <Pressable accessibilityRole="button" onPress={() => { void session.start(() => app.endVoice('mute')); }} style={o.skip}><Text style={s.muted}>Check again</Text></Pressable>}
   </View>;
   return <OnboardingFrame step={step} total={total} direction={direction} footer={footer} onBack={back}>
     <Text style={s.title} accessibilityRole="header">{passed ? 'Voice check passed' : 'Try your voice'}</Text>
