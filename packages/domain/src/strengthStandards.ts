@@ -31,7 +31,9 @@ export const publishedStrengthStandards: RankingSource = {
     if (!benchmark || !['male', 'female'].includes(input.comparisonSex)) return null;
     const ratio = oneRepMaxKg / input.bodyweightKg;
     const thresholds = benchmark[input.comparisonSex];
-    const index = thresholds.filter(value => ratio >= value).length - 1;
+    // Unit conversions can put an exact cutoff a few floating-point ULPs below it.
+    const index = thresholds.filter(value => ratio >= value ||
+      value - ratio <= 4 * Number.EPSILON * Math.max(1, value, ratio)).length - 1;
     return {
       tier: index < 0 ? 'Below beginner' : tiers[index],
       percentileFloor: index < 0 ? 0 : percentiles[index], ratio,

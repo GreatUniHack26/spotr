@@ -66,6 +66,13 @@ test('mixed units give identical volume and estimated strength without altering 
   assert.deepEqual(imperialEvents, before);
 });
 
+test('exact imperial benchmark cutoffs are not lowered by floating-point conversion', () => {
+  const imperialInput = { bodyweightKg: 160 * 0.45359237, comparisonSex: 'male' };
+  const result = profileSummary(fixture({ record: set(200, 1, 'lb') }), imperialInput, now);
+  assert.equal(result.groups[0].rank.tier, 'Intermediate');
+  assert.equal(publishedStrengthStandards.rank(bench.name, 199.999 * 0.45359237, imperialInput).tier, 'Novice');
+});
+
 test('active, abandoned and stale workouts cannot establish current strength ranks', () => {
   const result = profileSummary([...fixture({ stream: 'active', status: 'active' }), ...fixture({ stream: 'old', date: '2026-01-01', record: { ...set(), performed_at: '2026-01-01T12:30:00Z' } }), ...fixture({ stream: 'abandoned', status: 'abandoned' })], input, now);
   assert.equal(result.history.length, 2);
