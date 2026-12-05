@@ -8,8 +8,13 @@ async function loadNative(): Promise<typeof ExpoSpeechRecognitionModule | null> 
   return (await import('expo-speech-recognition')).ExpoSpeechRecognitionModule;
 }
 
+export async function hasLocalRecognition() {
+  const native = await loadNative();
+  return !!(native?.supportsOnDeviceRecognition() && native.isRecognitionAvailable());
+}
+
 export const localRecognizer: SpeechRecognizer = {
-  async start({ saveAudio, onTranscript }): Promise<Capture | null> {
+  async start({ saveAudio, onTranscript, onEnd }): Promise<Capture | null> {
     const native = await loadNative();
     if (!native?.supportsOnDeviceRecognition() || !native.isRecognitionAvailable()) return null;
     const permission = await native.requestPermissionsAsync();
@@ -22,6 +27,7 @@ export const localRecognizer: SpeechRecognizer = {
     const finish = () => {
       finished = true;
       resolveEnd();
+      onEnd?.();
     };
     const listeners = [
       native.addListener('result', event => {

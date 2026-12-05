@@ -31,7 +31,8 @@
       ["expo-speech-recognition", {
         "microphonePermission": "Allow Spotr to hear workout voice commands.",
         "speechRecognitionPermission": "Allow Spotr to recognize workout voice commands on your device."
-      }]
+      }],
+      ["react-native-audio-api", { "iosBackgroundMode": false, "androidForegroundService": false, "androidPermissions": [] }]
     ]
   }
 }

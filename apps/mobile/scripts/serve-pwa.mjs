@@ -3,6 +3,8 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -51,19 +53,22 @@ async function readBody(request, maxLength) {
 async function proxy(request, response, type) {
   if (!configured) return voiceStatus(response, false);
   if (!hasAccess(request)) return response.writeHead(401).end();
+  const mint = type === 'realtime-token';
   const transcribing = type === 'transcribe';
-  if (!transcribing && (!voice || !/^[\w-]+$/.test(voice))) return voiceStatus(response, false);
-  const bytes = await readBody(request, transcribing ? 3_000_000 : 4096);
-  if (!bytes?.length) return response.writeHead(400).end();
+  if (!mint && !transcribing && (!voice || !/^[\w-]+$/.test(voice))) return voiceStatus(response, false);
+  const bytes = mint ? null : await readBody(request, transcribing ? 3_000_000 : 4096);
+  if (!mint && !bytes?.length) return response.writeHead(400).end();
   let body;
   const headers = { 'xi-api-key': key };
   let path;
-  if (transcribing) {
+  if (mint) {
+    path = '/single-use-token/realtime_scribe?max_session_duration_seconds=300';
+  } else if (transcribing) {
     const mime = (request.headers['content-type'] ?? '').split(';')[0];
     const extensions = { 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/aac': 'aac',
       'audio/x-m4a': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'video/mp4': 'mp4' };
     if (!Object.hasOwn(extensions, mime)) return response.writeHead(415).end();
-    path = '/speech-to-text';
+    path = `/speech-to-text?enable_logging=${!zeroRetention}`;
     body = new FormData();
     body.set('model_id', 'scribe_v2');
     body.set('language_code', 'eng');
@@ -74,7 +79,7 @@ async function proxy(request, response, type) {
     let text;
     try { ({ text } = JSON.parse(bytes.toString())); } catch { return response.writeHead(400).end(); }
     if (typeof text !== 'string' || !text.trim() || text.length > 300) return response.writeHead(400).end();
-    path = `/text-to-speech/${voice}`;
+    path = `/text-to-speech/${voice}/stream?enable_logging=${!zeroRetention}`;
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify({ text, model_id: 'eleven_flash_v2_5' });
   }
@@ -90,13 +95,18 @@ async function proxy(request, response, type) {
     }).end();
   }
   requestsToday++;
-  const upstream = await fetch(`https://api.elevenlabs.io/v1${path}?enable_logging=${!zeroRetention}`, {
+  const upstream = await fetch(`https://api.elevenlabs.io/v1${path}`, {
     method: 'POST', headers, body, signal: AbortSignal.timeout(12_000),
   });
   if (!upstream.ok) return response.writeHead(502, { 'Cache-Control': 'no-store' }).end();
-  return response.writeHead(200, {
-    'Cache-Control': 'no-store', 'Content-Type': transcribing ? 'application/json' : 'audio/mpeg',
-  }).end(Buffer.from(await upstream.arrayBuffer()));
+  const headersOut = { 'Cache-Control': 'no-store', 'Content-Type': mint || transcribing ? 'application/json' : 'audio/mpeg' };
+  if (mint) {
+    const { token } = await upstream.json();
+    if (typeof token !== 'string' || !token) return response.writeHead(502, headersOut).end();
+    return response.writeHead(200, headersOut).end(JSON.stringify({ token, zeroRetention }));
+  }
+  response.writeHead(200, headersOut);
+  await pipeline(Readable.fromWeb(upstream.body), response);
 }
 
 const server = createServer(async (request, response) => {
@@ -106,7 +116,7 @@ const server = createServer(async (request, response) => {
     if (['GET', 'HEAD'].includes(request.method) && url.pathname === '/voice/status') {
       return voiceStatus(response, configured);
     }
-    if (request.method === 'POST' && ['/voice/transcribe', '/voice/speak'].includes(url.pathname)) {
+    if (request.method === 'POST' && ['/voice/transcribe', '/voice/speak', '/voice/realtime-token'].includes(url.pathname)) {
       await proxy(request, response, url.pathname.split('/').at(-1));
       return;
     }

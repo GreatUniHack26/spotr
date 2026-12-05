@@ -16,12 +16,19 @@ type LocalSpeechConstructor = {
   available?: (options: { langs: string[]; processLocally: boolean }) => Promise<string>;
 };
 
+function localSpeechConstructor() {
+  const web = globalThis as typeof globalThis & { SpeechRecognition?: LocalSpeechConstructor; webkitSpeechRecognition?: LocalSpeechConstructor };
+  return web.SpeechRecognition ?? web.webkitSpeechRecognition;
+}
+
+export async function hasLocalRecognition() {
+  return await localSpeechConstructor()?.available?.({ langs: ['en-US'], processLocally: true }) === 'available';
+}
+
 export const localRecognizer: SpeechRecognizer = {
-  async start({ onTranscript }) {
-    const web = globalThis as typeof globalThis & { SpeechRecognition?: LocalSpeechConstructor; webkitSpeechRecognition?: LocalSpeechConstructor };
-    const Recognition = web.SpeechRecognition ?? web.webkitSpeechRecognition;
-    if (!Recognition?.available) return null;
-    if (await Recognition.available({ langs: ['en-US'], processLocally: true }) !== 'available') return null;
+  async start({ onTranscript, onEnd }) {
+    const Recognition = localSpeechConstructor();
+    if (!Recognition || !await hasLocalRecognition()) return null;
     const recognition = new Recognition();
     if (!('processLocally' in recognition)) return null;
     recognition.lang = 'en-US';
@@ -38,7 +45,7 @@ export const localRecognizer: SpeechRecognizer = {
         onTranscript(text);
       }
     };
-    recognition.onend = () => { done = true; resolveEnd(); };
+    recognition.onend = () => { done = true; resolveEnd(); onEnd?.(); };
     recognition.start();
     return {
       async stop() {

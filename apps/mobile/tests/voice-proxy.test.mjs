@@ -81,3 +81,19 @@ test('provider logging is off by default and enabled only by an explicit false z
     }, { args, env: { ELEVENLABS_ZERO_RETENTION: setting, ELEVENLABS_VOICE_ID: 'test-voice', VOICE_TESTER_DAILY_LIMIT: '100' } });
   }
 });
+
+test('minting requires tester authorization, returns one scoped token, and shares the provider cap', async () => {
+  const stub = 'globalThis.fetch = async url => new URL(url).pathname.endsWith("/realtime_scribe") && ' +
+    'new URL(url).searchParams.get("max_session_duration_seconds") === "300" ? Response.json({token:"provider-token"}) : new Response(null,{status:404})';
+  const args = ['--import', `data:text/javascript,${encodeURIComponent(stub)}`];
+  await withProxy('not-a-real-provider-key', async origin => {
+    const url = `${origin}/voice/realtime-token`;
+    assert.equal((await fetch(url, { method: 'POST' })).status, 401);
+    const options = { method: 'POST', headers: { Authorization: 'Bearer example-test-token-no-network' } };
+    const response = await fetch(url, options);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.deepEqual(await response.json(), { token: 'provider-token', zeroRetention: false });
+    assert.equal((await fetch(url, options)).status, 429);
+  }, { args, env: { VOICE_TESTER_DAILY_LIMIT: '1', ELEVENLABS_ZERO_RETENTION: 'false' } });
+});

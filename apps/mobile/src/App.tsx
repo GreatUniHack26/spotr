@@ -11,9 +11,13 @@ import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, V
 import { exercises, openStore } from './data';
 import { commitCommand } from './data/commands';
 import { deleteAudio, getProxyStatus, synthesize, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
-import { localRecognizer } from './voice/local';
+import { hasLocalRecognition, localRecognizer } from './voice/local';
+import { supportsPcm } from './voice/mic';
 import { cloudVoiceIssue, confidenceLabel, type InputSource, type ProxyStatus } from './voice/presentation';
 import { FallbackRecognizer } from './voice/recognizer';
+import { startRealtime, voiceSilenceMs, type RealtimeSession } from './voice/realtime';
+import { loadWakePhrase, saveWakePhrase } from './voice/settings';
+import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.';
@@ -41,11 +45,18 @@ export default function App() {
   const [cloud, setCloud] = useState(false);
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const [token, setToken] = useState('');
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [handsFree, setHandsFree] = useState(false);
+  const [wakePhrase, setWakePhrase] = useState(defaultWakePhrase);
+  const [wakeInput, setWakeInput] = useState(defaultWakePhrase);
+  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
   const beep = useAudioPlayer(require('../assets/command-beep.wav'));
   const spoken = useAudioPlayer(null);
   const feedbackVersion = useRef(0);
   const busy = useRef(false);
+  const localAvailable = useRef(false);
+  const realtime = useRef<RealtimeSession | null>(null);
+  const latestVoiceHandler = useRef<((result: Transcript) => Promise<void>) | null>(null);
+  const waitingForConfirm = useRef(false);
   const audioUri = useRef<string | null>(null);
   const capture = useRef<Awaited<ReturnType<FallbackRecognizer['start']>>>(null);
   const captureTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -57,6 +68,18 @@ export default function App() {
   const testerToken = token.trim();
   const cloudIssue = cloudVoiceIssue(endpoint, testerToken, proxyStatus);
   const settings: CloudSettings | null = cloud && !cloudIssue ? { endpoint, token: testerToken } : null;
+
+  useEffect(() => {
+    void hasLocalRecognition().then(available => { localAvailable.current = available; }).catch(() => {});
+    let active = true;
+    void loadWakePhrase().then(value => {
+      if (!active || !value) return;
+      const phrase = normalizeWakePhrase(value);
+      setWakePhrase(phrase);
+      setWakeInput(phrase);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!cloud || !endpoint) return;
@@ -81,6 +104,7 @@ export default function App() {
       active = false;
       clearTimeout(captureTimeout.current);
       void capture.current?.stop(true).catch(() => {});
+      realtime.current?.stop(true);
       void Speech.stop();
     };
   }, []);
@@ -183,7 +207,16 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    latestVoiceHandler.current = result => handle(result, 'voice');
+    waitingForConfirm.current = !!pending;
+  });
+
   async function stopVoice() {
+    if (realtime.current) {
+      realtime.current.stop();
+      return;
+    }
     const session = capture.current;
     if (!session) return;
     capture.current = null;
@@ -202,6 +235,51 @@ export default function App() {
     }
   }
 
+  async function listenRealtime(cloudSettings: CloudSettings) {
+    let armedUntil = 0;
+    let received = false;
+    const session = await startRealtime(cloudSettings, {
+      continuous: handsFree,
+      onPartial(text) {
+        if (!handsFree || armedUntil > Date.now() || afterWakePhrase({ text }, wakePhrase)) setTranscript(text);
+      },
+      onFinal(result) {
+        if (handsFree && (busy.current || waitingForConfirm.current)) return;
+        let command = result;
+        if (handsFree) {
+          const activated = afterWakePhrase(result, wakePhrase);
+          if (activated) {
+            if (!activated.text) {
+              armedUntil = Date.now() + 5000;
+              setStatus('Wake phrase heard. Say your workout command.');
+              return;
+            }
+            command = activated;
+          } else if (armedUntil <= Date.now()) return;
+          armedUntil = 0;
+        }
+        received = true;
+        busy.current = true;
+        if (!handsFree) setPhase('busy');
+        void latestVoiceHandler.current?.(command).catch(error => setStatus(message(error))).finally(() => {
+          busy.current = false;
+          if (!handsFree) setPhase('idle');
+        });
+      },
+      onEnd(error) {
+        realtime.current = null;
+        if (!handsFree && received) return;
+        busy.current = false;
+        setPhase('idle');
+        setStatus(error ? error.message : handsFree ? 'Hands-free listening stopped.' : 'No speech recognized. Try again or type a command.');
+      },
+    });
+    realtime.current = session;
+    setPhase('recording');
+    if (handsFree) busy.current = false;
+    setStatus(handsFree ? `Listening for “${wakePhrase}”…` : 'Listening… pauses end the command.');
+  }
+
   async function startVoice() {
     if (busy.current || !commands || pending) return;
     busy.current = true;
@@ -211,6 +289,18 @@ export default function App() {
     setParsed(null);
     setStatus('Starting microphone…');
     try {
+      if (handsFree && (!settings || !supportsPcm())) {
+        throw new Error('Hands-free listening requires ElevenLabs and realtime microphone support. Expo Go supports push-to-talk.');
+      }
+      if (settings && supportsPcm() && (handsFree || !localAvailable.current)) {
+        try {
+          await listenRealtime(settings);
+          return;
+        } catch (error) {
+          if (handsFree) throw error;
+          setStatus('Realtime voice unavailable. Starting push-to-talk…');
+        }
+      }
       await setAudioModeAsync({ playsInSilentMode: true });
       const recognizer = new FallbackRecognizer(
         localRecognizer, {
@@ -225,8 +315,22 @@ export default function App() {
               await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
               throw error;
             }
+            let heardSpeech = false;
+            let quietSince = 0;
+            const meter = setInterval(() => {
+              const level = recorder.getStatus().metering;
+              if (level === undefined) return;
+              if (level >= -38) {
+                heardSpeech = true;
+                quietSince = 0;
+              } else if (heardSpeech) {
+                quietSince ||= Date.now();
+                if (Date.now() - quietSince >= voiceSilenceMs) void stopVoice();
+              }
+            }, 100);
             return {
               async stop() {
+                clearInterval(meter);
                 try {
                   await recorder.stop();
                   return { transcript: null, uri: recorder.uri };
@@ -248,12 +352,12 @@ export default function App() {
         },
         Platform.OS === 'web',
       );
-      capture.current = await recognizer.start({ saveAudio: !!settings, onTranscript: setTranscript });
+      capture.current = await recognizer.start({ saveAudio: !!settings, onTranscript: setTranscript, onEnd: () => { void stopVoice(); } });
       if (!capture.current) throw new Error(cloud && cloudIssue
         ? `On-device recognition is unavailable. ElevenLabs: ${cloudIssue} You can still type a command.`
         : 'On-device recognition is unavailable. Type a command or enable the optional voice service.');
       setPhase('recording');
-      setStatus('Listening… tap Stop to process the command.');
+      setStatus('Listening… tap Stop if the microphone does not stop automatically.');
       captureTimeout.current = setTimeout(() => { void stopVoice(); }, 12_000);
     } catch (error) {
       setStatus(message(error));
@@ -274,7 +378,7 @@ export default function App() {
       setStatus(message(error));
     } finally {
       busy.current = false;
-      setPhase('idle');
+      setPhase(realtime.current ? 'recording' : 'idle');
     }
   }
 
@@ -291,7 +395,7 @@ export default function App() {
       setStatus(message(error));
     } finally {
       busy.current = false;
-      setPhase('idle');
+      setPhase(realtime.current ? 'recording' : 'idle');
     }
   }
 
@@ -340,7 +444,7 @@ export default function App() {
       </View>
       <View style={styles.card}>
         <Text style={styles.heading} accessibilityRole="header">Optional ElevenLabs voice</Text>
-        <Text style={styles.muted}>When enabled, low-confidence or unsupported recognition sends the recording to ElevenLabs. Spoken feedback sends the prompt text. Your workout stays in local SQLite.</Text>
+        <Text style={styles.muted}>When enabled, supported devices stream microphone audio to ElevenLabs while listening; other devices can upload a recording after push-to-talk. Spoken feedback sends the prompt text. Your workout stays in local SQLite.</Text>
         <Switch value={cloud} onValueChange={value => { setProxyStatus(null); setCloud(value); }}
           disabled={phase !== 'idle'} accessibilityLabel="Enable ElevenLabs voice" />
         {cloud && <Text style={styles.muted} accessibilityLiveRegion="polite">
@@ -348,6 +452,20 @@ export default function App() {
         </Text>}
         {cloud && !!endpoint && <TextInput style={styles.input} placeholder="Tester access token" accessibilityLabel="Tester access token"
           secureTextEntry autoCapitalize="none" autoCorrect={false} value={token} onChangeText={setToken} editable={phase === 'idle'} />}
+        <Text style={styles.body}>Hands-free wake phrase</Text>
+        <Switch value={handsFree} onValueChange={setHandsFree} disabled={phase !== 'idle'}
+          accessibilityLabel="Enable hands-free listening" />
+        <Text style={styles.muted}>Start listening, then say “{wakePhrase}” before each command. Audio is streamed even before the wake phrase; only commands after it are acted on.</Text>
+        <TextInput style={styles.input} value={wakeInput} onChangeText={setWakeInput} maxLength={60}
+          autoCapitalize="none" accessibilityLabel="Wake phrase" editable={phase === 'idle'} />
+        <Button label="Save wake phrase" disabled={phase !== 'idle' || normalizeWakePhrase(wakeInput) === wakePhrase}
+          action={() => {
+            const phrase = normalizeWakePhrase(wakeInput);
+            void saveWakePhrase(phrase).then(() => {
+              setWakePhrase(phrase);
+              setWakeInput(phrase);
+            }).catch(error => setStatus(message(error)));
+          }} />
       </View>
     </ScrollView>
   );

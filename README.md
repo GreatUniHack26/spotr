@@ -40,20 +40,30 @@ Install the workspace dependencies with Node and pnpm as described in [local dev
 | TestFlight | `apps/mobile/eas.json` has a `testflight` profile with deliberately invalid Apple account/app/team placeholders. Keep the existing iOS bundle ID provisionally; verify ownership, link the EAS project, replace the placeholders, and configure Apple signing and submit credentials before building or submitting. |
 
 Try `start bench press` → `60 kg for 8` → `that was 7 reps` → `same again` → `undo`.
+The parser runs on-device and also understands natural phrasing, such as “put me down for eight at sixty”,
+“do the same again”, and “scratch that”.
 Reload to verify that the workout and append-only event log reopen from local SQLite. Typed commands are deliberate edits
-and bypass speech confidence checks. Voice uses push-to-talk; a confirmation chip is always available when confirmation is requested.
+and bypass speech confidence checks. A confirmation chip is always available when confirmation is requested.
 
 For optional ElevenLabs Scribe and generated speech, configure the tester proxy using `apps/mobile/.env.example`.
 Keep the ElevenLabs API key on the server only; Expo public variables are embedded in the app.
 For Expo, set the public URL of the HTTPS proxy (omit it for a same-origin PWA).
 The proxy serves `GET /voice/status` on that origin and returns HTTP 503 with `{"status":"not-configured"}`
 until the API key and tester token are configured. Restart the proxy after updating its environment.
-The configured tester token allows 100 provider requests per UTC day across transcription and speech
+The configured tester token allows 100 provider requests per UTC day across transcription, realtime token issuance, and speech
 (`VOICE_TESTER_DAILY_LIMIT` overrides the cap). The counter is in memory and resets on restart.
 Enable ElevenLabs in the tester and enter the separate tester access token. Do not distribute the
-proxy or reuse the tester token for production. Without the proxy, typed commands and supported native
-on-device recognition/feedback still work. Cloud commands send the current recording or confirmation prompt
-only after opt-in; Spotr does not save recordings or raw transcripts in workout events.
+proxy or reuse the tester token for production. The PWA and native iOS development/TestFlight builds can
+stream 16 kHz mono PCM directly to ElevenLabs using short-lived, single-use tokens from the proxy;
+Expo Go still uses record-then-upload. Partials appear while listening. Server VAD and a local
+silence detector end each utterance (`EXPO_PUBLIC_VOICE_SILENCE_MS` defaults to 900 ms).
+Use **Hands-free wake phrase** and **Start listening** to require “hey spotr” before a command, or save
+a custom phrase. Hands-free streams audio even before the wake phrase; it ignores commands without
+activation, and sessions end after at most five minutes. Before enabling, review provider retention.
+ElevenLabs sends feedback audio incrementally; the PWA can play as it arrives if the browser supports
+MP3 Media Source playback. Other clients play the completed clip, and system speech remains available.
+Without the proxy, typed commands and supported on-device speech continue to work. Spotr does not save
+recordings or raw transcripts in workout events.
 The proxy requests ElevenLabs zero-retention mode by default (`ELEVENLABS_ZERO_RETENTION=true`).
 For approved tests with non-enterprise keys that lack zero-retention access, set
 `ELEVENLABS_ZERO_RETENTION=false` and restart the proxy. This enables provider logging:

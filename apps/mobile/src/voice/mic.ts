@@ -1,0 +1,33 @@
+import { setAudioModeAsync } from 'expo-audio';
+import { Platform, TurboModuleRegistry } from 'react-native';
+import { sampleRate, type PcmInput } from './pcm';
+
+export const supportsPcm = () => Platform.OS === 'ios' && !!TurboModuleRegistry.get('AudioAPIModule');
+
+export const microphone: PcmInput = {
+  async start(push, fail) {
+    const { AudioManager, AudioRecorder } = await import('react-native-audio-api');
+    if (await AudioManager.requestRecordingPermissions() !== 'Granted') throw new Error('Microphone permission was denied.');
+    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+    AudioManager.setSystemOptions({ ios: { category: 'playAndRecord', mode: 'voiceChat', options: ['defaultToSpeaker', 'allowBluetoothHFP'] } });
+    const recorder = new AudioRecorder();
+    recorder.onError(error => fail(new Error(error.message)));
+    const callback = recorder.onAudioReady({ sampleRate, bufferLength: 1600, channelCount: 1 },
+      ({ buffer }) => push(buffer.getChannelData(0)));
+    function stop() {
+      recorder.clearOnAudioReady();
+      recorder.clearOnError();
+      void recorder.stop().finally(() => setAudioModeAsync({ allowsRecording: false })).catch(() => {});
+    }
+    if (callback.status === 'error') {
+      stop();
+      throw new Error(callback.message);
+    }
+    const result = await recorder.start();
+    if (result.status === 'error') {
+      stop();
+      throw new Error(result.message);
+    }
+    return stop;
+  },
+};
