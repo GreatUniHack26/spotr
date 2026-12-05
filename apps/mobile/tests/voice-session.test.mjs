@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { confirmationReply, RealtimeSessionExpiredError, shouldRenewSession } from '../src/voice/session.ts';
+
+test('voice removal survives chat focus but not closing or leaving the voice screen', () => {
+  const screen = readFileSync(new URL('../src/app/voice.tsx', import.meta.url), 'utf8');
+  const controller = readFileSync(new URL('../src/workoutController.ts', import.meta.url), 'utf8');
+  assert.match(screen, /onFocus=\{[^\n]*app\.switchToChat\(\)/);
+  assert.match(screen, /useFocusEffect\(useCallback\(\(\) => \(\) => \{ void stop\.current\(\);/);
+  assert.match(screen, /async function leave\(\) \{[^}]*await app\.endVoice\(\);/);
+  assert.match(controller, /switchToChat: \(\) => endVoice\('chat'\)/);
+  assert.match(controller, /async function endVoice\(mode[^\n]*= 'close'\)[^]*?if \(mode !== 'chat'\) clearRoutineRemoval\(\);/);
+});
 
 test('only explicit spoken answers resolve a save, never another exercise command', () => {
   assert.equal(confirmationReply('Yes, please.'), 'confirm');

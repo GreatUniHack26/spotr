@@ -391,7 +391,7 @@ export function useWorkoutController(openVoice?: () => void) {
 
   async function stopVoice() {
     setListeningSessionStarted(false);
-    if (localContinuous.current) { await endVoice(false); return; }
+    if (localContinuous.current) { await endVoice('mute'); return; }
     if (realtime.current) {
       await realtime.current.stop();
       return;
@@ -415,10 +415,11 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
-  async function endVoice(discardVoiceConfirmation = true) {
+  async function endVoice(mode: 'close' | 'chat' | 'mute' = 'close') {
     setListeningSessionStarted(false);
     const generation = ++voiceGeneration.current;
-    if (discardVoiceConfirmation) setPending(current => current?.source === 'voice' ? null : current);
+    if (mode !== 'mute') setPending(current => current?.source === 'voice' ? null : current);
+    if (mode !== 'chat') clearRoutineRemoval();
     clearTimeout(captureTimeout.current);
     stopFeedback();
     beep.pause();
@@ -437,8 +438,8 @@ export function useWorkoutController(openVoice?: () => void) {
       if (generation === voiceGeneration.current && !startingCapture.current) {
         busy.current = false;
         setPhase('idle');
-        setStatus(routineRemoval.current?.request.text ??
-          (discardVoiceConfirmation ? 'Voice session closed. Your saved sets are still here.' : 'Microphone off.'));
+        setStatus((mode === 'chat' ? routineRemoval.current?.request.text : null) ??
+          (mode === 'close' ? 'Voice session closed. Your saved sets are still here.' : 'Microphone off.'));
       }
     }
   }
@@ -769,6 +770,7 @@ export function useWorkoutController(openVoice?: () => void) {
       catch (error) { setStatus(message(error)); }
     },
     submit, submitIntent, accept, startVoice, stopVoice, endVoice,
+    switchToChat: () => endVoice('chat'),
     readMicLevel() {
       if (phase !== 'recording') return 0;
       if (realtime.current) return realtimeLevel.current;
