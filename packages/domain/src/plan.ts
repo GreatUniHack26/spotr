@@ -47,8 +47,7 @@ export async function savePlan(store: WorkoutStore, plan: WorkoutPlan, uuid: () 
         category: exercise.category, position, group_id: null, notes: '', restSeconds } });
       const targets = reps === undefined ? [] : measurements({ reps });
       if (reps !== undefined && maxReps !== undefined && maxReps > reps) {
-        targets.push({ ...targets[0], measurement_id: '00000000-0000-4000-8000-000000000009',
-          code: 'reps_max', label: 'Maximum repetitions', value: maxReps });
+        targets.push({ ...targets[0], value: maxReps });
       }
       for (let n = 0; n < sets; n++) {
         operations.push({ op: 'set.put', corrects_event_id: null, set: {
@@ -68,9 +67,13 @@ const validReps = (reps: number | undefined): reps is number =>
 
 export function plannedReps(set: SetRecord) {
   if (set.set_type === 'failure') return 'Failure';
-  const reps = set.targets.find(target => target.code === 'reps')?.value;
-  const max = set.targets.find(target => target.code === 'reps_max')?.value;
-  return max !== undefined ? `${reps}–${max}` : reps?.toString() ?? '—';
+  const { reps, maxReps } = repTargets(set);
+  return maxReps !== undefined ? `${reps}–${maxReps}` : reps?.toString() ?? '—';
+}
+
+function repTargets(set: SetRecord | undefined) {
+  const [lower, upper] = set?.targets.filter(target => target.code === 'reps') ?? [];
+  return { reps: lower?.value, maxReps: upper?.value ?? set?.targets.find(target => target.code === 'reps_max')?.value };
 }
 
 export function editablePlan(plan: SavedPlan, catalogue: readonly Exercise[]): WorkoutPlan {
@@ -81,8 +84,7 @@ export function editablePlan(plan: SavedPlan, catalogue: readonly Exercise[]): W
       return {
         exercise: catalogue.find(item => item.id === block.exercise_id) ??
           { id: block.exercise_id, name: block.exercise_name, category: block.category, aliases: [] },
-        sets: sets.length, reps: set?.targets.find(target => target.code === 'reps')?.value,
-        maxReps: set?.targets.find(target => target.code === 'reps_max')?.value,
+        sets: sets.length, ...repTargets(set),
         failure: set?.set_type === 'failure', restSeconds: block.restSeconds,
       };
     }),

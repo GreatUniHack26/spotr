@@ -32,7 +32,7 @@ test('each split produces a full routine with working range or failure sets and 
         assert.equal(day.sets.length, day.blocks.length * (style === 'Failure' ? 2 : 3));
         assert.ok(day.sets.every(set => style === 'Failure' ? set.set_type === 'failure' && !set.targets.length :
           set.targets.some(item => item.code === 'reps' && item.value === 8) &&
-          set.targets.some(item => item.code === 'reps_max' && item.value === 12)));
+          set.targets.some(item => item.code === 'reps' && item.value === 12)));
       }
     }
   }
@@ -76,6 +76,15 @@ test('removing saved days and exercises requires explicit confirmation first', a
     assert.equal(routineConversation('maybe', plans, catalogue, null, false, pending)?.kind, 'say');
     assert.equal(routineConversation('confirm', plans, catalogue, null, false, pending)?.kind, 'save');
   }
+});
+
+test('rep range targets use the repetition definition, never the heart-rate definition', async () => {
+  const { store, uuid, events } = memory();
+  await savePlan(store, routinePreset('Full body', 'Rep range'), uuid, 'manual');
+  const [lower, upper] = savedPlans(events)[0].days[0].sets[0].targets;
+  assert.equal(lower.measurement_id, upper.measurement_id);
+  assert.equal(upper.code, 'reps');
+  assert.equal(upper.value, 12);
 });
 
 test('the bot suggests a complete routine; rest choices do not swallow workout logging', () => {
