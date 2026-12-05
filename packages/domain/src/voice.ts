@@ -18,7 +18,7 @@ export type Word = { text: string; confidence: number | null };
 export type Transcript = { text: string; words?: readonly Word[] };
 export type Parsed = {
   intent: Intent;
-  confidence: { reps?: number | null; weight?: number | null };
+  confidence: { reps?: number | null; weight?: number | null; command?: number };
   inferredCorrection?: true;
   exerciseNeedsConfirmation?: true;
 };
@@ -122,11 +122,22 @@ export function parseCommandResult(
   const text = words.join(' ');
   const request = normalizeRequest(text);
   if (/\b(?:don t|do not|didn t|not|never)\b/.test(request)) return null;
-  if (request === 'undo' || request === 'scratch that') return { intent: { kind: 'undo' }, confidence: {} };
-  if (/^undo (?:last )?set$/.test(request)) return { intent: { kind: 'undo', target: 'set' }, confidence: {} };
+  const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
+  const aligned = scored.map(word => word.text).join(' ') === text;
+  const score = (start: number, end: number) => {
+    if (!aligned) return null;
+    const scores = scored.slice(start, end).map(word => word.confidence);
+    return scores.length && scores.every((value): value is number => value !== null) ? Math.min(...scores) : null;
+  };
+  const actionConfidence = (): Parsed['confidence'] => {
+    const command = score(0, words.length);
+    return command === null ? {} : { command };
+  };
+  if (request === 'undo' || request === 'scratch that') return { intent: { kind: 'undo' }, confidence: actionConfidence() };
+  if (/^undo (?:last )?set$/.test(request)) return { intent: { kind: 'undo', target: 'set' }, confidence: actionConfidence() };
   if (/^(?:undo|scratch|take that back|remove|delete)\b/.test(request)) return null;
   if (/^(?:(?:do|log|repeat) (?:the )?)?same(?: set)? again$|^repeat (?:that|the last set)$/.test(request)) {
-    return { intent: { kind: 'same' }, confidence: {} };
+    return { intent: { kind: 'same' }, confidence: actionConfidence() };
   }
   const startMatch = /^(?:start|begin|switch to|move on to|moving on to) (?:exercise )?(.+)$/.exec(request);
   if (startMatch) {
@@ -146,13 +157,6 @@ export function parseCommandResult(
     return options.length ? { intent: { kind: 'start', exercise: options[0] }, confidence: {} } : null;
   }
   if (!words.length) return null;
-  const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence }))) ?? [];
-  const aligned = scored.map(word => word.text).join(' ') === text;
-  const score = (start: number, end: number) => {
-    if (!aligned) return null;
-    const scores = scored.slice(start, end).map(word => word.confidence);
-    return scores.length && scores.every((value): value is number => value !== null) ? Math.min(...scores) : null;
-  };
   const correction = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/.test(request);
   if (correction && ordinalSet.test(request)) return null;
   const named = correction ? undefined : findLogExercises(words, catalogue);

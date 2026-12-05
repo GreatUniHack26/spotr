@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide } from '@spotr/domain';
+import { decide, parseCommand } from '@spotr/domain';
 import { localWebVoice, voiceFeedback } from '../src/voice/feedback.ts';
 
 test('auto-saved voice commands use a tone for both confidence tiers', () => {
@@ -32,4 +32,16 @@ test('web prompts use the selected installed voice, never a remote browser voice
   assert.equal(localWebVoice(voices, null), voices[0]);
   assert.equal(localWebVoice(voices, 'remote'), voices[0]);
   assert.equal(localWebVoice([voices[2]], 'remote'), undefined);
+});
+
+test('spoken repeat, scratch and undo use the normal score tiers', () => {
+  for (const text of ['same again', 'scratch that', 'undo', 'undo last set']) {
+    assert.equal(decide(parseCommand({ text }, [])), 'confirm');
+    for (const [confidence, expected] of [[79, 'reask'], [80, 'confirm'], [90, 'check_me'], [99, 'beep']]) {
+      const words = text.split(' ').map(text => ({ text, confidence }));
+      const decision = decide(parseCommand({ text, words }, []));
+      assert.equal(decision, expected);
+      if (decision === 'beep' || decision === 'check_me') assert.equal(voiceFeedback[decision].kind, 'tone');
+    }
+  }
 });
