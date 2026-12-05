@@ -1,7 +1,7 @@
 import {
   decide, defaultExerciseCatalogue as exercises, lastSet, makeWorkoutCommands, parseCommand, parseCommandResult,
-  finishWorkout, nextPlanDay, planAction, planConversation, savedPlans, savePlan, startPlanDay,
-  buildCoachHistory, coachRequest, coachTargetText, parseWorkingWeight, workingWeightText, workingWeightTooHigh,
+  finishWorkout, nextPlanDay, savedPlans, savePlan, startPlanDay,
+  buildCoachHistory, coachTargetText, parseWorkingWeight, workingWeightText, workingWeightTooHigh,
   type Exercise, type Intent, type Parsed, type PlanDraft, type Projection, type Source, type Transcript, type WorkoutCommands, type WorkoutEvent, type WorkoutStore, type WorkingWeight,
 } from '@spotr/domain';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioRecorder } from 'expo-audio';
@@ -28,6 +28,7 @@ import { startRealtime, voiceSilenceMs, type RealtimeSession } from './voice/rea
 import { loadWakePhrase, saveWakePhrase } from './voice/settings';
 import { afterWakePhrase, defaultWakePhrase, normalizeWakePhrase } from './voice/wake';
 import { confirmationReply, shouldRenewSession } from './voice/session';
+import { workoutConversation } from './workoutConversation';
 import { metricsInUnit } from './workoutPresentation';
 
 const hint = 'Try “start bench press”, “60 kg for 8”, “that was 7 reps”, “same again”, or “undo”.';
@@ -370,17 +371,18 @@ export function useWorkoutController(openVoice?: () => void) {
       if (source === 'voice') void speak(reply);
       return;
     }
-    const recommendation = coachRequest(result.text, state?.activeBlock, coachFocus.current, coachHistory, weightUnit);
-    if (recommendation) {
+    const conversation = workoutConversation(result.text, planDraft.current, state?.activeBlock, coachFocus.current, coachHistory, weightUnit);
+    if (conversation && 'recommendation' in conversation) {
+      const { recommendation } = conversation;
       coachFocus.current = recommendation.focus;
       setParsed(null);
       setStatus(recommendation.reply);
       if (source === 'voice') void speak(recommendation.reply);
       return;
     }
-    const plan = planConversation(result.text, planDraft.current, exercises);
-    const action = plan ? null : planAction(result.text);
-    if (workout && (plan || action)) {
+    if (workout && conversation) {
+      const plan = 'plan' in conversation ? conversation.plan : null;
+      const action = 'action' in conversation ? conversation.action : null;
       setParsed(null);
       let reply: string;
       if (plan?.kind === 'ask') {
@@ -674,8 +676,7 @@ export function useWorkoutController(openVoice?: () => void) {
         deleteAudio,
         result => {
           if (!waitingForConfirm.current && (parseWorkingWeight(result.text, weightUnit, !!previous) ||
-            coachRequest(result.text, state?.activeBlock, coachFocus.current, coachHistory, weightUnit) ||
-            planConversation(result.text, planDraft.current, exercises) || planAction(result.text))) return false;
+            workoutConversation(result.text, planDraft.current, state?.activeBlock, coachFocus.current, coachHistory, weightUnit))) return false;
           const command = parseCommand(result, exercises, preferences?.weightUnit ?? 'kg', prior);
           return !command || Object.values(command.confidence).some(score => score === null) ||
             decide(command, priorFor(command.intent)) === 'reask';

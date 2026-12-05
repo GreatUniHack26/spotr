@@ -58,12 +58,16 @@ function addExercises(day: DraftDay, text: string, catalogue: readonly Exercise[
   if (common) for (const exercise of day.exercises) exercise.target ??= common;
 }
 
-export function planConversation(raw: string, previous: PlanDraft | null, catalogue: readonly Exercise[]): Reply | null {
+export function planConversation(
+  raw: string, previous: PlanDraft | null, catalogue: readonly Exercise[], { explicitOnly = false } = {},
+): Reply | null {
   const text = numeric(raw).trim();
   const matches = [...text.matchAll(dayPattern())].filter(match => !match[1] || Number(match[1]) >= 1 && Number(match[1]) <= 7);
   const referringToDraftDay = previous && matches.some(match => dayPlanReference.test(text.slice(match.index + match[0].length)));
   const creating = !referringToDraftDay && !negated(raw) && create.test(raw) && planNoun.test(text);
   if (!creating && !previous) return null;
+  const name = planName.exec(raw)?.[1].trim();
+  if (explicitOnly && !creating && !name) return null;
   if (previous && /^(?:please\s+)?(?:cancel|discard|forget|never mind|nevermind)(?:\s+(?:(?:the|this|my)\s+)?(?:plan|routine|it|that))?[.!]?$/i.test(raw.trim())) {
     return { kind: 'cancel' };
   }
@@ -80,7 +84,6 @@ export function planConversation(raw: string, previous: PlanDraft | null, catalo
   })) } : { name: 'Workout plan', days: [] };
   const splitName = /\bpush[\s/,-]+pull[\s/,-]+legs\b/i.test(text) ? 'Push / Pull / Legs' :
     /\bupper[\s/,-]+lower\b/i.test(text) ? 'Upper / Lower' : /\bfull[- ]body\b/i.test(text) ? 'Full body' : undefined;
-  const name = planName.exec(raw)?.[1].trim();
   if (name) draft.name = name;
   else if (creating && splitName) draft.name = splitName;
   const countPattern = /\b(\d+)\s*[- ]?\s*days?\b(?:\s+(?:a|per|each)\s+week)?/i;

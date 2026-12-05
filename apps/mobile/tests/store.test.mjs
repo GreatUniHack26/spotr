@@ -10,10 +10,21 @@ import { defaultExerciseCatalogue, finishWorkout, makeWorkoutCommands, metricsFo
 import { commitCommand } from '../src/data/commands.ts';
 import { createStore } from '../src/data/store.ts';
 import { activityRows } from '../src/ui/activity.ts';
+import { workoutConversation } from '../src/workoutConversation.ts';
 
 const migration = await readFile(new URL('../../../database/sqlite/001_initial.sql', import.meta.url), 'utf8');
 const assets = JSON.parse(await readFile(new URL('../src/data/clientAssets.json', import.meta.url), 'utf8'));
 const now = () => '2026-12-05T09:00:00.000Z';
+
+test('chat routes a plan name mentioning unavailable equipment to the plan builder', () => {
+  const route = (text, draft = null) => workoutConversation(text, draft, undefined, undefined, new Map(), 'kg');
+  const created = route('Create a workout plan called No Bench');
+  assert.equal(created?.plan?.kind, 'ask');
+  assert.equal(created.plan.draft.name, 'No Bench');
+  const renamed = route('Named Without a Bench', created.plan.draft);
+  assert.equal(renamed?.plan?.draft.name, 'Without a Bench');
+  assert.ok(route('I only have dumbbells, no bench', created.plan.draft)?.recommendation);
+});
 
 async function hevyRoutine() {
   const fixture = new URL('../../../packages/domain/tests/fixtures/hevy-routines.json', import.meta.url);
