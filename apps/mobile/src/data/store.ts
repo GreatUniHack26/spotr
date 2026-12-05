@@ -121,6 +121,19 @@ export async function createStore(db: Database, migration: string, uuid: () => s
     if (!state) throw new Error('Missing SQLite sync state.');
     return state;
   };
+  const appendBatch = (entries: Parameters<WorkoutStore['appendBatch']>[0], expectedEventCount?: number) => enqueue(async () => {
+    const events: WorkoutEvent[] = [];
+    await db.withTransactionAsync(async () => {
+      if (expectedEventCount !== undefined) {
+        const current = await db.getFirstAsync<{ count: number }>(
+          'SELECT COUNT(*) AS count FROM events WHERE owner_id = ?', [owner_id]);
+        if (current?.count !== expectedEventCount) throw new Error('Workout data changed. Try again.');
+      }
+      for (const { streamId, body } of entries) events.push(await appendEvent(streamId, body));
+    });
+    if (events.length) notifyLocalWrite();
+    return events;
+  });
   return {
     ownerId: owner_id,
     listEvents: () => enqueue(async () => {
@@ -129,19 +142,10 @@ export async function createStore(db: Database, migration: string, uuid: () => s
       );
       return rows.map(readEvent);
     }),
-    append: (streamId: string, body: EventBody, expectedEventCount?: number) => enqueue(async () => {
-      let event!: WorkoutEvent;
-      await db.withTransactionAsync(async () => {
-        if (expectedEventCount !== undefined) {
-          const current = await db.getFirstAsync<{ count: number }>(
-            'SELECT COUNT(*) AS count FROM events WHERE owner_id = ?', [owner_id]);
-          if (current?.count !== expectedEventCount) throw new Error('Workout data changed. Try again.');
-        }
-        event = await appendEvent(streamId, body);
-      });
-      notifyLocalWrite();
-      return event;
-    }),
+    appendBatch: entries => appendBatch(entries),
+    async append(streamId, body, expectedEventCount) {
+      return (await appendBatch([{ streamId, body }], expectedEventCount))[0];
+    },
     importRoutines: (routines: readonly ImportedRoutine[]) => enqueue(async () => {
       const imported: SavedRoutine[] = [];
       await db.withTransactionAsync(async () => {
