@@ -1,5 +1,5 @@
-export const planNoun = /\b(?:plan|routine|(?:weekly|\d+[- ]day) workout schedule)\b/i;
-export const describesPlanForMe = /^(?:(?:a|the)\s+)?(?:(?:workout|training)\s+)?(?:plan|routine)\s+for me\b/i;
+export const planNoun = /\b(?:plan|routine|program|split|(?:weekly|\d+[- ]day) workout schedule)\b/i;
+export const describesPlanForMe = new RegExp(`^(?:(?:a|the)\\s+)?(?:(?:workout|training)\\s+)?${planNoun.source}\\s+for me\\b`, 'i');
 const createVerb = 'create|make|build|design|set up|put together|plan(?: out)?|suggest|save|give me';
 const requestPrefix = "(?:(?:can|could|would|will) you\\s+(?:please\\s+)?|let['’]s\\s+)?";
 const addressedRequest = new RegExp(`^(?:please\\s+)?(?:${requestPrefix}(?:help me (?:with|(?:to )?(?:${createVerb}))|(?:${createVerb}))|i (?:need|want|would like)|i['’]d like)\\b`, 'i');

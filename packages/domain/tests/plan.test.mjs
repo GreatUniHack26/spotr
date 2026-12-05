@@ -206,6 +206,18 @@ test('for me does not make a routine description a request', () => {
   }
 });
 
+test('plan, routine, program, and split work throughout the draft and saved-plan commands', () => {
+  for (const noun of ['plan', 'routine', 'program', 'split']) {
+    const initial = turn(`Make a one day ${noun} called Strength`);
+    const result = turn(`I made the ${noun} for Monday: bench 3x8`, initial.draft);
+    assert.equal(result?.kind, 'save', noun);
+    assert.equal(result.plan.days[0].name, 'Monday');
+    assert.equal(turn(`Cancel my ${noun}`, initial.draft)?.kind, 'cancel');
+    assert.equal(planAction(`Start my ${noun}`)?.kind, 'start');
+    assert.equal(turn(`I performed my ${noun} on Monday: bench 3x8`, initial.draft), null);
+  }
+});
+
 test('referencing my plan when answering for a day preserves the existing draft', () => {
   const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
   assert.match(initial.prompt, /Which exercises.*Day 2/);
