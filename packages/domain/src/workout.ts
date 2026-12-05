@@ -121,7 +121,7 @@ export function replay(events: readonly WorkoutEvent[], streamId: string): Proje
     groups: [...groups.values()].sort(positionOrder),
     blocks: visibleBlocks,
     sets: visibleSets.sort((a, b) => positionOrder(a.record, b.record)),
-    lastSetEventId: setEventIds.findLast(id => completedSetEvents.has(id)),
+    lastSetEventId: setEventIds.reverse().find(id => completedSetEvents.has(id)),
     timers: [...timers.values()].filter(timer => (!timer.block_id || blocks.has(timer.block_id)) &&
       (!timer.set_id || (sets.has(timer.set_id) && blocks.has(sets.get(timer.set_id)!.record.block_id)))),
     activeBlock: visibleBlocks.find(block => block.id === activeBlockId) ?? visibleBlocks.at(-1),
