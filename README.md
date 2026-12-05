@@ -37,7 +37,7 @@ Install the workspace dependencies with Node and pnpm as described in [local dev
 | Expo Go on iPhone | Run `pnpm --filter @spotr/mobile start:go` and scan the QR with an SDK 58 Expo Go client. Typed commands work without configuration; Expo Go needs the optional ElevenLabs service for microphone commands because it does not bundle native recognition. |
 | Expo iOS development build | Run `pnpm ios`. The development build can use iOS on-device speech recognition when the locale is supported. |
 | Safari PWA | Run `pnpm --filter @spotr/mobile build:pwa`, then `pnpm --filter @spotr/mobile serve:pwa` and open `http://localhost:4173`. For a phone, serve the same build on HTTPS; in Safari use **Share → Add to Home Screen**. Safari versions without on-device Web Speech need the optional service for microphone commands. |
-| TestFlight | `apps/mobile/eas.json` has a `testflight` profile with deliberately invalid Apple account/app/team placeholders. Keep the existing iOS bundle ID provisionally; verify ownership, link the EAS project, replace the placeholders, and configure Apple signing and submit credentials before building or submitting. |
+| TestFlight | The [local Xcode workflow](#local-testflight-upload) does not require an Expo account. `apps/mobile/eas.json` keeps the Apple account/app/team placeholders for a future EAS workflow. |
 
 Try `start bench press` → `60 kg for 8` → `that was 7 reps` → `same again` → `undo`.
 The parser runs on-device and also understands natural phrasing, such as “put me down for eight at sixty”,
@@ -82,6 +82,31 @@ uses the accepted v1 migration on both surfaces (Expo SQLite on iOS, sql.js pers
 Regenerate its bundled migration/catalogue with
 `python3 scripts/catalogue/bundle_client.py <verified-Free-Exercise-DB-snapshot>`.
 The tester does not implement sign-in, sync, or background listening.
+
+### Local TestFlight upload
+
+Use full Xcode and CocoaPods on macOS with the workspace's pinned Node and pnpm versions.
+Run `bash apps/mobile/scripts/testflight.sh --dry-run` from the repo root to generate the iOS
+project and archive an unsigned device release. The script regenerates `apps/mobile/ios`;
+keep native configuration in Expo config plugins. Archives go to `~/spotr-testflight`
+unless `TESTFLIGHT_OUTPUT_DIR` is set.
+
+For an upload, register the bundle ID and create the iOS app record in App Store Connect
+before running `bash apps/mobile/scripts/testflight.sh --upload`. Set:
+
+- `BUNDLE_ID` and `APPLE_TEAM_ID` to the registered bundle ID and Developer team ID.
+- `ASC_KEY_ID` and `ASC_ISSUER_ID` to the App Store Connect team API key ID and issuer.
+  The key must have team permissions for signing/provisioning and uploading builds.
+- `ASC_API_KEY_PATH` to the absolute path to the existing protected `AuthKey_<key ID>.p8`
+  file (mode `400` or `600`, outside the repo). Do not put private key contents in the
+  repo, a build artifact, or the command line.
+- `LAST_TESTFLIGHT_BUILD_NUMBER` to the most recent uploaded integer build number (`0` for
+  a first upload). The script uses that value plus one and preserves it during export.
+- Optionally, `EXPO_PUBLIC_VOICE_PROXY_URL` to an approved HTTPS voice proxy. The provider
+  API key stays on the server.
+
+Once Apple processes the upload, use App Store Connect to complete any export compliance
+questions and assign the build to the intended TestFlight group.
 
 ## Development
 
