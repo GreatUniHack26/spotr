@@ -190,3 +190,18 @@ test('an inert non-greeting prefix before an explicit correction still trims saf
   assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent,
     { kind: 'correct', metrics: { reps: 6 } });
 });
+
+test('an inert numbered assistant name cannot inflate the actual spoken weight', () => {
+  const body = 'five kilos for eight reps';
+  for (const prior of [undefined, { reps: 10, weight: { value: 60, unit: 'kg' } }]) {
+    for (const separator of [', ', ' ']) {
+      const text = `Coach Twenty${separator}${body}`;
+      const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+      const prepared = prepare(spoken, 'coach twenty', prior);
+      assert.equal(prepared.text, body);
+      assert.deepEqual(prepared.words, spoken.words.slice(2));
+      assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent,
+        { kind: 'log', metrics: { reps: 8, weight: { value: 5, unit: 'kg' } } });
+    }
+  }
+});
