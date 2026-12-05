@@ -68,7 +68,7 @@ export default function HeroBubble({
           fill
           priority
           sizes="(max-width: 900px) 60vw, 30vw"
-          className="object-contain mix-blend-screen"
+          className="object-contain"
         />
       </div>
     </motion.div>

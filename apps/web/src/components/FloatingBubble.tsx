@@ -24,7 +24,7 @@ export default function FloatingBubble() {
           width={1200}
           height={1200}
           sizes="(max-width: 500px) 52vw, 260px"
-          className="h-auto w-full mix-blend-screen"
+          className="h-auto w-full"
         />
       </div>
     </motion.div>

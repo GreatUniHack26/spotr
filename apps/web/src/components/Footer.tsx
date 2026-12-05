@@ -4,7 +4,7 @@ export default function Footer() {
   return (
     <footer className="relative border-t border-white/10 px-5 py-10 sm:px-8">
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 text-[13px] text-white/40 sm:flex-row">
-        <Image src="/wordmark.png" alt="Spotr" width={128} height={40} className="h-5 w-auto opacity-80 mix-blend-screen" />
+        <Image src="/wordmark-alpha.webp" alt="Spotr" width={128} height={40} className="h-5 w-auto opacity-80" />
         <p>© {new Date().getFullYear()} Spotr</p>
       </div>
     </footer>

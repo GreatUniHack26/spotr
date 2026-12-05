@@ -74,7 +74,7 @@ export default function Nav() {
               animate={{ width: pastHero ? 'auto' : 0, opacity: pastHero ? 1 : 0, marginLeft: pastHero ? 4 : 0 }}
               transition={spring}
             >
-              <Image src="/wordmark.png" alt="Spotr" width={153} height={48} className="h-6 w-auto max-w-none mix-blend-screen" />
+              <Image src="/wordmark-alpha.webp" alt="Spotr" width={153} height={48} className="h-6 w-auto max-w-none" />
             </motion.span>
           </a>
 
