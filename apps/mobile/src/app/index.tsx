@@ -66,7 +66,7 @@ export default function WorkoutScreen() {
       <Button label="Log command  →" secondary disabled={app.disabled || !app.input.trim()} onPress={() => { void app.submit(); }} />
       <Text style={s.caption}>“Same again” repeats your last set. “That was 7 reps” corrects it. “Undo” takes it back.</Text>
     </View>
-    <Link href="/settings" asChild><Text style={[s.muted, { minHeight: 44, paddingVertical: 12, textAlign: 'center' }]}>Voice & privacy settings  ↗</Text></Link>
+    <Link href="/settings" style={StyleSheet.flatten([s.muted, { minHeight: 44, paddingVertical: 12, textAlign: 'center' }])}>Voice & privacy settings  ↗</Link>
   </Screen>;
 }
 

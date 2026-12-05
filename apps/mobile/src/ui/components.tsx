@@ -40,7 +40,7 @@ export function Tabs({ active }: { active: 'workout' | 'activity' | 'settings' }
     {([{ key: 'workout', href: '/', label: 'Workout' }, { key: 'activity', href: '/activity', label: 'Activity' },
       { key: 'settings', href: '/settings', label: 'Settings' }] as const).map(tab =>
       <Link key={tab.key} href={tab.href} replace asChild>
-        <Pressable accessibilityRole="tab" accessibilityState={{ selected: active === tab.key }} style={[s.tab, active === tab.key && s.activeTab]}>
+        <Pressable accessibilityRole="tab" accessibilityState={{ selected: active === tab.key }} style={StyleSheet.flatten([s.tab, active === tab.key && s.activeTab])}>
           <Text style={[s.tabText, active === tab.key && s.activeTabText]}>{tab.label}</Text>
         </Pressable>
       </Link>)}
