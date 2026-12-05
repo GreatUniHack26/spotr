@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
   link: { minHeight: 48, maxWidth: '100%', flexShrink: 1, justifyContent: 'center', paddingHorizontal: 4 },
   wrap: { flexWrap: 'wrap' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  stat: { flexGrow: 1, flexBasis: 90, paddingVertical: 18, paddingHorizontal: 12, gap: 6, backgroundColor: '#101012', borderRadius: 20 },
+  stat: { flexGrow: 1, flexBasis: 140, paddingVertical: 18, paddingHorizontal: 12, gap: 6, backgroundColor: '#101012', borderRadius: 20 },
   muscle: { paddingVertical: 16, gap: 8, borderBottomWidth: 1, borderColor: colors.line },
   choice: { minHeight: 48, flexGrow: 1, flexBasis: 140, padding: 12, borderRadius: 24, backgroundColor: '#19191B', alignItems: 'center', justifyContent: 'center' },
   choiceText: { maxWidth: '100%', flexShrink: 1, textAlign: 'center' },
