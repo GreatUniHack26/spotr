@@ -123,6 +123,27 @@ test('finishing a plan for a named day fills the draft instead of logging a set'
   assert.deepEqual(day.exercises.map(({ exercise, sets, reps }) => [exercise.name, sets, reps]), [['Barbell Bench Press - Medium Grip', 3, 8]]);
 });
 
+test('reporting a routine performed on a named day never completes an open plan', () => {
+  const initial = turn('Make a one day plan called Strength');
+  assert.equal(turn('I performed my routine on Monday: bench press 3 sets of 8 reps', initial.draft), null);
+  assert.equal(turn('Monday: bench press 3 sets of 8 reps', initial.draft)?.kind, 'save');
+});
+
+test('a weighted multi-set report never becomes a draft exercise', () => {
+  const initial = turn('Create a one day plan with bench press');
+  assert.equal(turn('I did 3 sets at 60 kg for 8 reps', initial.draft), null);
+  assert.equal(turn('3 sets of 8 reps', initial.draft)?.kind, 'save');
+});
+
+test('an explicit workout plan for a named day fills the draft', () => {
+  const initial = turn('Make a one day plan called Strength');
+  const reply = turn('I finished my workout plan for Monday: bench press 3x8', initial.draft);
+  assert.equal(reply?.kind, 'save');
+  assert.equal(reply.plan.days[0].name, 'Monday');
+  assert.equal(reply.plan.days[0].exercises[0].sets, 3);
+  assert.equal(turn('I completed my workout plan: bench press 3x8', initial.draft)?.kind, 'save');
+});
+
 test('referencing my plan when answering for a day preserves the existing draft', () => {
   const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
   assert.match(initial.prompt, /Which exercises.*Day 2/);

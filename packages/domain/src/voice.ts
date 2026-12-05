@@ -185,11 +185,12 @@ export function parseCommandResult(
     const { to, value } = candidate;
     const unit = Object.hasOwn(unitNames, words[to]) ? unitNames[words[to]] : undefined;
     const setNumber = !unit && numberedSetBefore.test(before);
+    const remainingSets = /^sets?$/.test(words[to]) && /^(?:left|remaining)$/.test(words[to + 1]);
     if (correction && setNumber) return null;
-    if (words[to] === 'sets') return null;
+    if (words[to] === 'sets' && !remainingSets) return null;
     if (words[to] === '%' || metadataAfter.test(words.slice(to, to + 2).join(' ')) ||
       (to + 1 === words.length && /^(?:rpe|rir)$/.test(words[to])) ||
-      setNumber || metadataBefore.test(before + ' ')) {
+      remainingSets || setNumber || metadataBefore.test(before + ' ')) {
       ignoredMetadata = true;
     } else {
       const repLabel = words[from - 1] === 'to' ? words[from - 2] : words[from - 1];
