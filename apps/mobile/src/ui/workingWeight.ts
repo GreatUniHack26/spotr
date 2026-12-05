@@ -5,6 +5,7 @@ type BlockWeight = WorkingWeight & { blockId: string };
 export type WorkingWeightConfirmation = { weight: BlockWeight; exercise: string };
 type WeightAction = BlockWeight & { commandId?: string };
 export type SavedWorkingWeight = WeightAction & { previous?: WeightAction[] };
+export type SavedWorkingWeights = readonly SavedWorkingWeight[];
 
 function validWeight(value: BlockWeight | null): value is BlockWeight {
   return !!value && typeof value.blockId === 'string' &&
@@ -13,15 +14,31 @@ function validWeight(value: BlockWeight | null): value is BlockWeight {
       Number.isFinite(value.rir) && value.rir >= 0 && value.rir <= 4;
 }
 
-export function parseSavedWorkingWeight(raw: string | null): SavedWorkingWeight | null {
+function parseWeight(value: SavedWorkingWeight | null): SavedWorkingWeight | null {
+  if (!validWeight(value)) return null;
+  const { commandId, previous, ...weight } = value;
+  return typeof commandId === 'string' && Array.isArray(previous) && previous.every(validWeight) ? value : weight;
+}
+
+export function parseSavedWorkingWeights(raw: string | null): SavedWorkingWeights {
   try {
-    const value = JSON.parse(raw ?? 'null') as SavedWorkingWeight | null;
-    if (!validWeight(value)) return null;
-    const { commandId, previous, ...weight } = value;
-    return typeof commandId === 'string' && Array.isArray(previous) && previous.every(validWeight) ? value : weight;
+    const value = JSON.parse(raw ?? 'null') as SavedWorkingWeight | SavedWorkingWeight[] | null;
+    return (Array.isArray(value) ? value : [value]).flatMap(item => {
+      const weight = parseWeight(item);
+      return weight ? [weight] : [];
+    });
   } catch {
-    return null;
+    return [];
   }
+}
+
+export function workingWeightFor(weights: SavedWorkingWeights, blockId: string | undefined): SavedWorkingWeight | null {
+  return weights.find(weight => weight.blockId === blockId) ?? null;
+}
+
+export function replaceWorkingWeight(weights: SavedWorkingWeights, blockId: string, next: SavedWorkingWeight | null): SavedWorkingWeights {
+  const remaining = weights.filter(weight => weight.blockId !== blockId);
+  return next ? [...remaining, next] : remaining;
 }
 
 export function recordWorkingWeight(weight: BlockWeight, previous: SavedWorkingWeight | null, commandId: string): SavedWorkingWeight {

@@ -10,9 +10,9 @@ import * as Speech from 'expo-speech';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { canOpenWorkout, defaultPreferences, type Preferences } from './ui/preferences';
-import { loadPreferences, loadWorkingWeight, savePreferences, saveWorkingWeight } from './ui/storage';
-import { describeWorkingWeightConfirmation, recordWorkingWeight, undoWorkingWeight,
-  type SavedWorkingWeight, type WorkingWeightConfirmation } from './ui/workingWeight';
+import { loadPreferences, loadWorkingWeights, savePreferences, saveWorkingWeights } from './ui/storage';
+import { describeWorkingWeightConfirmation, recordWorkingWeight, replaceWorkingWeight, undoWorkingWeight, workingWeightFor,
+  type SavedWorkingWeight, type SavedWorkingWeights, type WorkingWeightConfirmation } from './ui/workingWeight';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
@@ -54,7 +54,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
   const [status, setStatus] = useState('Getting your workout ready…');
-  const [savedWorkingWeight, setSavedWorkingWeight] = useState<SavedWorkingWeight | null>(null);
+  const [savedWorkingWeights, setSavedWorkingWeights] = useState<SavedWorkingWeights>([]);
   const [input, setInput] = useState('');
   const [transcript, setTranscript] = useState('');
   const [parsed, setParsed] = useState<{ command: Parsed; source: InputSource } | null>(null);
@@ -90,7 +90,7 @@ export function useWorkoutController(openVoice?: () => void) {
   const state = commands?.project(events) ?? null;
   const streamId = state?.streamId;
   const weightUnit = preferences?.weightUnit ?? 'kg';
-  const workingWeight = savedWorkingWeight?.blockId === state?.activeBlock?.id ? savedWorkingWeight : null;
+  const workingWeight = workingWeightFor(savedWorkingWeights, state?.activeBlock?.id);
   const coachHistory = useMemo(() => buildCoachHistory(events, streamId), [events, streamId]);
   const currentHistory = useMemo(() => workingWeight ? buildCoachHistory(events) : coachHistory, [workingWeight, events, coachHistory]);
   const exerciseFor = (block: NonNullable<Projection['activeBlock']>) =>
@@ -116,7 +116,7 @@ export function useWorkoutController(openVoice?: () => void) {
 
   useEffect(() => {
     let active = true;
-    void loadWorkingWeight().then(value => { if (active) setSavedWorkingWeight(value); }).catch(() => {});
+    void loadWorkingWeights().then(value => { if (active) setSavedWorkingWeights(value); }).catch(() => {});
     return () => { active = false; };
   }, []);
 
@@ -252,10 +252,9 @@ export function useWorkoutController(openVoice?: () => void) {
 
   async function commit(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
     if (!workout) return false;
-    const restored = undoWorkingWeight(command.intent, savedWorkingWeight, state?.activeBlock?.id, state?.lastCommandId);
-    if (restored !== undefined) {
-      await saveWorkingWeight(restored);
-      setSavedWorkingWeight(restored);
+    const restored = undoWorkingWeight(command.intent, workingWeight, state?.activeBlock?.id, state?.lastCommandId);
+    if (restored !== undefined && workingWeight) {
+      await persistWorkingWeight(workingWeight.blockId, restored);
       const reply = 'Working weight change undone.';
       setStatus(reply);
       if (source === 'voice') void speak(reply);
@@ -302,15 +301,19 @@ export function useWorkoutController(openVoice?: () => void) {
     return 'Workout finished.';
   }
 
+  async function persistWorkingWeight(blockId: string, weight: SavedWorkingWeight | null) {
+    const next = replaceWorkingWeight(savedWorkingWeights, blockId, weight);
+    await saveWorkingWeights(next);
+    setSavedWorkingWeights(next);
+  }
+
   async function applyWorkingWeight(weight: WorkingWeight & { blockId: string }, source: InputSource, history = buildCoachHistory(events)) {
     if (weight.blockId !== state?.activeBlock?.id || !state.lastCommandId) {
       setStatus('The exercise changed. Working weight not updated.');
       if (source === 'voice') void speak('The exercise changed. Working weight not updated.');
       return;
     }
-    const next = recordWorkingWeight(weight, workingWeight, state.lastCommandId);
-    await saveWorkingWeight(next);
-    setSavedWorkingWeight(next);
+    await persistWorkingWeight(weight.blockId, recordWorkingWeight(weight, workingWeight, state.lastCommandId));
     const reply = targetText(state, history, weight);
     setStatus(reply);
     if (source === 'voice') void speak(reply);
