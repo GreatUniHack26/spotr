@@ -6,9 +6,12 @@
 //   POST /api/voice/transcribe      → ElevenLabs Scribe batch JSON (audio body, ≤ 3 MB)
 //   POST /api/voice/realtime-token  → {"token", "zeroRetention"} for the realtime socket
 //   POST /api/voice/speak           → streamed audio/mpeg for {"text", "voiceId"}
+//   POST /api/voice/understand      → {"actions": [...]} for {"text", "context"} (Claude Haiku)
 //
 // Every POST needs X-Spotr-Device-Id (the install's UUID) and counts against a daily
 // global cap and a per-device cap.
+
+import type { Understood } from './understand';
 
 // Copy of the cloud voice allowlist in packages/domain/src/cloudVoices.ts (canonical).
 // The proxy only accepts these ElevenLabs voice IDs. Keep the two in sync.
@@ -38,7 +41,9 @@ const extensions: Record<string, string> = {
 };
 
 /** Reserves one request; resolves false when a cap is reached. Throws if storage fails. */
-export type Reserve = (day: number, device: string, dailyLimit: number, deviceLimit: number) => Promise<boolean>;
+export type Reserve = (day: number, device: string, dailyLimit: number, deviceLimit: number, pool?: string) => Promise<boolean>;
+/** Reads a spoken command with Claude (see understand.ts); null when the context is invalid. */
+export type Understand = (text: string, context: unknown) => Promise<Understood | null>;
 
 type Env = Record<string, string | undefined>;
 
@@ -78,8 +83,9 @@ export function supabaseReserve({
   serviceRoleKey: string;
   fetchImpl?: typeof fetch;
 }): Reserve {
-  return async (day, device, dailyLimit, deviceLimit) => {
-    const response = await fetchImpl(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/rpc/voice_reserve`, {
+  return async (day, device, dailyLimit, deviceLimit, pool) => {
+    const fn = pool ? 'voice_reserve_pool' : 'voice_reserve';
+    const response = await fetchImpl(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/rpc/${fn}`, {
       method: 'POST',
       cache: 'no-store',
       headers: {
@@ -88,7 +94,7 @@ export function supabaseReserve({
         ...(serviceRoleKey.startsWith('eyJ') ? { Authorization: `Bearer ${serviceRoleKey}` } : {}),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ usage_day: day, device_id: device, daily_limit: dailyLimit, device_limit: deviceLimit }),
+      body: JSON.stringify({ usage_day: day, device_id: device, daily_limit: dailyLimit, device_limit: deviceLimit, ...(pool && { pool }) }),
       signal: AbortSignal.timeout(3000),
     });
     if (!response.ok) throw new Error('Voice usage storage request failed.');
@@ -101,12 +107,15 @@ export function supabaseReserve({
 export function createVoiceHandler({
   env,
   reserve,
+  understand = null,
   fetchImpl = fetch,
   now = Date.now,
 }: {
   env: Env;
   /** Null when usage storage isn't configured; the proxy then reports not-configured. */
   reserve: Reserve | null;
+  /** Null when no Anthropic key is configured; /understand then reports not-configured. */
+  understand?: Understand | null;
   fetchImpl?: typeof fetch;
   now?: () => number;
 }) {
@@ -122,10 +131,12 @@ export function createVoiceHandler({
   );
   const dailyLimit = limit(env.VOICE_DAILY_LIMIT, 100);
   const deviceLimit = limit(env.VOICE_DEVICE_DAILY_LIMIT, 30);
+  const understandDailyLimit = limit(env.VOICE_UNDERSTAND_DAILY_LIMIT, 5000);
+  const understandDeviceLimit = limit(env.VOICE_UNDERSTAND_DEVICE_DAILY_LIMIT, 400);
 
   return async function voice(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const route = /^\/api\/voice\/(status|transcribe|speak|realtime-token)$/.exec(url.pathname)?.[1];
+    const route = /^\/api\/voice\/(status|transcribe|speak|realtime-token|understand)$/.exec(url.pathname)?.[1];
     const origin = request.headers.get('Origin');
     const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin' });
     const reply = (status: number, body: BodyInit | null = null) => new Response(body, { status, headers });
@@ -148,6 +159,39 @@ export function createVoiceHandler({
       return configured ? json(200, { status: 'ready' }) : json(503, { status: 'not-configured' });
     }
     if (request.method !== 'POST') return reply(405);
+    if (route === 'understand') {
+      if (!understand || !reserve) return json(503, { status: 'not-configured' });
+      const device = request.headers.get(deviceHeader)?.toLowerCase();
+      if (!device || !uuid.test(device)) return reply(400);
+      const bytes = await readBody(request, 8192);
+      if (!bytes) return reply(400);
+      let input: { text: string; context: unknown };
+      try {
+        const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { text?: unknown; context?: unknown };
+        if (typeof parsed.text !== 'string' || !parsed.text.trim() || parsed.text.length > 400) return reply(400);
+        input = { text: parsed.text, context: parsed.context };
+      } catch {
+        return reply(400);
+      }
+      const timestamp = now();
+      const day = Math.floor(timestamp / dayMs);
+      let allowed: boolean;
+      try {
+        allowed = await reserve(day, device, understandDailyLimit, understandDeviceLimit, 'understand');
+      } catch {
+        return reply(503);
+      }
+      if (!allowed) {
+        headers.set('Retry-After', String(Math.ceil(((day + 1) * dayMs - timestamp) / 1000)));
+        return reply(429);
+      }
+      try {
+        const understood = await understand(input.text, input.context);
+        return understood ? json(200, understood) : reply(400);
+      } catch {
+        return reply(502);
+      }
+    }
     if (!configured || !reserve) return json(503, { status: 'not-configured' });
     const device = request.headers.get(deviceHeader)?.toLowerCase();
     if (!device || !uuid.test(device)) return reply(400);
@@ -231,7 +275,11 @@ export function createVoiceHandler({
 const supabaseUrl = process.env.SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-export const voiceHandler = createVoiceHandler({
-  env: process.env,
-  reserve: supabaseUrl && serviceRoleKey ? supabaseReserve({ supabaseUrl, serviceRoleKey }) : null,
-});
+/** The production handler. `understand` is passed in by the route (it loads the Anthropic SDK). */
+export function voiceHandlerWith(understand: Understand | null) {
+  return createVoiceHandler({
+    env: process.env,
+    reserve: supabaseUrl && serviceRoleKey ? supabaseReserve({ supabaseUrl, serviceRoleKey }) : null,
+    understand,
+  });
+}

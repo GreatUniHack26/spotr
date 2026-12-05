@@ -100,3 +100,26 @@ test('supabaseReserve calls voice_reserve with the day, device and caps', async 
   assert.equal(calls[0].init.headers.Authorization, undefined);
   assert.deepEqual(JSON.parse(calls[0].init.body), { usage_day: 20427, device_id: DEVICE, daily_limit: 100, device_limit: 30 });
 });
+
+test('understand reads a sentence with the injected reader, counted in its own pool', async () => {
+  const reserved = [];
+  const handler = createVoiceHandler({
+    env: { ELEVENLABS_API_KEY: 'k' },
+    reserve: async (day, device, daily, perDevice, pool) => { reserved.push(pool); return true; },
+    understand: async (text, context) => context?.unit === 'kg'
+      ? { actions: [{ type: 'log', exercise: null, reps: 6, weight: 85, unit: 'kg', sets: 1, question: null }] } : null,
+  });
+  const post = body => handler(new Request('https://tryspotr.com/api/voice/understand', {
+    method: 'POST', headers: { 'X-Spotr-Device-Id': '11111111-1111-4111-8111-111111111111', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }));
+  const ok = await post({ text: 'another set 85 for six', context: { unit: 'kg' } });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).actions[0].reps, 6);
+  assert.deepEqual(reserved, ['understand']);
+  assert.equal((await post({ text: 'x', context: { unit: 'stone' } })).status, 400);
+  assert.equal((await post({ text: '', context: { unit: 'kg' } })).status, 400);
+  const off = createVoiceHandler({ env: { ELEVENLABS_API_KEY: 'k' }, reserve: async () => true });
+  const res = await off(new Request('https://tryspotr.com/api/voice/understand', { method: 'POST', body: '{}' }));
+  assert.equal(res.status, 503);
+});

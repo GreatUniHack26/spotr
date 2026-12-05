@@ -1,0 +1,62 @@
+// Turns a spoken workout sentence into structured actions with Claude Haiku 5.5. Used by
+// POST /api/voice/understand when the app's own patterns can't read what the user said
+// ("another set, did 85 for six, log that", "10 reps two sets 85 each"). Text only, never
+// audio, and only sentences the app already heard the wake phrase in.
+import Anthropic from '@anthropic-ai/sdk';
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
+import { z } from 'zod';
+
+export const WorkoutContext = z.object({
+  unit: z.enum(['kg', 'lb']),
+  workoutName: z.string().max(80).nullable(),
+  activeExercise: z.string().max(80).nullable(),
+  /** Each exercise in the workout so far with its sets, e.g. "Bench Press: 80kg x8, 85kg x6 (1 planned left)". */
+  exercises: z.array(z.string().max(200)).max(30),
+  lastSet: z.string().max(80).nullable(),
+  /** What Spotr just asked, if it's waiting for an answer ("How many reps?"). */
+  awaiting: z.string().max(80).nullable(),
+});
+export type WorkoutContext = z.infer<typeof WorkoutContext>;
+
+const Action = z.object({
+  type: z.enum(['log', 'start', 'question', 'finish', 'undo', 'none']),
+  exercise: z.string().nullable(),
+  reps: z.number().int().nullable(),
+  weight: z.number().nullable(),
+  unit: z.enum(['kg', 'lb']).nullable(),
+  sets: z.number().int().nullable(),
+  question: z.enum(['sets_done', 'sets_left', 'last_set', 'next_exercise']).nullable(),
+});
+export const Understood = z.object({ actions: z.array(Action).max(6) });
+export type Understood = z.infer<typeof Understood>;
+
+const system = `You read what a lifter says to their workout logger mid-workout and return the actions to take.
+Speech comes from on-device recognition, so expect misheard words: "trips", "traps", "wraps", "raps" mean reps; "keys", "kilos", "kg" mean kilograms.
+Use the workout context: "same again", "another one", "same exercise" refer to the active exercise; a set with no exercise named is for the active exercise; a missing weight on a repeat means the last set's weight.
+Actions:
+- log: a completed set. Fill exercise (or null for the active one), reps, weight (null if bodyweight or not said and not inferable), unit, sets (how many identical sets, 1 by default).
+- start: the user is moving to an exercise. exercise = its common name (e.g. "Tricep Pushdown", "Bench Press").
+- question: they ask about the workout. question = sets_done | sets_left | last_set | next_exercise, exercise if named.
+- finish: they say the workout is over. undo: they want the last set removed.
+- none: chatter, or nothing to act on.
+Several actions are allowed (e.g. start an exercise and log a set). Never invent numbers that weren't said or implied by context.`;
+
+export function claudeUnderstand(client = new Anthropic()) {
+  return async (text: string, raw: unknown): Promise<Understood | null> => {
+    const parsed = WorkoutContext.safeParse(raw);
+    if (!parsed.success) return null;
+    const context = parsed.data;
+    const response = await client.messages.parse({
+      model: 'claude-haiku-5-5',
+      max_tokens: 1024,
+      thinking: { type: 'disabled' },
+      system,
+      messages: [{ role: 'user', content: `Workout context:\n${JSON.stringify(context)}\n\nThe lifter said: "${text}"` }],
+      output_config: { effort: 'low', format: zodOutputFormat(Understood) },
+    }, { timeout: 8000, maxRetries: 1 });
+    if (response.stop_reason === 'refusal' || !response.parsed_output) return { actions: [{ ...noAction }] };
+    return response.parsed_output;
+  };
+}
+
+const noAction = { type: 'none', exercise: null, reps: null, weight: null, unit: null, sets: null, question: null } as const;
