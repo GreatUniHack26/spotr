@@ -67,6 +67,14 @@ test('a workout question is acknowledged without adding exercises to the draft',
   assert.equal(planConversation(text, draft, defaultExerciseCatalogue), null);
 });
 
+test('a target in a follow-up question does not turn the message into a draft entry', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  for (const text of ['Day 1 bench press, does 3x8 sound right?', 'Day 1 bench press, does 3x8 sound right']) {
+    assert.equal(planConversation(text, draft, defaultExerciseCatalogue), null);
+    assert.ok(workoutConversation(text, draft, undefined, undefined, new Map(), 'kg')?.questionReply);
+  }
+});
+
 test('an occupied machine with a name does not rename a workout draft', () => {
   const draft = { name: 'Strength', days: [] };
   const text = 'the machine called Leg Press is occupied';

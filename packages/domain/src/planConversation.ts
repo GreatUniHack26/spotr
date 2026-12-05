@@ -1,5 +1,5 @@
 import type { PlanDay, PlanExercise, WorkoutPlan } from './plan.ts';
-import { isWorkoutQuestion, parseCommandResult, type Exercise } from './voice.ts';
+import { isQuestionClause, isWorkoutQuestion, parseCommandResult, type Exercise } from './voice.ts';
 
 type Target = Pick<PlanExercise, 'sets' | 'reps'>;
 type DraftDay = { name: string; exercises: { exercise: Exercise; target?: Target }[]; unknown: string[] };
@@ -96,6 +96,7 @@ export function planConversation(
   }
   if (negated(raw) || (!creating && /^(?:start|begin|switch to|move on to|log|undo|same again|that was)\b/i.test(raw.trim()))) return null;
   if (!creating) {
+    if (text.split(/(?<=[.!?;,])\s+/).slice(1).some(isQuestionClause)) return null;
     const proposesDay = matches.length > 0 && isPlanTarget &&
       /^(?:(?:can|could|should) (?:i|we) do|let['’]s do)?$/.test(text.slice(0, matches[0].index).trim());
     if (!name && !describedPlan && !proposesDay && isWorkoutQuestion(raw)) return null;

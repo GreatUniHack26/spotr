@@ -103,10 +103,10 @@ const warmupPreface = new RegExp(`^\\s*after\\s+(?:(?:my|the|a)\\s+)?${warmupWor
 const warmupAside = new RegExp(`\\bafter (?:(?:my|the|a|i) )?${warmupWords}$`, 'i');
 const correctionMarker = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/;
 const correctionFillers = /^(?:(?:no|sorry|oops|wait) )+(?=(?:actually|no|correct|change|make|update|that was)\b)/;
-const questionLead = /^(?:what|how|where|when|why|(?:can|could|should|may|would) (?:i|we))\b/;
+const questionLead = /^(?:what|how|where|when|why|does|(?:can|could|should|may|would) (?:i|we))\b/;
 const completedSetLead = /^(?:i|we) (?:(?:have|ve) )?(?:did|finished|completed|performed|logged)\b/;
 const selfCorrectionLead = /^(?:actually|(?:what )?i meant)\b/;
-const isQuestionClause = (clause: string) => {
+export const isQuestionClause = (clause: string) => {
   const request = normalizeRequest(tokens(clause).join(' '));
   return questionLead.test(request) && !selfCorrectionLead.test(request);
 };
