@@ -173,18 +173,19 @@ export function parseCommandResult(
     if (!note) return;
     const subject = tokens(note[1]);
     if (/\b(?:log|cancel|undo|actually|reps?|sets?|not|never|dont|don t|didnt|didn t)\b/.test(subject.join(' '))) return;
+    if (!subject.some(word => Object.hasOwn(unitNames, word))) return [0, 0];
     const equipment = tokens(note[1].replace(/^(?:but\s+)?(?:(?:the|a|an|those|these)\s+)?/i, ''));
     const weight = readNumber(equipment, 0);
-    if (weight && Object.hasOwn(unitNames, equipment[weight.to]) &&
-      /^(?:dumbbells?|kettlebells?|barbells?|bars?|plates?|weights?|machines?)$/.test(equipment[weight.to + 1])) {
-      const description = equipment.slice(weight.to + 2);
-      if (/^(?:that )?i (?:used|was using)$/.test(description.join(' '))) {
-        const from = subject.length - equipment.length;
-        return [from, from + weight.to + 1];
-      }
-      if (!description.some(word => Object.hasOwn(unitNames, word))) return [0, 0];
-    }
-    if (!subject.some(word => Object.hasOwn(unitNames, word))) return [0, 0];
+    if (!weight || !Object.hasOwn(unitNames, equipment[weight.to])) return;
+    const implement = equipment[weight.to + 1];
+    if (!/^(?:dumbbells?|kettlebells?|barbells?|bars?|plates?|weights?|machines?)$/.test(implement)) return;
+    const description = equipment.slice(weight.to + 2);
+    if (description.some(word => Object.hasOwn(unitNames, word))) return;
+    const reportsLoad = /^(?:dumbbells?|kettlebells?)$/.test(implement) &&
+      /^(?:that )?i (?:used|was using)$/.test(description.join(' '));
+    if (!reportsLoad) return [0, 0];
+    const from = subject.length - equipment.length;
+    return [from, from + weight.to + 1];
   };
   const parseWithClauses = (retain: (clause: string) => [number, number] | undefined) => {
     const scored = transcript.words?.flatMap(word => tokens(word.text).map(text => ({ text, confidence: word.confidence })));

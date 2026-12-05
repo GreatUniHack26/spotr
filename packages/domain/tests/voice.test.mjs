@@ -90,6 +90,11 @@ test('a busy note preserves the load when the lifter says they used it', () => {
   }
 });
 
+test('the weight of plates used is not the weight of the set', () => {
+  const text = 'Log 8 reps, the 20 kg plates I used are taken now';
+  assert.deepEqual(parse(text)?.intent, { kind: 'log', metrics: { reps: 8 } });
+});
+
 test('equipment notes do not hide a cancellation or second set', () => {
   for (const note of ['', 'the cable station is busy, ']) {
     assert.equal(parseCommandResult({ text: `Log 55 kg for 8 reps, ${note}actually cancel that` }, [bench]), null);
