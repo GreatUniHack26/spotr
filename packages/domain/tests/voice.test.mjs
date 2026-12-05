@@ -70,6 +70,15 @@ test('a busy note does not discard the weight before its conjunction', () => {
   });
 });
 
+test('a busy note can identify equipment by weight without changing the logged weight', () => {
+  for (const text of ['Log 60 kg for 8 reps, the 20 kg dumbbells are taken', 'Log 60 kg for 8 reps, but 20 kg dumbbells are taken']) {
+    assert.deepEqual(parseCommandResult({ text }, [bench]), {
+      intent: { kind: 'log', metrics: { weight: { value: 60, unit: 'kg' }, reps: 8 } },
+      confidence: { weight: null, reps: null },
+    }, text);
+  }
+});
+
 test('equipment notes do not hide a cancellation or second set', () => {
   for (const note of ['', 'the cable station is busy, ']) {
     assert.equal(parseCommandResult({ text: `Log 55 kg for 8 reps, ${note}actually cancel that` }, [bench]), null);

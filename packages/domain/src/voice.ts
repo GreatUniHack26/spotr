@@ -170,8 +170,14 @@ export function parseCommandResult(
   const logClause = logClauses.find(clause => /^log\b/.test(normalizeRequest(tokens(clause).join(' '))));
   const isEquipmentNote = (clause: string) => {
     const note = /^(.+?)\s+(?:is|are)\s+(?:busy|taken|occupied|in use|unavailable|not (?:free|available|open))(?:\s+(?:right now|now|at the moment|currently))?[.!;,]?$/i.exec(clause.trim());
-    const subject = note ? tokens(note[1]) : [];
-    return !!note && !subject.some(word => Object.hasOwn(unitNames, word)) &&
+    if (!note) return false;
+    const subject = tokens(note[1]);
+    const equipment = tokens(note[1].replace(/^(?:but\s+)?(?:(?:the|a|an|those|these)\s+)?/i, ''));
+    const weight = readNumber(equipment, 0);
+    const weightedEquipment = weight && Object.hasOwn(unitNames, equipment[weight.to]) &&
+      /^(?:dumbbells?|kettlebells?|barbells?|bars?|plates?|weights?|machines?)$/.test(equipment[weight.to + 1]) &&
+      !equipment.slice(weight.to + 2).some(word => Object.hasOwn(unitNames, word));
+    return (weightedEquipment || !subject.some(word => Object.hasOwn(unitNames, word))) &&
       !/\b(?:log|cancel|undo|actually|reps?|sets?|not|never|dont|don t|didnt|didn t)\b/.test(subject.join(' '));
   };
   const parseWithoutClauses = (omit: (clause: string) => unknown) => {
