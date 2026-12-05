@@ -211,3 +211,12 @@ test('bare counts do not become reps for cardio or timed exercises', () => {
     assert.equal(parseCommand({ text }, defaultExerciseCatalogue), null, text);
   }
 });
+
+test('bare counts use catalogue rep defaults rather than exercise category', () => {
+  const intents = ['burpees for ten', 'jump rope for 100'].map(text =>
+    parseCommand({ text }, defaultExerciseCatalogue)?.intent);
+  assert.deepEqual(intents.map(intent => [intent?.exercise?.name, intent?.metrics.reps]), [
+    ['Burpee', 10],
+    ['Rope Jumping', 100],
+  ]);
+});

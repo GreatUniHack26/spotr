@@ -156,8 +156,7 @@ export function parseCommandResult(
   const correction = /^(?:actually |no )|^(?:correct|change|make|update|that was)\b/.test(request);
   if (correction && ordinalSet.test(request)) return null;
   const named = correction ? undefined : findLogExercises(words, catalogue);
-  const permitsBareCount = named?.options.every(exercise =>
-    exercise.category !== 'cardio' && (exercise.repBased ?? exercise.category === 'strength')) ?? true;
+  const permitsBareCount = named?.options.every(exercise => exercise.repBased !== false) ?? true;
   const bareCount = named?.covered.size
     ? normalizeRequest(words.filter((_, i) => !named.covered.has(i)).join(' ')).replace(/^(?:log )?(?:for )?/, '')
     : request.replace(/^log /, '');
