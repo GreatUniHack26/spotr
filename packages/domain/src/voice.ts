@@ -236,7 +236,7 @@ export function parseCommandResult(
   if (correction) return { intent: { kind: 'correct', metrics }, confidence };
   if (addSet) {
     const [left, right] = quantities;
-    if (!right || named || !first.unit) return null;
+    if (!right || named?.options.length || !first.unit) return null;
     const shape = normalizeRequest([...words.slice(0, left.from), '#', ...words.slice(left.to, right.from), '#', ...words.slice(right.to)].join(' '));
     if (!/^add # (?:(?:reps? |repetitions? )?(?:at|with) # [a-z]+|[a-z]+ for #(?: reps?| repetitions?)?)$/.test(shape)) return null;
   }
