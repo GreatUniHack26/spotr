@@ -8,30 +8,28 @@ import { openStore } from '../data';
 import { Button, colors, s } from './components';
 import { EquipmentOptions, ExerciseLabel } from './ExerciseLabel';
 import { ExerciseRestPicker } from './ExerciseRestPicker';
-import { exerciseSetRows, historicalTargetWeight, metricsInUnit, nextPlannedWeight, plannedRepTargetText, weightText, type WeightUnit } from '../workoutPresentation';
+import { activeExerciseTarget, exerciseSetRows, historicalTargetWeight, metricsInUnit, weightText, type WeightUnit } from '../workoutPresentation';
 
 /** Always derives the current exercise from the event projection, including voice switches. */
 export function CurrentExercise({ compact = false }: { compact?: boolean }) {
   const app = useWorkout();
-  const block = app.state?.activeBlock;
-  const streamId = app.state?.streamId;
+  const { state, workingWeight, activeTarget, events } = app;
+  const block = state?.activeBlock;
   const unit = app.preferences?.weightUnit ?? 'kg';
-  const planned = block && app.state ? nextPlannedWeight(app.state, new Set([block.id])) : undefined;
-  const exerciseId = block?.exercise_id;
-  const explicitWeight = app.workingWeight ?? planned;
-  const targetWeight = useMemo(() => explicitWeight ?? (exerciseId && streamId ?
-    historicalTargetWeight(exerciseId, app.events, streamId, unit) : undefined), [app.events, exerciseId, explicitWeight, streamId, unit]);
-  if (!block || !app.state) return null;
-  const targetText = plannedRepTargetText(app.state, block.id) ?? app.activeTarget;
+  const target = useMemo(() => block && state ? activeExerciseTarget(state, block.id, activeTarget, workingWeight,
+    () => historicalTargetWeight(block.exercise_id, events, state.streamId, unit)) : undefined,
+  [activeTarget, block, events, state, unit, workingWeight]);
+  if (!block || !state || !target) return null;
+  const { text, weight } = target;
   return <View style={styles.exercise} accessibilityLiveRegion="polite">
     <View style={{ gap: 4 }}>
       <ExerciseLabel key={block.exercise_id} id={block.exercise_id} name={block.exercise_name} labelStyle={[s.heading, s.accent]}
-        weight={targetWeight && { ...targetWeight, value: Number(targetWeight.value.toFixed(2)) }} editable={!compact} />
-      {!!targetText && <Text style={s.caption}>{targetText}</Text>}
+        weight={weight && { ...weight, value: Number(weight.value.toFixed(2)) }} editable={!compact} />
+      {!!text && <Text style={s.caption}>{text}</Text>}
       {!compact && <ExerciseRestPicker key={block.id} exerciseName={block.exercise_name} restSeconds={block.restSeconds}
         disabled={app.disabled} onChange={seconds => { void app.setExerciseRest(block.id, seconds); }} />}
     </View>
-    <SetTable state={app.state} exerciseId={block.exercise_id} unit={app.preferences?.weightUnit ?? 'kg'} compact={compact} />
+    <SetTable state={state} exerciseId={block.exercise_id} unit={unit} compact={compact} />
     {!compact && <QuickSet key={block.id} />}
   </View>;
 }

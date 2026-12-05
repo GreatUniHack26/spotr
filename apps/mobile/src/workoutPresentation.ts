@@ -37,16 +37,25 @@ function nextPlannedSet(state: Projection, blockIds: ReadonlySet<string>): SetRe
   return state.sets.find(({ record }) => record.status === 'planned' && blockIds.has(record.block_id))?.record;
 }
 
-export function nextPlannedWeight(state: Projection, blockIds: ReadonlySet<string>): Weight | undefined {
-  const weight = nextPlannedSet(state, blockIds)?.targets.find(target => target.code === 'weight');
+function plannedSetWeight(set: SetRecord | undefined): Weight | undefined {
+  const weight = set?.targets.find(target => target.code === 'weight');
   if (weight && (weight.unit === 'kg' || weight.unit === 'lb')) return { value: weight.value, unit: weight.unit };
 }
 
-export function plannedRepTargetText(state: Projection, blockId: string): string | undefined {
+export function nextPlannedWeight(state: Projection, blockIds: ReadonlySet<string>): Weight | undefined {
+  return plannedSetWeight(nextPlannedSet(state, blockIds));
+}
+
+export function activeExerciseTarget(
+  state: Projection, blockId: string, coachText: string, workingWeight: Weight | undefined,
+  historyWeight: () => Weight | undefined,
+): { text: string; weight: Weight | undefined } {
+  if (workingWeight) return { text: coachText, weight: workingWeight };
   const set = nextPlannedSet(state, new Set([blockId]));
-  if (!set) return;
-  if (set.set_type === 'failure') return 'Next set: to failure.';
-  if (set.targets.some(target => target.code === 'reps')) return `Aim for ${plannedReps(set)} reps.`;
+  const weight = plannedSetWeight(set);
+  if (set?.set_type === 'failure') return { text: 'Next set: to failure.', weight };
+  if (set?.targets.some(target => target.code === 'reps')) return { text: `Aim for ${plannedReps(set)} reps.`, weight };
+  return { text: coachText, weight: weight ?? historyWeight() };
 }
 
 export function workoutExercises(state: Projection) {

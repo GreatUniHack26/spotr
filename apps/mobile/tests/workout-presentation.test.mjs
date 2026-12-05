@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compile, defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
-import { exerciseSetRows, exerciseSetSummary, historicalTargetWeight, metricsInUnit, plannedRepTargetText, weightText, workoutExercises } from '../src/workoutPresentation.ts';
+import { activeExerciseTarget, exerciseSetRows, exerciseSetSummary, historicalTargetWeight, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
 
 const block = (id, exercise_id, exercise_name) => ({ id, exercise_id, exercise_name });
 const set = (id, block_id, value, unit, reps = 8) => ({ record: { id, block_id, actual: [
@@ -86,10 +86,11 @@ test('exercise summary keeps the latest completed metrics in the chosen unit whe
   assert.deepEqual(exerciseSetSummary({ ...workout, sets: [planned] }, 'bench', 'kg'), { latest: null, planned: 1 });
 });
 
-test('coach line uses the next planned rep target for the active block, not completed sets', () => {
-  const target = (blockId, status, reps, type = 'working') => ({ record: {
-    block_id: blockId, status, set_type: type, targets: reps.map(value => ({ code: 'reps', value })),
-  } });
+const target = (blockId, status, reps, type = 'working') => ({ record: {
+  block_id: blockId, status, set_type: type, targets: reps.map(value => ({ code: 'reps', value })),
+} });
+
+test('coach line uses the next planned rep target without borrowing the historical load', () => {
   const workout = { ...state, sets: [
     target(bench3.id, 'completed', [6]),
     target(squat.id, 'planned', [5]),
@@ -97,8 +98,30 @@ test('coach line uses the next planned rep target for the active block, not comp
     target(bench3.id, 'planned', [10]),
     target(bench3.id, 'planned', [], 'failure'),
   ] };
-  assert.equal(plannedRepTargetText(workout, bench3.id), 'Aim for 8–12 reps.');
-  assert.equal(plannedRepTargetText({ ...workout, sets: workout.sets.slice(3) }, bench3.id), 'Aim for 10 reps.');
-  assert.equal(plannedRepTargetText({ ...workout, sets: workout.sets.slice(4) }, bench3.id), 'Next set: to failure.');
-  assert.equal(plannedRepTargetText({ ...workout, sets: workout.sets.slice(0, 2) }, bench3.id), undefined);
+  const historyWeight = { value: 60, unit: 'kg' };
+  const displayed = projection => activeExerciseTarget(projection, bench3.id, 'Aim for 60 kg × 6 reps.', undefined, () => historyWeight);
+  assert.deepEqual(displayed(workout), { text: 'Aim for 8–12 reps.', weight: undefined });
+  assert.deepEqual(displayed({ ...workout, sets: workout.sets.slice(3) }), { text: 'Aim for 10 reps.', weight: undefined });
+  assert.deepEqual(displayed({ ...workout, sets: workout.sets.slice(4) }), { text: 'Next set: to failure.', weight: undefined });
+  assert.deepEqual(displayed({ ...workout, sets: workout.sets.slice(0, 2) }), { text: 'Aim for 60 kg × 6 reps.', weight: historyWeight });
+});
+
+test('a planned rep target stays paired with its own planned load', () => {
+  const planned = target(bench3.id, 'planned', [8, 12]);
+  planned.record.targets.push({ code: 'weight', value: 50, unit: 'kg' });
+  const displayed = activeExerciseTarget({ ...state, sets: [planned] }, bench3.id,
+    'Aim for 60 kg × 6 reps.', undefined, () => ({ value: 60, unit: 'kg' }));
+  assert.deepEqual(displayed, { text: 'Aim for 8–12 reps.', weight: { value: 50, unit: 'kg' } });
+});
+
+test('working weight and reserve guidance take precedence over rep ranges and failure sets', () => {
+  const workingWeight = { value: 60, unit: 'kg' };
+  const coaching = 'Working weight: 60 kg. Aim for 6 reps with about 2 in reserve.';
+  const range = target(bench3.id, 'planned', [8, 12]);
+  range.record.targets.push({ code: 'weight', value: 50, unit: 'kg' });
+  for (const set of [range, target(bench3.id, 'planned', [], 'failure')]) {
+    const displayed = activeExerciseTarget({ ...state, sets: [set] }, bench3.id, coaching, workingWeight,
+      () => assert.fail('Explicit working weight should bypass history'));
+    assert.deepEqual(displayed, { text: coaching, weight: workingWeight });
+  }
 });
