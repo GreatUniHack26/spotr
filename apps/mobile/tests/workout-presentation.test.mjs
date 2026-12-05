@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decide, defaultExerciseCatalogue, parseCommandResult } from '@spotr/domain';
-import { commandMetricContext, exerciseSetRows, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
+import { commandMetricContext, displayMetricsFor, exerciseSetRows, metricsInUnit, weightText, workoutExercises } from '../src/workoutPresentation.ts';
 
 const block = (id, exercise_id, exercise_name) => ({ id, exercise_id, exercise_name });
 const set = (id, block_id, value, unit, reps = 8) => ({ record: { id, block_id, actual: [
@@ -34,13 +34,25 @@ test('grouping preserves the immediately preceding visit for Previous', () => {
   assert.equal(exerciseSetRows(withEmptyVisit, 'bench').at(-1).previous, undefined);
 });
 
-test('mixed stored units display in one chosen unit without altering events', () => {
+test('exact conversions remain available for parsing without altering events', () => {
   const original = structuredClone(state);
   const rows = exerciseSetRows(state, 'bench');
   assert.deepEqual(rows.map(row => weightText(metricsInUnit(row.record, 'lb').weight.value)), ['120', '125', '125.66']);
   assert.deepEqual(rows.map(row => weightText(metricsInUnit(row.record, 'kg').weight.value)), ['54.43', '56.7', '57']);
   assert.equal(metricsInUnit(rows.at(-1).previous, 'kg').weight.unit, 'kg');
   assert.equal(weightText(metricsInUnit(rows.at(-1).previous, 'kg').weight.value), '56.7');
+  assert.deepEqual(state, original);
+});
+
+test('only converted presentation rounds to practical plates; exact parser context and stored events do not', () => {
+  const original = structuredClone(state);
+  const rows = exerciseSetRows(state, 'bench');
+  assert.deepEqual(rows.map(row => displayMetricsFor(row.record, 'lb').weight.value), [120, 125, 125]);
+  assert.deepEqual(rows.map(row => displayMetricsFor(row.record, 'kg').weight.value), [55, 57.5, 57]);
+  const sixty = set('60kg', 'bench', 60, 'kg').record;
+  assert.equal(displayMetricsFor(sixty, 'lb').weight.value, 130);
+  assert.equal(commandMetricContext(sixty, 'lb').preferred.weight.value, 60 / 0.45359237);
+  assert.equal(displayMetricsFor(set('micro', 'bench', 0.1, 'kg').record, 'lb').weight.value > 0, true);
   assert.deepEqual(state, original);
 });
 

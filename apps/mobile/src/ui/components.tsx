@@ -1,8 +1,9 @@
 import { Link, router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
+import { MotionPressable as Pressable } from './motion';
 
 export const colors = { ink: '#000000', text: '#F5F5F7', muted: '#A0A0A4', quiet: '#858589', lime: '#B4F22E', line: '#232325' };
 

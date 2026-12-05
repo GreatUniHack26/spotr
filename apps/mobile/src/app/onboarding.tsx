@@ -1,163 +1,119 @@
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { useWorkout } from '../App';
-import { Button, colors, Screen, s, Waveform, Wordmark } from '../ui/components';
-import { Glass } from '../ui/Glass';
-import { loggingExamples } from '../ui/onboarding';
+import { Button, colors, s } from '../ui/components';
+import { feedback } from '../ui/haptics';
+import { LoggingTutorial } from '../ui/LoggingTutorial';
+import { MotionPressable as Pressable } from '../ui/motion';
+import { OnboardingFrame, onboardingStyles as o } from '../ui/OnboardingFrame';
+import { VoiceCheckStep } from '../ui/VoiceCheckStep';
+import { VoiceOrb } from '../ui/VoiceOrb';
+import { VoicePicker } from '../ui/VoicePicker';
+import { PermissionPreview } from '../ui/PermissionPreview';
 import { readVoicePermission, type PermissionKind, type VoicePermission } from '../voice/permissions';
 
-const initialPermission: VoicePermission = { status: 'undetermined', canAskAgain: true };
-const permissionLabel = (value: VoicePermission) => ({ undetermined: 'Not enabled', granted: 'Allowed', denied: 'Blocked', unavailable: 'Unavailable' })[value.status];
-
+const initial: VoicePermission = { status: 'undetermined', canAskAgain: true };
+const label = (value: VoicePermission) => ({ undetermined: 'Not enabled', granted: 'Allowed', denied: 'Blocked', unavailable: 'Unavailable' })[value.status];
+const silence = () => 0;
 export default function Onboarding() {
   const { step: parameter } = useLocalSearchParams<{ step?: string }>();
   const number = Number(parameter);
-  const step = Number.isInteger(number) && number >= 1 && number <= 6 ? number : 1;
+  const step = Number.isInteger(number) && number >= 1 && number <= 8 ? number : 1;
   const app = useWorkout();
-  const { preferences, updatePreferences, preferenceError, onboardingSound: sound, setOnboardingSound: setSound } = app;
-  const [saving, setSaving] = useState(false);
+  const { preferences, updatePreferences, onboardingSound: sound, setOnboardingSound: setSound, setOnboardingPermissions: remember } = app;
+  const cache = useRef(app.onboardingPermissions);
+  const [mic, setMic] = useState<VoicePermission>(app.onboardingPermissions.microphone ?? initial);
+  const [speech, setSpeech] = useState<VoicePermission>(app.onboardingPermissions.speech ?? initial);
+  const [checked, setChecked] = useState<number | null>(null);
   const [requesting, setRequesting] = useState(false);
-  const [checkedStep, setCheckedStep] = useState<number | null>(null);
-  const checking = step >= 4 && checkedStep !== step;
-  const [mic, setMic] = useState<VoicePermission>(initialPermission);
-  const [speech, setSpeech] = useState<VoicePermission>(initialPermission);
-  const [example, setExample] = useState(false);
-  const preview = loggingExamples[example ? 1 : 0];
+  const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
-  const [entry] = useState(() => new Animated.Value(1));
+  const checking = step >= 4 && checked !== step;
   const kind: PermissionKind | null = step === 4 ? 'microphone' : step === 5 ? 'speech' : null;
   const permission = kind === 'microphone' ? mic : speech;
   const unit = preferences?.weightUnit ?? 'kg';
-
-  useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
-      if (reduce || !mounted) return;
-      entry.setValue(0);
-      Animated.timing(entry, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    });
-    return () => { mounted = false; entry.stopAnimation(); };
-  }, [entry, step, example]);
-
+  const savePermission = useCallback((kind: PermissionKind, result: VoicePermission) => {
+    cache.current = { ...cache.current, [kind]: result };
+    remember(cache.current);
+    (kind === 'microphone' ? setMic : setSpeech)(result);
+  }, [remember]);
   useEffect(() => {
     if (step < 4) return;
-    let mounted = true;
-    void Promise.all([readVoicePermission('microphone'), readVoicePermission('speech')]).then(([a, b]) => {
-      if (mounted) { setMic(a); setSpeech(b); setCheckedStep(step); }
+    let active = true;
+    void Promise.all([readVoicePermission('microphone').catch(() => initial), readVoicePermission('speech').catch(() => initial)]).then(results => {
+      if (!active) return;
+      (['microphone', 'speech'] as const).forEach((kind, index) => {
+        const result = results[index];
+        const previous = cache.current[kind];
+        savePermission(kind, result.status === 'undetermined' && previous?.status === 'unavailable' ? previous : result);
+      });
+      setChecked(step);
     });
-    return () => { mounted = false; };
-  }, [step]);
-
+    return () => { active = false; };
+  }, [savePermission, step]);
   function next() { setNotice(''); router.replace({ pathname: '/onboarding', params: { step: String(step + 1) } }); }
-  async function checkAgain() {
+  function back() {
+    if (step > 1) router.replace({ pathname: '/onboarding', params: { step: String(step - 1) } });
+    else { setSound(preferences?.feedbackEnabled ?? true); router.replace('/settings'); }
+  }
+  async function requestPermission(request: boolean) {
     if (!kind) return;
     setRequesting(true);
-    const result = await readVoicePermission(kind);
-    (kind === 'microphone' ? setMic : setSpeech)(result);
-    setRequesting(false);
+    try { const result = await readVoicePermission(kind, request); savePermission(kind, result); if (request) feedback(result.status === 'granted' ? 'success' : 'warning'); }
+    catch { setNotice('Could not check this permission. You can retry or continue.'); }
+    finally { setRequesting(false); }
   }
   async function allow() {
-    if (!kind) return;
-    if (permission.status === 'granted' || permission.status === 'unavailable') return next();
+    if (permission.status === 'granted' || permission.status === 'unavailable') { next(); return; }
     if (permission.status === 'denied' && !permission.canAskAgain) {
-      if (Platform.OS !== 'web') {
-        await Linking.openSettings().catch(() => setNotice('Open device Settings to change this permission.'));
-      } else await checkAgain();
-      return;
-    }
-    setRequesting(true);
-    const result = await readVoicePermission(kind, true);
-    (kind === 'microphone' ? setMic : setSpeech)(result);
-    setRequesting(false);
+      if (Platform.OS === 'web') await requestPermission(false);
+      else await Linking.openSettings().catch(() => setNotice('Open device Settings to change this permission.'));
+    } else await requestPermission(true);
   }
   async function finish(voice = false) {
     setSaving(true);
     if (await updatePreferences({ onboarded: true, feedbackEnabled: sound })) router.replace(voice ? '/voice' : '/');
     setSaving(false);
   }
-  const blocked = permission.status === 'denied';
-  const permissionButton = requesting ? 'Waiting for permission…' : checking ? 'Checking…'
-    : permission.status === 'granted' || permission.status === 'unavailable' ? 'Continue'
-    : blocked && !permission.canAskAgain ? Platform.OS === 'web' ? 'Check again' : 'Open Settings'
-    : kind === 'microphone' ? 'Allow microphone' : 'Allow speech recognition';
-  const voiceReady = mic.status === 'granted' && speech.status === 'granted';
-  const footer = <View style={styles.footer}>
-    {!!(preferenceError || notice) && <Text style={s.muted} accessibilityLiveRegion="polite">{preferenceError || notice}</Text>}
-    <Button label={kind ? permissionButton : step === 1 ? 'Get started' : step === 6 ? saving ? 'Saving…' : 'Open workout' : 'Continue'}
-      disabled={saving || requesting || checking || !preferences}
-      onPress={() => { if (kind) void allow(); else if (step === 6) void finish(); else next(); }} />
-    {!!kind && !['granted', 'unavailable'].includes(permission.status) && <Pressable accessibilityRole="button" onPress={next} disabled={requesting} style={styles.skip}><Text style={s.muted}>Continue without {kind === 'microphone' ? 'microphone' : 'speech'}</Text></Pressable>}
-    {!!kind && blocked && Platform.OS !== 'web' && <Pressable accessibilityRole="button" disabled={requesting} onPress={() => { void checkAgain(); }} style={styles.skip}><Text style={s.body}>Check again</Text></Pressable>}
-    {step === 6 && voiceReady && <Button label="Try voice" secondary disabled={saving} onPress={() => { void finish(true); }} />}
+  const ready = mic.status === 'granted' && speech.status === 'granted';
+  if (step === 6) return <VoiceCheckStep ready={ready} checking={checking} next={next} back={back} />;
+  const permissionButton = requesting ? 'Waiting for permission…' : checking ? 'Checking…' : ['granted', 'unavailable'].includes(permission.status) ? 'Continue' : permission.status === 'denied' && !permission.canAskAgain ? Platform.OS === 'web' ? 'Check again' : 'Open Settings' : kind === 'microphone' ? 'Allow microphone' : 'Allow speech recognition';
+  const footer = <View style={o.footer}>
+    {!!(notice || app.preferenceError) && <Text style={s.muted} accessibilityLiveRegion="polite">{notice || app.preferenceError}</Text>}
+    <Button label={kind ? permissionButton : step === 1 ? 'Get started' : step === 8 ? saving ? 'Saving…' : 'Open workout' : 'Continue'} disabled={requesting || saving || checking || !preferences}
+      onPress={() => { if (kind) void allow(); else if (step === 8) void finish(); else { if (step === 1) { cache.current = {}; remember({}); app.setOnboardingVoiceCheck(null); } next(); } }} />
+    {!!kind && permission.status !== 'granted' && <Pressable accessibilityRole="button" disabled={requesting} onPress={() => { if (permission.status === 'unavailable') void requestPermission(true); else next(); }} style={o.skip}><Text style={s.muted}>{permission.status === 'unavailable' ? 'Try again' : `Continue without ${kind === 'microphone' ? 'microphone' : 'speech'}`}</Text></Pressable>}
+    {!!kind && permission.status === 'denied' && Platform.OS !== 'web' && <Button label="Check again" secondary disabled={requesting} onPress={() => { void requestPermission(false); }} />}
+    {step === 8 && ready && <Button label="Open voice" secondary disabled={saving} onPress={() => { void finish(true); }} />}
   </View>;
-
-  return <Screen footer={footer}>
-    <View style={s.header}><Wordmark />{(step > 1 || preferences?.onboarded) && <Pressable accessibilityRole="button" accessibilityLabel="Back" disabled={requesting || saving} style={s.back} onPress={() => {
-      setNotice('');
-      if (step > 1) router.replace({ pathname: '/onboarding', params: { step: String(step - 1) } });
-      else { setSound(preferences?.feedbackEnabled ?? true); router.replace('/settings'); }
-    }}><Text style={s.body}>‹ Back</Text></Pressable>}</View>
-    <View style={styles.progress} accessibilityLabel={`Onboarding step ${step} of 6`}>{[1, 2, 3, 4, 5, 6].map(n => <View key={n} style={[styles.segment, n <= step && { backgroundColor: colors.lime }]} />)}</View>
-    <Animated.View style={{ gap: 24, opacity: entry, transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>
-      {step === 1 ? <>
-        <Image source={require('../../assets/brand-bubble.png')} resizeMode="contain" style={styles.art} accessible={false} />
-        <Text style={s.display} accessibilityRole="header">Set up spotr</Text>
-        <Text style={s.muted}>Log exercises, weight and reps by voice or by hand.</Text>
-      </> : step === 2 ? <>
-        <Text style={s.title} accessibilityRole="header">Preview logging</Text>
-        <Glass style={styles.preview}>
-          <View style={s.spread}><Text style={s.caption}>Voice</Text><Text style={s.badge}>Example</Text></View>
-          <Waveform active />
-          <Text style={s.body}>“{preview.text}”</Text>
-          <View style={s.divider} />
-          <Text style={[s.heading, s.accent]}>{preview.exercise}</Text>
-          <View style={s.spread}><Text style={s.caption}>Set</Text><Text style={s.caption}>Weight</Text><Text style={s.caption}>Reps</Text><Text style={s.caption}>Saved</Text></View>
-          <View style={styles.exampleRow}><Text style={s.body}>1</Text><Text style={[s.body, s.numbers]}>{preview.weight} kg</Text><Text style={[s.body, s.numbers]}>{preview.reps}</Text><Text style={s.accent}>✓</Text></View>
-        </Glass>
-        <Button label="Switch exercise in preview" secondary onPress={() => setExample(!example)} />
-      </> : step === 3 ? <>
-        <Text style={s.title} accessibilityRole="header">Weight units</Text>
-        {(['kg', 'lb'] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: unit === value }} accessibilityLabel={value === 'kg' ? 'Kilograms' : 'Pounds'} onPress={() => { void updatePreferences({ weightUnit: value }); }} style={[styles.choice, unit === value && styles.selected]}>
-          <View style={s.gap}><Text style={[styles.unit, unit === value && s.accent]}>{value}</Text><Text style={s.muted}>{value === 'kg' ? 'Kilograms' : 'Pounds'}</Text></View><Text style={[s.heading, unit === value && s.accent]}>{unit === value ? '●' : '○'}</Text>
-        </Pressable>)}
-      </> : kind ? <>
-        <Text style={s.title} accessibilityRole="header">{kind === 'microphone' ? 'Microphone' : 'Speech recognition'}</Text>
-        <Text style={s.muted}>{kind === 'microphone' ? 'Capture audio only while a voice session is running.' : 'Turn spoken exercise names, weight and reps into workout entries.'}</Text>
-        <Glass style={styles.preview}>
-          <View style={s.spread}><Text style={s.caption}>{kind === 'microphone' ? 'Voice controls preview' : 'Transcription preview'}</Text><Text style={s.caption}>Example</Text></View>
-          {kind === 'microphone' ? <><Waveform /><View style={styles.controls}><View style={styles.previewPill}><Text style={s.caption}>Message spotr</Text></View><View style={styles.mic}><Text style={[s.heading, { color: colors.ink }]}>●</Text></View></View></> : <><Text style={s.body}>“60 kilos for 8”</Text><View style={s.divider} /><Text style={[s.heading, s.accent, s.numbers]}>60 kg × 8</Text></>}
-        </Glass>
-        <View style={styles.result} accessibilityLiveRegion="polite"><View style={[styles.statusDot, permission.status === 'granted' && { backgroundColor: colors.lime }]} /><Text style={s.body}>{permissionLabel(permission)}</Text></View>
-        {blocked && <Text style={s.muted}>{Platform.OS === 'web' ? 'Allow microphone access in this browser’s site settings, then check again. Manual logging is available without it.' : 'Enable access for spotr in device Settings, then return and check again.'}</Text>}
-        {permission.status === 'unavailable' && <Text style={s.muted}>{kind === 'speech' ? 'On-device recognition is unavailable here. You can use manual logging or enable optional cloud voice in Settings.' : 'A microphone is not available here. You can still log sets manually.'}</Text>}
-      </> : <>
-        <Text style={s.title} accessibilityRole="header">Setup</Text>
-        <Glass style={styles.preview}>
-          {[['Microphone', permissionLabel(mic)], ['Speech recognition', permissionLabel(speech)], ['Weight units', unit], ['Cloud voice', app.cloud ? 'On' : 'Off']].map(([label, value]) => <View key={label} style={s.spread}><Text style={s.body}>{label}</Text><Text style={value === 'Allowed' ? [s.body, s.accent] : s.muted}>{value}</Text></View>)}
-        </Glass>
-        <View style={s.spread}><View style={{ flex: 1, gap: 4 }}><Text style={s.heading}>Sound feedback</Text><Text style={s.muted}>Confirmations and saved-set tones.</Text></View><Switch accessibilityLabel="Sound feedback" value={sound} onValueChange={setSound} trackColor={{ false: '#353538', true: colors.lime }} thumbColor={colors.text} /></View>
-        <Text style={s.caption}>Cloud audio requires a separate opt-in in Settings.</Text>
-      </>}
-    </Animated.View>
-  </Screen>;
+  return <OnboardingFrame step={step} footer={footer} onBack={step > 1 || preferences?.onboarded ? back : undefined}>
+    {step === 1 ? <>
+      <VoiceOrb active={false} readLevel={silence} compact />
+      <Text style={s.display} accessibilityRole="header">Set up spotr</Text>
+      <Text style={s.muted}>Log exercises, weight and reps by voice or by hand.</Text>
+    </> : step === 2 ? <>
+      <Text style={s.title} accessibilityRole="header">Try logging</Text><LoggingTutorial />
+    </> : step === 3 ? <>
+      <Text style={s.title} accessibilityRole="header">Weight units</Text>
+      <View style={{ flexDirection: 'row', gap: 12 }}>{(['kg', 'lb'] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: unit === value }} onPress={() => { void updatePreferences({ weightUnit: value }); }} style={[styles.unit, unit === value && styles.selected]}><Text style={[s.title, unit === value && s.accent]}>{value}</Text></Pressable>)}</View>
+      <Text style={s.muted}>You can change this during a workout.</Text>
+    </> : step === 4 || step === 5 ? <>
+      <PermissionPreview speech={step === 5} />
+      <Text style={s.title} accessibilityRole="header">{step === 4 ? 'Allow microphone' : 'Speech recognition'}</Text>
+      <Text style={s.muted}>{step === 4 ? 'Use your microphone to log sets. Listening starts only when you start a voice session.' : 'Turn speech into workout entries on your device. Cloud recognition is a separate opt-in in Settings.'}</Text>
+      <View style={s.spread}><Text style={s.body}>{step === 4 ? 'Microphone' : 'Speech access'}</Text><Text style={[s.body, permission.status === 'granted' && s.accent]} accessibilityLiveRegion="polite">{checking ? 'Checking…' : label(permission)}</Text></View>
+      {permission.status === 'unavailable' && <Text style={s.muted}>{step === 4 ? 'No microphone is available in this browser or device.' : 'On-device recognition isn’t available here.'} Manual logging is still available.</Text>}
+      {permission.status === 'denied' && <Text style={s.muted}>{Platform.OS === 'web' ? 'Change this site’s microphone access in browser settings, then check again.' : 'Allow access in device Settings, then return and check again.'}</Text>}
+    </> : step === 7 ? <>
+      <Text style={s.title} accessibilityRole="header">Choose a voice</Text><VoicePicker />
+    </> : <>
+      <Text style={s.title} accessibilityRole="header">Setup</Text>
+      <View style={s.card}>{([['Microphone', label(mic)], ['Speech recognition', label(speech)], ['Voice check', app.onboardingVoiceCheck ? 'Passed ✓' : 'Not checked'], ['Weight units', unit]] as const).map(([name, value]) => <View key={name} style={s.spread}><Text style={[s.body, { flex: 1 }]}>{name}</Text><Text style={[s.body, (value === 'Allowed' || value === 'Passed ✓') && s.accent]}>{value}</Text></View>)}</View>
+      <View style={s.spread}><Text style={s.body}>Sound feedback</Text><Switch value={sound} onValueChange={setSound} accessibilityLabel="Sound feedback" trackColor={{ false: '#353538', true: colors.lime }} thumbColor={colors.text} /></View>
+      <View style={s.spread}><Text style={s.body}>Haptics</Text><Switch value={preferences?.hapticsEnabled ?? true} onValueChange={value => { void updatePreferences({ hapticsEnabled: value }); }} accessibilityLabel="Haptic feedback" trackColor={{ false: '#353538', true: colors.lime }} thumbColor={colors.text} /></View>
+    </>}
+  </OnboardingFrame>;
 }
-
-const styles = StyleSheet.create({
-  progress: { flexDirection: 'row', gap: 6 },
-  segment: { height: 3, flex: 1, borderRadius: 3, backgroundColor: '#252528' },
-  art: { width: '100%', height: 240, alignSelf: 'center', marginVertical: -8 },
-  footer: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 12, paddingBottom: 16, gap: 8, backgroundColor: colors.ink },
-  skip: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  preview: { padding: 22, gap: 20 },
-  exampleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, backgroundColor: '#182208', borderRadius: 10 },
-  choice: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderRadius: 28, borderWidth: 1, borderColor: '#37373A', padding: 24, backgroundColor: '#0D0D0F' },
-  selected: { borderColor: '#7EAD27', backgroundColor: '#121B06' },
-  unit: { color: colors.text, fontSize: 42, lineHeight: 46, fontWeight: '600', letterSpacing: -1.8 },
-  result: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.quiet },
-  controls: { flexDirection: 'row', gap: 10 },
-  previewPill: { flex: 1, borderRadius: 999, padding: 16, borderWidth: 1, borderColor: '#353538' },
-  mic: { width: 54, height: 54, borderRadius: 27, backgroundColor: colors.lime, alignItems: 'center', justifyContent: 'center' },
-});
+const styles = StyleSheet.create({ unit: { flex: 1, minHeight: 150, justifyContent: 'center', alignItems: 'center', backgroundColor: '#101012', borderWidth: 1, borderColor: '#353538', borderRadius: 28 }, selected: { backgroundColor: '#17210A', borderColor: colors.lime } });

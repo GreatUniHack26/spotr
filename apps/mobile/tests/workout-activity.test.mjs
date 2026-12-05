@@ -41,7 +41,7 @@ test('inactive and archived workouts cannot display an activity', () => {
 });
 
 test('the Live Activity uses the selected display unit without rewriting stored sets', () => {
-  assert.equal(workoutActivity(workout, 'Listening', 'lb').lastSet, '8 × 176.37 lb');
+  assert.equal(workoutActivity(workout, 'Listening', 'lb').lastSet, '8 × 175 lb');
   assert.equal(workoutActivity(workout, 'Listening', 'kg').lastSet, '8 × 80 kg');
   assert.equal(workout.sets.at(-1).record.actual[1].unit, 'kg');
 });

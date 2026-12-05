@@ -1,13 +1,15 @@
 import { Redirect, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Wordmark } from '../ui/components';
 import { VoiceOrb } from '../ui/VoiceOrb';
 import { Glass } from '../ui/Glass';
 import { CurrentExercise } from '../ui/WorkoutLog';
-import { exerciseSetRows, metricsInUnit, weightText } from '../workoutPresentation';
+import { displayMetricsFor, exerciseSetRows, weightText } from '../workoutPresentation';
+import { MotionPressable as Pressable } from '../ui/motion';
+import { ControlIcon } from '../ui/ControlIcon';
 
 export default function VoiceSession() {
   const app = useWorkout();
@@ -25,7 +27,7 @@ export default function VoiceSession() {
   const processing = app.phase === 'busy';
   const block = app.state?.activeBlock;
   const latest = app.state && block ? exerciseSetRows(app.state, block.exercise_id).at(-1) : undefined;
-  const metrics = latest ? metricsInUnit(latest.record, app.preferences.weightUnit) : null;
+  const metrics = latest ? displayMetricsFor(latest.record, app.preferences.weightUnit) : null;
   async function leave() {
     setLeaving(true);
     await app.endVoice();
@@ -37,10 +39,10 @@ export default function VoiceSession() {
       <View style={styles.header}>
         <Wordmark />
         <View accessibilityLiveRegion="polite" style={styles.sessionLabel}><View style={[styles.dot, recording && { backgroundColor: colors.lime }]} /><Text style={s.caption}>{status}</Text></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Voice settings" onPress={() => router.push('/settings')} style={styles.circle}><Text style={styles.icon}>☷</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Voice settings" onPress={() => router.push('/settings')} style={styles.circle}><ControlIcon name="settings" /></Pressable>
       </View>
       <View style={[styles.center, typing && { opacity: 0 }]} pointerEvents={typing ? 'none' : 'auto'}>
-        <VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} />
+        <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Pause voice agent' : 'Start voice agent'} disabled={leaving || app.voiceDisabled} onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={{ width: '100%' }}><VoiceOrb compact={height < 740} active={recording} busy={starting || processing} readLevel={app.readMicLevel} /></Pressable>
         {!!block && <Pressable accessibilityRole="button" accessibilityLabel="Show current exercise sets" onPress={() => setDetails(!details)} style={styles.exercise}>
           <Text numberOfLines={1} style={styles.exerciseName}>{block.exercise_name}</Text>
           <Text style={[s.caption, s.numbers]}>{metrics ? `${metrics.weight ? `${weightText(metrics.weight.value)} ${metrics.weight.unit} · ` : ''}${metrics.reps} reps` : '0 sets'}  {details ? '⌃' : '⌄'}</Text>
@@ -65,9 +67,9 @@ export default function VoiceSession() {
           </Glass>
           <Pressable accessibilityRole="button" accessibilityLabel={recording ? 'Mute microphone' : 'Start listening'} accessibilityState={{ selected: recording, disabled: leaving || app.voiceDisabled }} disabled={leaving || app.voiceDisabled}
             onPress={() => { void (recording ? app.stopVoice() : app.startVoice()); }} style={[styles.circle, styles.mic, recording && styles.activeMic]}>
-            <Text style={[styles.icon, recording && { color: colors.ink }]}>{recording ? 'Ⅱ' : '●'}</Text>
+            <ControlIcon name={recording ? 'pause' : 'microphone'} color={recording ? colors.ink : colors.text} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="End voice session" disabled={leaving} onPress={() => { void leave(); }} style={[styles.circle, styles.end]}><Text style={styles.icon}>✕</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="End voice session" disabled={leaving} onPress={() => { void leave(); }} style={[styles.circle, styles.end]}><ControlIcon name="close" /></Pressable>
         </View>
         <View style={s.spread}>
           <Text style={s.caption}>{app.cloud ? 'Cloud audio' : 'On-device voice'}</Text>

@@ -3,6 +3,8 @@ import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { BackgroundListeningSettings } from '../native/BackgroundListeningSettings';
 import { Back, Button, colors, Screen, s, Tabs } from '../ui/components';
+import { VoicePicker } from '../ui/VoicePicker';
+import { feedback, setHapticsEnabled } from '../ui/haptics';
 
 export default function Settings() {
   const app = useWorkout();
@@ -19,6 +21,8 @@ export default function Settings() {
         <Switch value={app.preferences.feedbackEnabled} onValueChange={app.toggleFeedback} accessibilityLabel="Sound feedback" trackColor={switchColors} thumbColor={colors.text} /></View>
       {!!app.preferenceError && <Text accessibilityLiveRegion="polite" style={s.muted}>{app.preferenceError}</Text>}
     </View>
+    <View style={s.spread}><Text style={s.heading}>Haptics</Text><Switch value={app.preferences.hapticsEnabled} accessibilityLabel="Haptic feedback" trackColor={switchColors} thumbColor={colors.text} onValueChange={value => { setHapticsEnabled(value); if (value) feedback('selection'); void app.updatePreferences({ hapticsEnabled: value }).then(saved => { if (!saved) setHapticsEnabled(app.preferences?.hapticsEnabled ?? true); }); }} /></View>
+    <VoicePicker compact disabled={locked} />
     <View style={s.divider} />
     <View style={s.gap}>
       <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>ElevenLabs voice</Text>
@@ -51,6 +55,5 @@ export default function Settings() {
       <Text style={s.muted}>No account or sync is connected here. Your log persists on this device; clearing app data or browser storage removes it. Microphone and speech permissions can be changed in your device settings.</Text>
       <Link href="/onboarding" style={StyleSheet.flatten([s.body, { paddingVertical: 14, minHeight: 44 }])}>See how spotr works  ↗</Link>
     </View>
-    <Text style={s.caption}>spotr · Built around your workout.</Text>
   </Screen>;
 }

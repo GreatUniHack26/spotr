@@ -8,6 +8,9 @@ import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { defaultPreferences, type Preferences } from './ui/preferences';
+import { feedback, setHapticsEnabled } from './ui/haptics';
+import type { VoiceCheckResult } from './voice/check';
+import type { PermissionKind, VoicePermission } from './voice/permissions';
 import { loadPreferences, savePreferences } from './ui/storage';
 import { openStore } from './data';
 import { commitCommand } from './data/commands';
@@ -45,6 +48,8 @@ export function useWorkoutController(openVoice?: () => void) {
   const [preferenceError, setPreferenceError] = useState('');
   const feedbackEnabled = useRef(true);
   const [onboardingSound, setOnboardingSound] = useState(true);
+  const [onboardingVoiceCheck, setOnboardingVoiceCheck] = useState<VoiceCheckResult | null>(null);
+  const [onboardingPermissions, setOnboardingPermissions] = useState<Partial<Record<PermissionKind, VoicePermission>>>({});
   const [workout, setWorkout] = useState<{ store: WorkoutStore; commands: WorkoutCommands } | null>(null);
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
@@ -89,6 +94,9 @@ export function useWorkoutController(openVoice?: () => void) {
   const testerToken = token.trim();
   const cloudIssue = cloudVoiceIssue(endpoint, testerToken, proxyStatus);
   const settings: CloudSettings | null = cloud && !cloudIssue ? { endpoint, token: testerToken } : null;
+
+  useEffect(() => { setHapticsEnabled(preferences?.hapticsEnabled ?? true); }, [preferences?.hapticsEnabled]);
+  useEffect(() => { if (phase === 'recording') feedback('start'); }, [phase]);
 
   useEffect(() => {
     let active = true;
@@ -209,20 +217,22 @@ export function useWorkoutController(openVoice?: () => void) {
     if (version !== feedbackVersion.current) return;
     if (Platform.OS === 'web') {
       const system = globalThis.speechSynthesis;
-      const voice = system?.getVoices().find(voice => voice.localService && voice.lang.startsWith('en'));
+      const voices = system?.getVoices().filter(voice => voice.localService && voice.lang.startsWith('en')) ?? [];
+      const voice = voices.find(voice => voice.voiceURI === preferences?.deviceVoiceIdentifier) ?? voices[0];
       if (voice) {
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.voice = voice;
         system.speak(utterance);
       }
     } else {
-      Speech.speak(text, { language: 'en-US' });
+      Speech.speak(text, { language: 'en-US', voice: preferences?.deviceVoiceIdentifier ?? undefined });
     }
   }
 
   async function commit(command: Parsed, source: Source, review: 'confirmed' | 'check_me' | 'unreviewed') {
     if (!workout) return;
     setEvents(await commitCommand(workout.store, workout.commands, command.intent, source, review));
+    feedback(command.intent.kind === 'log' || command.intent.kind === 'same' ? 'success' : 'selection');
     setStatus(review === 'check_me' ? 'Saved · check me' : 'Saved on this device.');
   }
 
@@ -629,6 +639,7 @@ export function useWorkoutController(openVoice?: () => void) {
     state, events, status, input, setInput, transcript, phase, pending: pending ? describe(pending.command.intent) : null,
     parsed: parsed ? describe(parsed.command.intent) + confidenceLabel(parsed.source, parsed.command.confidence) : null,
     preferences, preferenceError, updatePreferences, onboardingSound, setOnboardingSound,
+    onboardingVoiceCheck, setOnboardingVoiceCheck, onboardingPermissions, setOnboardingPermissions,
     disabled: !commands || phase !== 'idle' || !!pending,
     voiceDisabled: phase !== 'recording' && (!commands || phase !== 'idle' || !!pending),
     cloud, cloudIssue, endpoint, token, setToken, handsFree, setHandsFree, wakePhrase, wakeInput, setWakeInput,
