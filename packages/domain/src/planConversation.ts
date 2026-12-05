@@ -28,6 +28,8 @@ const planName = new RegExp(`\\b(?:called|named)\\s+${nameCapture.source}`, 'i')
 const namedPlan = new RegExp(`\\b(plan|routine|workout schedule)(?:\\s*,\\s*|\\s+)${planName.source}`, 'i');
 const renamePlan = new RegExp(`^(?:(?:can|could|would|will) you\\s+|please\\s+)*(?:name|call|rename)\\s+(?:(?:the|my|our|this|current)\\s+)*(?:(?:workout|training)\\s+)?(?:plan|routine|workout)\\s+(?:(?:as|to)\\s+)?${nameCapture.source}`, 'i');
 const targetPattern = /\b(\d+)\s*(?:x|×|by|times|sets?(?:\s+(?:of|and)|\s*,)?)\s*(\d+)(?:\s*reps?)?(?![\d.])\b/i;
+const asksForChoice = (text: string) => /\bor (?:just )?rest\b/.test(text) ||
+  (/\bor\b/.test(text) && isWorkoutQuestion(text));
 const getTarget = (text: string) => {
   const match = targetPattern.exec(text);
   if (!match) return undefined;
@@ -97,7 +99,7 @@ export function planConversation(
   if (negated(raw) || (!creating && /^(?:start|begin|switch to|move on to|log|undo|same again|that was)\b/i.test(raw.trim()))) return null;
   if (!creating) {
     if (text.split(/(?<=[.!?;,])\s+/).slice(1).some(isQuestionClause)) return null;
-    const proposesDay = matches.length > 0 && isPlanTarget &&
+    const proposesDay = matches.length > 0 && isPlanTarget && !asksForChoice(text) &&
       /^(?:(?:can|could|should) (?:i|we) do|let['’]s do)?$/.test(text.slice(0, matches[0].index).trim());
     if (!name && !describedPlan && !proposesDay && isWorkoutQuestion(raw)) return null;
     const action = planAction(raw);
@@ -173,10 +175,10 @@ export function planAction(raw: string) {
   if (/^(?:(?:can you|could you|would you|let's|i want to|i'd like to)\s+)?(?:please\s+)?(?:end|finish|complete)\s+(?:(?:this|the|my|today's)\s+)?(?:workout|session)(?:(?:\s+|\s*,\s*)(?:now|please))*[.!?]*$/.test(text)) {
     return { kind: 'finish' } as const;
   }
-  const opening = text.split(/(?<=[.!?;,])\s+/, 1)[0];
+  const opening = text.split(/(?<=[.!?;])\s+|(?<=,)\s+(?!or\b)/, 1)[0];
   if (nextWorkoutProposalLead.test(opening.replace(/^please\s+/, ''))) return { kind: 'startAdvice' } as const;
   if (!/\b(?:start|begin|do|run|ready for)\b/.test(text)) return null;
-  const advice = /\b(?:should (?:i|we)|do you think|or (?:just )?rest)\b/.test(opening);
+  const advice = /\b(?:should (?:i|we)|do you think)\b/.test(opening) || asksForChoice(opening);
   if (!advice && isWorkoutQuestion(text) &&
     !/^(?:please\s+)?(?:(?:can|could|should|would|will) (?:i|we|you)\s+|let's\s+)?(?:please\s+)?(?:start|begin|do|run|ready for)\b/.test(text)) return null;
   const day = /\bday\s+(\d+)\b/.exec(text);

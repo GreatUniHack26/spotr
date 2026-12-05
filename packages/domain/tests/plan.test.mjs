@@ -224,6 +224,15 @@ test('a should-we proposal with exercise targets updates the open draft', () => 
   assert.equal(reply.draft.days[0].exercises[0].exercise.name, 'Barbell Bench Press - Medium Grip');
 });
 
+test('a choice between workout options does not edit the open draft', () => {
+  const draft = { name: 'Strength', count: 2, days: [] };
+  for (const text of ['Should I do Day 1 bench press 3x8 or rest?', 'Can we do Day 1 bench press 3x8 or do squats instead?',
+    'Can we do Day 1 bench press 3x8, or do squats instead?']) {
+    assert.equal(turn(text, draft), null, text);
+    assert.equal(planAction(text)?.kind, 'startAdvice', text);
+  }
+});
+
 test('day counts inside a plan name do not change the schedule', () => {
   const initial = turn('Build a 2 day plan called Strength: day one bench press 3x8');
   const renamed = turn('Rename the plan to 1 Day Strength', initial.draft);
