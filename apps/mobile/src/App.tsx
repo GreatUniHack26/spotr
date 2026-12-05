@@ -461,13 +461,13 @@ function useWorkoutController() {
     }
   }
 
-  async function submit() {
-    if (!commands || !input.trim() || busy.current || pending) return;
+  async function submit(text = input) {
+    if (!commands || !text.trim() || busy.current || pending) return;
     busy.current = true;
     setPhase('busy');
     stopFeedback();
     try {
-      await handle({ text: input.trim() }, 'manual');
+      await handle({ text: text.trim() }, 'manual');
       setInput('');
     } catch (error) {
       setStatus(message(error));

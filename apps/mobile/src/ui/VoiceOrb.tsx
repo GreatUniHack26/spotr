@@ -17,14 +17,14 @@ export function VoiceOrb({ active = false, busy = false, readLevel = () => 0 }: 
     return () => { mounted = false; subscription.remove(); };
   }, []);
   useEffect(() => {
-    if (reducedMotion) { breath.setValue(0); return; }
+    if (reducedMotion || (!active && !busy)) { breath.setValue(0); return; }
     const animation = Animated.loop(Animated.sequence([
       Animated.timing(breath, { toValue: 1, duration: busy ? 800 : 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true, isInteraction: false }),
       Animated.timing(breath, { toValue: 0, duration: busy ? 800 : 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true, isInteraction: false }),
     ]));
     animation.start();
     return () => { animation.stop(); };
-  }, [breath, busy, reducedMotion]);
+  }, [active, breath, busy, reducedMotion]);
   useEffect(() => {
     if (!active || reducedMotion) { amplitude.setValue(0); return; }
     const timer = setInterval(() => {

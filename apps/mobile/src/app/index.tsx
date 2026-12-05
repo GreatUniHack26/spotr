@@ -1,9 +1,10 @@
-import { metricsFor } from '@spotr/domain';
 import { Link, Redirect, router } from 'expo-router';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Tabs, Wordmark } from '../ui/components';
 import { VoiceOrb } from '../ui/VoiceOrb';
+import { CurrentExercise, ExercisePicker, SetTable } from '../ui/WorkoutLog';
+import { Glass } from '../ui/Glass';
 
 export default function WorkoutScreen() {
   const app = useWorkout();
@@ -16,7 +17,7 @@ export default function WorkoutScreen() {
     <View style={s.header}><Wordmark /><Text style={s.badge}>Saved on this device</Text></View>
     <View style={[s.gap, { paddingTop: 12 }]}>
       <Text style={s.caption}>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
-      <Text style={s.title} accessibilityRole="header">{state ? 'Stay in the set.' : 'Your next set.'}{"\n"}<Text style={s.accent}>{state ? 'We’ll keep count.' : 'Not in your notes.'}</Text></Text>
+      <Text style={s.title} accessibilityRole="header">{state ? 'Your workout.' : 'Your next set.'}{"\n"}<Text style={s.accent}>{state ? 'One set at a time.' : 'Not in your notes.'}</Text></Text>
     </View>
     {!state ? <View style={styles.empty}>
       <Pressable accessibilityRole="button" accessibilityLabel="Open voice session" onPress={() => router.push('/voice')} style={{ width: '100%' }}><VoiceOrb /></Pressable>
@@ -25,28 +26,19 @@ export default function WorkoutScreen() {
     </View> : <View style={s.gap}>
       <View style={s.spread}><Text style={s.heading}>Your workout</Text><Text style={[s.caption, s.numbers]}>{sets} {sets === 1 ? 'set' : 'sets'} · {state.blocks.length} {state.blocks.length === 1 ? 'exercise' : 'exercises'}</Text></View>
       {state.blocks.length === 0 && <Text style={s.muted}>Workout started. Say an exercise to begin logging.</Text>}
-      {state.blocks.map(block => <View key={block.id} style={[s.card, { padding: 20, gap: 16 }]}>
-        <View style={s.spread}><Text style={[s.heading, { flex: 1 }]}>{block.exercise_name}</Text>
-          {state.activeBlock?.id === block.id && <Text style={s.caption}>Current</Text>}</View>
-        {state.sets.filter(set => set.record.block_id === block.id).map(({ record }, i) => {
-          const { reps, weight } = metricsFor(record);
-          return <View key={record.id} style={styles.setRow}>
-            <Text style={s.muted}>Set {i + 1}</Text>
-            <View style={{ alignItems: 'flex-end', flex: 1 }}><Text style={[s.heading, s.numbers, record.review_state === 'check_me' && s.accent]}>
-              {weight ? `${weight.value} ${weight.unit} × ` : ''}{reps ?? '—'}{weight ? '' : ' reps'}</Text>
-              {record.review_state === 'check_me' && <Text style={[s.caption, s.accent]}>Check this set</Text>}
-            </View>
-          </View>;
-        })}
-        {!state.sets.some(set => set.record.block_id === block.id) && <Text style={s.muted}>Ready for your first set.</Text>}
+      <CurrentExercise />
+      {state.blocks.filter(block => block.id !== state.activeBlock?.id).map(block => <View key={block.id} style={[s.gap, { paddingVertical: 12, borderTopWidth: 1, borderColor: colors.line }]}>
+        <Text style={s.caption}>Earlier in this workout</Text><Text style={s.heading}>{block.exercise_name}</Text>
+        <SetTable state={state} blockId={block.id} />
       </View>)}
     </View>}
+    <ExercisePicker />
     {!!app.pending && <View style={styles.confirm} accessibilityLiveRegion="polite">
       <Text style={[s.heading, s.accent]}>Does that look right?</Text><Text style={s.body}>{app.pending}</Text>
       <Button label="Confirm command" onPress={() => { void app.accept(); }} disabled={phase === 'busy'} />
       <Button label="Discard" secondary onPress={app.cancel} disabled={phase === 'busy'} />
     </View>}
-    <View style={[s.card, recording && { borderColor: '#58791B' }]}>
+    <Glass style={{ padding: 20, gap: 14 }}>
       <View style={s.spread}><Text style={s.heading}>{recording ? 'Listening.' : phase === 'busy' ? 'One moment.' : 'Say it. Log it.'}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={app.preferences.feedbackEnabled ? 'Mute sound feedback' : 'Enable sound feedback'}
           onPress={app.toggleFeedback} style={styles.soundButton}><Text style={s.caption}>Sound {app.preferences.feedbackEnabled ? 'on' : 'off'}</Text></Pressable>
@@ -56,7 +48,7 @@ export default function WorkoutScreen() {
       {!!app.parsed && <Text style={s.caption}>{app.parsed}</Text>}
       <Button label={recording ? 'Return to voice session  ●' : 'Open voice session  ●'} onPress={() => router.push('/voice')} />
       <Text style={[s.caption, { textAlign: 'center' }]}>{recording ? app.handsFree ? `Say “${app.wakePhrase}” before each command.` : 'A pause ends your command. Tap to stop sooner.' : 'Mic access only when you choose to listen.'}</Text>
-    </View>
+    </Glass>
     <View style={s.gap}>
       <Text style={s.heading}>Or type it.</Text>
       <TextInput style={s.input} placeholder={state?.activeBlock ? '60 kg for 8' : 'Start bench press'} placeholderTextColor={colors.quiet}
@@ -71,7 +63,6 @@ export default function WorkoutScreen() {
 
 const styles = StyleSheet.create({
   empty: { alignItems: 'center', gap: 8, paddingBottom: 4 },
-  setRow: { minHeight: 56, padding: 14, borderRadius: 14, backgroundColor: '#1A1A1D', flexDirection: 'row', alignItems: 'center', gap: 16 },
   confirm: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#7BA326', backgroundColor: '#131B05', borderRadius: 24, padding: 20, gap: 14 },
   soundButton: { minWidth: 70, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
 });

@@ -2,6 +2,7 @@ import { Link, router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Glass } from './Glass';
 
 export const colors = { ink: '#000000', text: '#F5F5F7', muted: '#A0A0A4', quiet: '#858589', lime: '#B4F22E', line: '#232325' };
 
@@ -36,7 +37,7 @@ export function Back({ href = '/', label = 'Back' }: { href?: '/' | '/settings' 
 }
 
 export function Tabs({ active }: { active: 'workout' | 'activity' | 'settings' }) {
-  return <View style={s.tabBar}>
+  return <Glass radius={999} style={s.tabBar}>
     {([{ key: 'workout', href: '/', label: 'Workout' }, { key: 'activity', href: '/activity', label: 'Activity' },
       { key: 'settings', href: '/settings', label: 'Settings' }] as const).map(tab =>
       <Link key={tab.key} href={tab.href} replace asChild>
@@ -44,7 +45,7 @@ export function Tabs({ active }: { active: 'workout' | 'activity' | 'settings' }
           <Text style={[s.tabText, active === tab.key && s.activeTabText]}>{tab.label}</Text>
         </Pressable>
       </Link>)}
-  </View>;
+  </Glass>;
 }
 
 export function Waveform({ active = false }: { active?: boolean }) {
@@ -74,13 +75,13 @@ export const s = StyleSheet.create({
   buttonText: { fontSize: 16, fontWeight: '600', color: '#000000', textAlign: 'center' },
   secondaryButton: { backgroundColor: '#19191B', borderWidth: 1, borderColor: '#37373A' },
   secondaryButtonText: { color: colors.text },
-  pressed: { opacity: 0.8 },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
   disabled: { opacity: 0.4 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingRight: 16 },
   input: { color: colors.text, fontSize: 16, lineHeight: 22, minHeight: 54, padding: 16, borderWidth: 1, borderColor: '#454549', borderRadius: 24, backgroundColor: '#101012' },
   numbers: { fontVariant: ['tabular-nums'] },
   badge: { color: colors.muted, fontSize: 12, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: '#353538', borderRadius: 999, overflow: 'hidden' },
-  tabBar: { alignSelf: 'center', width: '100%', maxWidth: 512, flexDirection: 'row', padding: 6, marginBottom: Platform.OS === 'web' ? 16 : 8, borderRadius: 999, borderWidth: 1, borderColor: '#36363A', backgroundColor: '#111113' },
+  tabBar: { alignSelf: 'center', width: '94%', maxWidth: 512, flexDirection: 'row', padding: 6, marginBottom: Platform.OS === 'web' ? 16 : 8 },
   tab: { flex: 1, minHeight: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 12 },
   activeTab: { backgroundColor: '#F5F5F7' },
   tabText: { fontSize: 14, fontWeight: '500', color: colors.muted },

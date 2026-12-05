@@ -4,6 +4,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWorkout } from '../App';
 import { Button, colors, Screen, s, Wordmark } from '../ui/components';
 import { VoiceOrb } from '../ui/VoiceOrb';
+import { Glass } from '../ui/Glass';
+import { CurrentExercise } from '../ui/WorkoutLog';
 
 export default function VoiceSession() {
   const app = useWorkout();
@@ -25,13 +27,14 @@ export default function VoiceSession() {
     <View style={s.header}><Wordmark /><Pressable accessibilityRole="button" accessibilityLabel="Close voice session" disabled={leaving}
       onPress={() => { void leave(); }} style={styles.close}><Text style={s.body}>✕</Text></Pressable></View>
     <View style={styles.sessionLabel}><View style={[styles.dot, { backgroundColor: recording ? colors.lime : colors.quiet }]} />
-      <Text style={s.caption}>{recording ? 'MICROPHONE ON' : starting ? 'CONNECTING' : processing ? 'PROCESSING' : 'VOICE SESSION'}</Text></View>
+      <Text style={s.caption}>{recording ? 'Microphone on' : starting ? 'Connecting' : processing ? 'Processing' : 'Voice session'}</Text></View>
     <View style={styles.center}>
       <VoiceOrb active={recording} busy={starting || processing} readLevel={app.readMicLevel} />
       <View style={styles.copy}><Text accessibilityRole="header" style={[s.title, styles.centerText]}>
         {app.pending ? 'A quick check.' : recording ? 'I’m listening.' : starting ? 'Getting ready.' : processing ? 'Got it.' : 'Your set. Say it.'}</Text>
         <Text style={[s.muted, styles.centerText]}>{recording ? app.handsFree ? `Say “${app.wakePhrase}”, then your set.` : 'Speak naturally. A pause ends your command.' : 'Less screen time. More time under the bar.'}</Text></View>
     </View>
+    {!!app.state?.activeBlock && <Glass style={{ padding: 18 }}><CurrentExercise compact /></Glass>}
     <View style={styles.response} accessibilityLiveRegion="polite">
       {!!app.transcript && <Text style={[s.body, styles.centerText]}>“{app.transcript}”</Text>}
       <Text style={[s.muted, styles.centerText]}>{app.status}</Text>
