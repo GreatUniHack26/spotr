@@ -163,6 +163,8 @@ function hevyCsvSet(row: Record<string, string>): ImportedSet {
   };
 }
 
+type CsvSession = { time: number; workoutNumber?: number; routine: ImportedRoutine; lastOrder?: number };
+
 export function parseWorkoutCsv(text: string, strongUnit: WeightUnit): ImportedRoutine[] {
   const contents = text.replace(/^\uFEFF/, '');
   const headerLine = contents.split(/\r?\n/, 1)[0];
@@ -171,7 +173,7 @@ export function parseWorkoutCsv(text: string, strongUnit: WeightUnit): ImportedR
   const supported = (fields: CsvFields) => [fields.title, fields.date, fields.exercise, fields.order].every(key => header?.includes(key));
   const fields = supported(hevyFields) ? hevyFields : supported(strongFields) ? strongFields : undefined;
   if (!fields || !header || new Set(header).size !== header.length) throw new Error('Choose a Hevy or Strong workout CSV export.');
-  const sessions = new Map<string, { time: number; routine: ImportedRoutine; lastOrder?: number }>();
+  const sessions = new Map<string, CsvSession>();
   for (const cells of rows) {
     if (cells.length !== header.length) throw malformed();
     const row = Object.fromEntries(header.map((key, i) => [key, cells[i].trim()]));
@@ -179,10 +181,12 @@ export function parseWorkoutCsv(text: string, strongUnit: WeightUnit): ImportedR
     const start = name(row[fields.date]);
     const time = workoutTime(start);
     if (!Number.isFinite(time)) throw new Error('The CSV contains an unrecognized workout date.');
-    const key = JSON.stringify([title, start]);
+    const workoutId = fields === strongFields ? row['workout #'] || undefined : undefined;
+    const key = JSON.stringify([title, start, workoutId]);
     let session = sessions.get(key);
     if (!session) {
-      session = { time, routine: { name: title, notes: notes(row[fields.notes]), exercises: [] } };
+      const workoutNumber = workoutId && /^\d+$/.test(workoutId) ? Number(workoutId) : undefined;
+      session = { time, workoutNumber, routine: { name: title, notes: notes(row[fields.notes]), exercises: [] } };
       sessions.set(key, session);
     }
     const exerciseName = name(row[fields.exercise]);
@@ -198,10 +202,12 @@ export function parseWorkoutCsv(text: string, strongUnit: WeightUnit): ImportedR
     session.lastOrder = order ?? (exercise === prior ? session.lastOrder : undefined);
     exercise.sets.push(fields === hevyFields ? hevyCsvSet(row) : strongSet(row, strongUnit));
   }
-  const latest = new Map<string, { time: number; routine: ImportedRoutine }>();
+  const latest = new Map<string, CsvSession>();
   for (const session of sessions.values()) {
     const earlier = latest.get(session.routine.name);
-    if (!earlier || session.time > earlier.time) latest.set(session.routine.name, session);
+    if (!earlier || session.time > earlier.time ||
+      (session.time === earlier.time && session.workoutNumber !== undefined && earlier.workoutNumber !== undefined &&
+        session.workoutNumber > earlier.workoutNumber)) latest.set(session.routine.name, session);
   }
   return [...latest.values()].map(({ routine }) => routine);
 }
