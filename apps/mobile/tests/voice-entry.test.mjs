@@ -261,7 +261,8 @@ test('an incomplete compound prefix is not a plain numeric address before anothe
 test('an incomplete workout prefix yields to a new explicit logging command', () => {
   for (const wake of ['eight at', 'eight for', 'eight with', 'log eight for', 'I did eight at']) {
     for (const body of ['log ten reps', 'record sixty kilos for ten reps', 'save a single set of ten reps',
-      'add 1 set of ten reps', 'log bench press ten reps']) {
+      'add 1 set of ten reps', 'log bench press ten reps', 'I did ten reps', 'we have completed ten reps',
+      'a set of ten reps']) {
       for (const prior of [undefined, { reps: 10, weight: { value: 60, unit: 'kg' } }]) {
         for (const separator of [', ', ' ']) {
           const text = `${wake}${separator}${body}`;

@@ -1,6 +1,9 @@
 import { parseSpokenInteger, parseWeightQuantity, type parseCommandResult, type Transcript } from '@spotr/domain';
 import { afterWakePhrase } from '../voice/wake.ts';
 
+const loggingLead = /^(?:log|record|save|add|(?:(?:i|we)\s+(?:(?:have|ve)\s+)?)?(?:did|got|finished|completed|performed|logged))\s+/i;
+const singleSetLead = /^(?:(?:a(?:\s+single)?|one|1)\s+)?set\s+of\s+/i;
+
 /** Android has no local continuous adapter yet; retain its working single-command path. */
 export function continuousVoiceEntry(preferred: boolean, platform: string, cloudPcmReady: boolean) {
   return preferred && (platform !== 'android' || cloudPcmReady);
@@ -21,9 +24,7 @@ function numericMetricPrefix(text: string) {
 /** Keep plain numeric addresses distinct from incomplete and complete workout syntax. */
 function workoutPrefixKind(text: string) {
   // Remove only anchored logging grammar; unrelated name words must still prevent a numeric match.
-  const metricText = text.trim()
-    .replace(/^(?:log|record|save|add|(?:(?:i|we)\s+(?:(?:have|ve)\s+)?)?(?:did|got|finished|completed|performed|logged))\s+/i, '')
-    .replace(/^(?:(?:a(?:\s+single)?|one|1)\s+)?set\s+of\s+/i, '');
+  const metricText = text.trim().replace(loggingLead, '').replace(singleSetLead, '');
   const parts = metricText.split(/\s+(?:at|with|for)(?:\s+|$)/i);
   const first = numericMetricPrefix(parts[0]);
   if (!first) return undefined;
@@ -57,7 +58,7 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
     const explicitCorrection = prefixed && 'intent' in prefixed && prefixed.intent.kind === 'correct' && !prefixed.inferredCorrection;
     // A real anchored log starts a new command; a loose numeric fallback inside a name does not.
     const explicitLog = prefixKind === 'partialMetric' && prefixed && 'intent' in prefixed && prefixed.intent.kind === 'log' &&
-      /^(?:log|record|save|add)\s+/i.test(stripped.text) &&
+      (loggingLead.test(stripped.text) || singleSetLead.test(stripped.text)) &&
       (prefixed.intent.exercise || workoutPrefixKind(stripped.text) === 'metric');
     // "Eight reps, ten reps" is still two sets; "Zero, actually six reps" is an addressed correction.
     const numericAddress = prefixDelimited && prefixKind === 'quantity';
