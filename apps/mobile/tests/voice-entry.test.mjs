@@ -223,6 +223,31 @@ test('a compound metric prefix cannot discard a rejected first set', () => {
   }
 });
 
+test('an incomplete unlabelled metric prefix does not block an explicit correction', () => {
+  const prior = { reps: 10, weight: { value: 60, unit: 'kg' } };
+  for (const wake of ['eight for', 'eight at', 'eight with', 'log eight for', 'I did eight at']) {
+    for (const separator of [', ', ' ']) {
+      const text = `${wake}${separator}actually six reps`;
+      const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+      const prepared = prepare(spoken, wake, prior);
+      assert.equal(prepared.text, 'actually six reps', text);
+      assert.deepEqual(prepared.words, spoken.words.slice(wake.split(' ').length));
+      const parsed = parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior);
+      assert.equal(parsed.intent.kind, 'correct', text);
+      assert.deepEqual(parsed.intent.metrics, { reps: 6 }, text);
+    }
+  }
+});
+
+test('an incomplete connector after a labelled metric still retains first-set rejection', () => {
+  for (const wake of ['eight reps at', 'sixty kilos for']) {
+    const continuation = wake === 'eight reps at' ? 'sixty kilos' : 'eight reps';
+    const spoken = { text: `${wake} ${continuation}, ten reps at fifty kilos` };
+    assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { multipleSets: true });
+    assert.equal(prepare(spoken, wake), spoken);
+  }
+});
+
 test('a metric wake phrase cannot turn a rejected multi-set into a single set', () => {
   const spoken = { text: 'eight reps, ten reps' };
   assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { multipleSets: true });

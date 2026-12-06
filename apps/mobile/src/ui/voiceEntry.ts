@@ -33,12 +33,14 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
     .replace(/^(?:log|record|save|add|(?:(?:i|we)\s+(?:(?:have|ve)\s+)?)?(?:did|got|finished|completed|performed|logged))\s+/i, '')
     .replace(/^(?:(?:a(?:\s+single)?|one|1)\s+)?set\s+of\s+/i, '');
   const metricParts = metricText.split(/\s+(?:at|with|for)(?:\s+|$)/i);
-  const numericPrefix = metricParts.length === 1 ? numericMetricPrefix(metricText) : undefined;
+  const trailingConnector = metricParts.length === 2 && !metricParts[1];
+  const numericPrefix = metricParts.length === 1 || trailingConnector ? numericMetricPrefix(metricParts[0]) : undefined;
+  // A dangling connector is not a complete compound command; its first metric may still be labelled.
   const compoundMetric = metricParts.length === 2 && numericMetricPrefix(metricParts[0]) &&
-    (!metricParts[1] || numericMetricPrefix(metricParts[1]));
+    numericMetricPrefix(metricParts[1]);
   const prefixIsNumeric = Boolean(numericPrefix);
   const completeMetricPrefix = Boolean(numericPrefix?.labelled || compoundMetric);
-  const explicitMetricCommand = prefixIsNumeric && metricText !== wakePhrase.trim();
+  const explicitMetricCommand = prefixIsNumeric && !trailingConnector && metricText !== wakePhrase.trim();
   const prefixHasStrongMeaning = Boolean(prefix && (!('intent' in prefix) ||
     ('exercise' in prefix.intent && prefix.intent.exercise) ||
     (prefix.intent.kind !== 'log' && !prefix.inferredCorrection))) || completeMetricPrefix || explicitMetricCommand;
