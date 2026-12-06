@@ -1,9 +1,39 @@
 import { parseSpokenInteger, parseWeightQuantity, type parseCommandResult, type Transcript } from '@spotr/domain';
 import { afterWakePhrase } from '../voice/wake.ts';
 
+const loggingLead = /^(?:log|record|save|add|(?:(?:i|we)\s+(?:(?:have|ve)\s+)?)?(?:did|got|finished|completed|performed|logged))\s+/i;
+const singleSetLead = /^(?:(?:a(?:\s+single)?|one|1)\s+)?set\s+of\s+/i;
+
 /** Android has no local continuous adapter yet; retain its working single-command path. */
 export function continuousVoiceEntry(preferred: boolean, platform: string, cloudPcmReady: boolean) {
   return preferred && (platform !== 'android' || cloudPcmReady);
+}
+
+/** Match the whole quantity, not a number embedded in an assistant name. */
+function numericMetricPrefix(text: string) {
+  const quantityText = text.replace(/[\s-]*(?:reps?|repetitions?)$/i, '');
+  // Include zero/fractions and incomplete decimal/and fragments at the wake boundary.
+  if (!quantityText.trim() || (!parseWeightQuantity(quantityText, 'kg') &&
+    !parseWeightQuantity(`${quantityText} one`, 'kg') && parseSpokenInteger(quantityText) === undefined)) return undefined;
+  const lastWord = quantityText.match(/[a-z]+$/i)?.[0];
+  const hasWeightUnit = Boolean(lastWord && parseWeightQuantity(quantityText, 'kg') &&
+    parseSpokenInteger(lastWord) === undefined && parseSpokenInteger(`one ${lastWord}`) === undefined);
+  return { labelled: quantityText !== text || hasWeightUnit };
+}
+
+/** Keep plain numeric addresses distinct from incomplete and complete workout syntax. */
+function workoutPrefixKind(text: string) {
+  // Remove only anchored logging grammar; unrelated name words must still prevent a numeric match.
+  const metricText = text.trim().replace(loggingLead, '').replace(singleSetLead, '');
+  const parts = metricText.split(/\s+(?:at|with|for)(?:\s+|$)/i);
+  const first = numericMetricPrefix(parts[0]);
+  if (!first) return undefined;
+  if (parts.length === 1) return first.labelled || metricText !== text.trim() ? 'metric' : 'quantity';
+  if (parts.length === 2) {
+    if (numericMetricPrefix(parts[1]) || (!parts[1] && first.labelled)) return 'metric';
+    if (!parts[1]) return 'partialMetric';
+  }
+  return undefined;
 }
 
 /** A deliberately tapped single-command mic accepts both bare and wake-prefixed speech. */
@@ -16,28 +46,23 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   const bare = parse(result);
   const prefixed = parse(stripped);
   const prefix = parse({ text: wakePhrase });
-  const metricText = wakePhrase.trim().replace(/^(?:log|record|save|add)\s+/i, '');
-  const quantityText = metricText.replace(/[\s-]*(?:reps?|repetitions?)$/i, '');
-  // Whole numeric syntax matters, including zero/fractions and incomplete decimal/and fragments.
-  // A loose fallback log can also parse a number inside "Coach Eight Reps"; that is not prefix meaning.
-  const prefixIsNumeric = Boolean(parseWeightQuantity(quantityText, 'kg') ||
-    parseWeightQuantity(`${quantityText} one`, 'kg') || parseSpokenInteger(quantityText) !== undefined);
-  const lastWord = quantityText.match(/[a-z]+$/i)?.[0];
-  const hasWeightUnit = Boolean(lastWord && parseWeightQuantity(quantityText, 'kg') &&
-    parseSpokenInteger(lastWord) === undefined && parseSpokenInteger(`one ${lastWord}`) === undefined);
-  const completeMetricPrefix = prefixIsNumeric && (quantityText !== metricText || hasWeightUnit);
-  const explicitMetricCommand = prefixIsNumeric && metricText !== wakePhrase.trim();
+  const prefixKind = workoutPrefixKind(wakePhrase);
+  const prefixIsNumeric = prefixKind !== undefined;
   const prefixHasStrongMeaning = Boolean(prefix && (!('intent' in prefix) ||
     ('exercise' in prefix.intent && prefix.intent.exercise) ||
-    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection))) || completeMetricPrefix || explicitMetricCommand;
+    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection))) || prefixKind === 'metric';
   const prefixHasMeaning = prefixIsNumeric || prefixHasStrongMeaning;
   const prefixDelimited = /[,;:.!?]\s*$/.test(result.text.slice(0, result.text.length - stripped.text.length));
   // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
   if (bare && 'multipleSets' in bare) {
     const explicitCorrection = prefixed && 'intent' in prefixed && prefixed.intent.kind === 'correct' && !prefixed.inferredCorrection;
+    // A real anchored log starts a new command; a loose numeric fallback inside a name does not.
+    const explicitLog = prefixKind === 'partialMetric' && prefixed && 'intent' in prefixed && prefixed.intent.kind === 'log' &&
+      (loggingLead.test(stripped.text) || singleSetLead.test(stripped.text)) &&
+      (prefixed.intent.exercise || workoutPrefixKind(stripped.text) === 'metric');
     // "Eight reps, ten reps" is still two sets; "Zero, actually six reps" is an addressed correction.
-    const numericAddress = prefixDelimited && quantityText === metricText;
-    if (prefixHasStrongMeaning || (prefixIsNumeric && !explicitCorrection && !numericAddress)) return result;
+    const numericAddress = prefixDelimited && prefixKind === 'quantity';
+    if (prefixHasStrongMeaning || (prefixIsNumeric && !explicitCorrection && !explicitLog && !numericAddress)) return result;
   }
   // Keep the clarification result type, including an unresolved target with no options.
   if (bare && 'options' in bare) {
