@@ -18,6 +18,23 @@ function numericMetricPrefix(text: string) {
   return { labelled: quantityText !== text || hasWeightUnit };
 }
 
+/** Keep plain numeric addresses distinct from incomplete and complete workout syntax. */
+function workoutPrefixKind(text: string) {
+  // Remove only anchored logging grammar; unrelated name words must still prevent a numeric match.
+  const metricText = text.trim()
+    .replace(/^(?:log|record|save|add|(?:(?:i|we)\s+(?:(?:have|ve)\s+)?)?(?:did|got|finished|completed|performed|logged))\s+/i, '')
+    .replace(/^(?:(?:a(?:\s+single)?|one|1)\s+)?set\s+of\s+/i, '');
+  const parts = metricText.split(/\s+(?:at|with|for)(?:\s+|$)/i);
+  const first = numericMetricPrefix(parts[0]);
+  if (!first) return undefined;
+  if (parts.length === 1) return first.labelled || metricText !== text.trim() ? 'metric' : 'quantity';
+  if (parts.length === 2) {
+    if (numericMetricPrefix(parts[1]) || (!parts[1] && first.labelled)) return 'metric';
+    if (!parts[1]) return 'partialMetric';
+  }
+  return undefined;
+}
+
 /** A deliberately tapped single-command mic accepts both bare and wake-prefixed speech. */
 export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   parse: (transcript: Transcript) => ReturnType<typeof parseCommandResult>) {
@@ -28,29 +45,18 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   const bare = parse(result);
   const prefixed = parse(stripped);
   const prefix = parse({ text: wakePhrase });
-  // Remove only anchored logging grammar; unrelated name words must still prevent a numeric match.
-  const metricText = wakePhrase.trim()
-    .replace(/^(?:log|record|save|add|(?:(?:i|we)\s+(?:(?:have|ve)\s+)?)?(?:did|got|finished|completed|performed|logged))\s+/i, '')
-    .replace(/^(?:(?:a(?:\s+single)?|one|1)\s+)?set\s+of\s+/i, '');
-  const metricParts = metricText.split(/\s+(?:at|with|for)(?:\s+|$)/i);
-  const trailingConnector = metricParts.length === 2 && !metricParts[1];
-  const numericPrefix = metricParts.length === 1 || trailingConnector ? numericMetricPrefix(metricParts[0]) : undefined;
-  // A dangling connector is not a complete compound command; its first metric may still be labelled.
-  const compoundMetric = metricParts.length === 2 && numericMetricPrefix(metricParts[0]) &&
-    numericMetricPrefix(metricParts[1]);
-  const prefixIsNumeric = Boolean(numericPrefix);
-  const completeMetricPrefix = Boolean(numericPrefix?.labelled || compoundMetric);
-  const explicitMetricCommand = prefixIsNumeric && !trailingConnector && metricText !== wakePhrase.trim();
+  const prefixKind = workoutPrefixKind(wakePhrase);
+  const prefixIsNumeric = prefixKind !== undefined;
   const prefixHasStrongMeaning = Boolean(prefix && (!('intent' in prefix) ||
     ('exercise' in prefix.intent && prefix.intent.exercise) ||
-    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection))) || completeMetricPrefix || explicitMetricCommand;
+    (prefix.intent.kind !== 'log' && !prefix.inferredCorrection))) || prefixKind === 'metric';
   const prefixHasMeaning = prefixIsNumeric || prefixHasStrongMeaning;
   const prefixDelimited = /[,;:.!?]\s*$/.test(result.text.slice(0, result.text.length - stripped.text.length));
   // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
   if (bare && 'multipleSets' in bare) {
     const explicitCorrection = prefixed && 'intent' in prefixed && prefixed.intent.kind === 'correct' && !prefixed.inferredCorrection;
     // "Eight reps, ten reps" is still two sets; "Zero, actually six reps" is an addressed correction.
-    const numericAddress = prefixDelimited && !numericPrefix?.labelled;
+    const numericAddress = prefixDelimited && prefixKind === 'quantity';
     if (prefixHasStrongMeaning || (prefixIsNumeric && !explicitCorrection && !numericAddress)) return result;
   }
   // Keep the clarification result type, including an unresolved target with no options.

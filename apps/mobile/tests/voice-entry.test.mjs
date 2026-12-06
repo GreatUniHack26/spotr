@@ -248,6 +248,16 @@ test('an incomplete connector after a labelled metric still retains first-set re
   }
 });
 
+test('an incomplete compound prefix is not a plain numeric address before another set', () => {
+  for (const wake of ['eight at', 'eight for', 'eight with', 'log eight for', 'I did eight at']) {
+    for (const prior of [undefined, { reps: 10, weight: { value: 60, unit: 'kg' } }]) {
+      const spoken = { text: `${wake}, sixty kilos, ten reps` };
+      assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior), { multipleSets: true });
+      assert.equal(prepare(spoken, wake, prior), spoken);
+    }
+  }
+});
+
 test('a metric wake phrase cannot turn a rejected multi-set into a single set', () => {
   const spoken = { text: 'eight reps, ten reps' };
   assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { multipleSets: true });
