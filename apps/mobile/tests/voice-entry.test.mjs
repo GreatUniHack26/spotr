@@ -183,6 +183,46 @@ test('an empty unknown-exercise clarification cannot become an implicit active-e
   assert.equal(prepare(spoken, 'add a set'), spoken);
 });
 
+test('workout phrasing cannot split a bare numeric span at a wake boundary', () => {
+  for (const lead of ['log a set of', 'record a set of', 'save a single set of', 'add 1 set of', 'add one set of', 'a set of',
+    'did', 'I did', 'we have completed']) {
+    const wake = `${lead} twenty`;
+    for (const [body, metrics] of [
+      ['five reps', { reps: 25 }],
+      ['five kilos for eight reps', { reps: 8, weight: { value: 25, unit: 'kg' } }],
+    ]) {
+      for (const prior of [undefined, { reps: 10, weight: { value: 60, unit: 'kg' } }]) {
+        const text = `${wake} ${body}`;
+        const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+        const parsed = parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior);
+        assert.ok(parsed && 'intent' in parsed, text);
+        assert.deepEqual(parsed.intent.metrics, metrics, text);
+        assert.equal(prepare(spoken, wake, prior), spoken);
+      }
+    }
+  }
+});
+
+test('a complete single-set prefix cannot discard a rejected first set', () => {
+  for (const lead of ['log a set of', 'record one set of', 'save a single set of', 'add 1 set of', 'a set of']) {
+    const wake = `${lead} eight reps`;
+    const spoken = { text: `${wake}, ten reps` };
+    assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { multipleSets: true });
+    assert.equal(prepare(spoken, wake), spoken);
+  }
+});
+
+test('a compound metric prefix cannot discard a rejected first set', () => {
+  for (const wake of ['eight reps at sixty kilos', 'sixty kilos for eight reps', 'eight at sixty', 'sixty for eight']) {
+    for (const prior of [undefined, { reps: 10, weight: { value: 60, unit: 'kg' } }]) {
+      const text = `${wake}, ten reps at fifty kilos`;
+      const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+      assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue, 'kg', prior), { multipleSets: true });
+      assert.equal(prepare(spoken, wake, prior), spoken);
+    }
+  }
+});
+
 test('a metric wake phrase cannot turn a rejected multi-set into a single set', () => {
   const spoken = { text: 'eight reps, ten reps' };
   assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { multipleSets: true });
@@ -226,13 +266,15 @@ test('an inert numbered assistant name cannot inflate the actual spoken weight',
 
 test('a logging word inside an inert numbered name is not a whole metric command', () => {
   const body = 'five kilos for eight reps';
-  for (const wake of ['Log Buddy Twenty', 'Record Buddy Twenty', 'Save Buddy Twenty', 'Add Buddy Twenty']) {
+  for (const wake of ['Log Buddy Twenty', 'Record Buddy Twenty', 'Save Buddy Twenty', 'Add Buddy Twenty',
+    'Log a set of Buddy Twenty', 'Save a single set of Buddy Twenty', 'Log Buddy a set of Twenty',
+    'Did Buddy Twenty', 'I did Buddy Twenty']) {
     for (const prior of [undefined, { reps: 10, weight: { value: 60, unit: 'kg' } }]) {
       const text = `${wake} ${body}`;
       const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
       const prepared = prepare(spoken, wake, prior);
       assert.equal(prepared.text, body);
-      assert.deepEqual(prepared.words, spoken.words.slice(3));
+      assert.deepEqual(prepared.words, spoken.words.slice(wake.split(' ').length));
       assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent.metrics,
         { reps: 8, weight: { value: 5, unit: 'kg' } });
     }
@@ -256,13 +298,13 @@ test('an inert assistant name does not prevent an anchored explicit single-set c
 
 test('a fallback rep count inside an assistant name is not a standalone set prefix', () => {
   const body = 'log bench press ten reps';
-  for (const wake of ['Coach Eight Reps', 'Orion Eight Reps']) {
+  for (const wake of ['Coach Eight Reps', 'Orion Eight Reps', 'Coach Eight Reps at Sixty Kilos']) {
     for (const separator of [', ', ' ']) {
       const text = `${wake}${separator}${body}`;
       const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
       const prepared = prepare(spoken, wake);
       assert.equal(prepared.text, body);
-      assert.deepEqual(prepared.words, spoken.words.slice(3));
+      assert.deepEqual(prepared.words, spoken.words.slice(wake.split(' ').length));
       const parsed = parseCommandResult(prepared, defaultExerciseCatalogue);
       assert.equal(parsed.intent.kind, 'log');
       assert.equal(parsed.intent.metrics.reps, 10);

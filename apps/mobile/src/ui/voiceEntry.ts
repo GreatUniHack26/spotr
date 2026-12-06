@@ -6,6 +6,18 @@ export function continuousVoiceEntry(preferred: boolean, platform: string, cloud
   return preferred && (platform !== 'android' || cloudPcmReady);
 }
 
+/** Match the whole quantity, not a number embedded in an assistant name. */
+function numericMetricPrefix(text: string) {
+  const quantityText = text.replace(/[\s-]*(?:reps?|repetitions?)$/i, '');
+  // Include zero/fractions and incomplete decimal/and fragments at the wake boundary.
+  if (!quantityText.trim() || (!parseWeightQuantity(quantityText, 'kg') &&
+    !parseWeightQuantity(`${quantityText} one`, 'kg') && parseSpokenInteger(quantityText) === undefined)) return undefined;
+  const lastWord = quantityText.match(/[a-z]+$/i)?.[0];
+  const hasWeightUnit = Boolean(lastWord && parseWeightQuantity(quantityText, 'kg') &&
+    parseSpokenInteger(lastWord) === undefined && parseSpokenInteger(`one ${lastWord}`) === undefined);
+  return { labelled: quantityText !== text || hasWeightUnit };
+}
+
 /** A deliberately tapped single-command mic accepts both bare and wake-prefixed speech. */
 export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   parse: (transcript: Transcript) => ReturnType<typeof parseCommandResult>) {
@@ -16,16 +28,16 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   const bare = parse(result);
   const prefixed = parse(stripped);
   const prefix = parse({ text: wakePhrase });
-  const metricText = wakePhrase.trim().replace(/^(?:log|record|save|add)\s+/i, '');
-  const quantityText = metricText.replace(/[\s-]*(?:reps?|repetitions?)$/i, '');
-  // Whole numeric syntax matters, including zero/fractions and incomplete decimal/and fragments.
-  // A loose fallback log can also parse a number inside "Coach Eight Reps"; that is not prefix meaning.
-  const prefixIsNumeric = Boolean(parseWeightQuantity(quantityText, 'kg') ||
-    parseWeightQuantity(`${quantityText} one`, 'kg') || parseSpokenInteger(quantityText) !== undefined);
-  const lastWord = quantityText.match(/[a-z]+$/i)?.[0];
-  const hasWeightUnit = Boolean(lastWord && parseWeightQuantity(quantityText, 'kg') &&
-    parseSpokenInteger(lastWord) === undefined && parseSpokenInteger(`one ${lastWord}`) === undefined);
-  const completeMetricPrefix = prefixIsNumeric && (quantityText !== metricText || hasWeightUnit);
+  // Remove only anchored logging grammar; unrelated name words must still prevent a numeric match.
+  const metricText = wakePhrase.trim()
+    .replace(/^(?:log|record|save|add|(?:(?:i|we)\s+(?:(?:have|ve)\s+)?)?(?:did|got|finished|completed|performed|logged))\s+/i, '')
+    .replace(/^(?:(?:a(?:\s+single)?|one|1)\s+)?set\s+of\s+/i, '');
+  const metricParts = metricText.split(/\s+(?:at|with|for)(?:\s+|$)/i);
+  const numericPrefix = metricParts.length === 1 ? numericMetricPrefix(metricText) : undefined;
+  const compoundMetric = metricParts.length === 2 && numericMetricPrefix(metricParts[0]) &&
+    (!metricParts[1] || numericMetricPrefix(metricParts[1]));
+  const prefixIsNumeric = Boolean(numericPrefix);
+  const completeMetricPrefix = Boolean(numericPrefix?.labelled || compoundMetric);
   const explicitMetricCommand = prefixIsNumeric && metricText !== wakePhrase.trim();
   const prefixHasStrongMeaning = Boolean(prefix && (!('intent' in prefix) ||
     ('exercise' in prefix.intent && prefix.intent.exercise) ||
@@ -36,7 +48,7 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   if (bare && 'multipleSets' in bare) {
     const explicitCorrection = prefixed && 'intent' in prefixed && prefixed.intent.kind === 'correct' && !prefixed.inferredCorrection;
     // "Eight reps, ten reps" is still two sets; "Zero, actually six reps" is an addressed correction.
-    const numericAddress = prefixDelimited && quantityText === metricText;
+    const numericAddress = prefixDelimited && !numericPrefix?.labelled;
     if (prefixHasStrongMeaning || (prefixIsNumeric && !explicitCorrection && !numericAddress)) return result;
   }
   // Keep the clarification result type, including an unresolved target with no options.
