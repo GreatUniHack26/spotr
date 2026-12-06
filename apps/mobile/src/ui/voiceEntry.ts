@@ -55,9 +55,13 @@ export function singleCommandTranscript(result: Transcript, wakePhrase: string,
   // Workout-like prefixes retain rejection; inert assistant names can only disturb command anchoring.
   if (bare && 'multipleSets' in bare) {
     const explicitCorrection = prefixed && 'intent' in prefixed && prefixed.intent.kind === 'correct' && !prefixed.inferredCorrection;
+    // A real anchored log starts a new command; a loose numeric fallback inside a name does not.
+    const explicitLog = prefixKind === 'partialMetric' && prefixed && 'intent' in prefixed && prefixed.intent.kind === 'log' &&
+      /^(?:log|record|save|add)\s+/i.test(stripped.text) &&
+      (prefixed.intent.exercise || workoutPrefixKind(stripped.text) === 'metric');
     // "Eight reps, ten reps" is still two sets; "Zero, actually six reps" is an addressed correction.
     const numericAddress = prefixDelimited && prefixKind === 'quantity';
-    if (prefixHasStrongMeaning || (prefixIsNumeric && !explicitCorrection && !numericAddress)) return result;
+    if (prefixHasStrongMeaning || (prefixIsNumeric && !explicitCorrection && !explicitLog && !numericAddress)) return result;
   }
   // Keep the clarification result type, including an unresolved target with no options.
   if (bare && 'options' in bare) {

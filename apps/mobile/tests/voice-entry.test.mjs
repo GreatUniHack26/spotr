@@ -258,6 +258,26 @@ test('an incomplete compound prefix is not a plain numeric address before anothe
   }
 });
 
+test('an incomplete workout prefix yields to a new explicit logging command', () => {
+  for (const wake of ['eight at', 'eight for', 'eight with', 'log eight for', 'I did eight at']) {
+    for (const body of ['log ten reps', 'record sixty kilos for ten reps', 'save a single set of ten reps',
+      'add 1 set of ten reps', 'log bench press ten reps']) {
+      for (const prior of [undefined, { reps: 10, weight: { value: 60, unit: 'kg' } }]) {
+        for (const separator of [', ', ' ']) {
+          const text = `${wake}${separator}${body}`;
+          const spoken = { text, words: text.split(' ').map(text => ({ text, confidence: 1 })) };
+          const prepared = prepare(spoken, wake, prior);
+          assert.equal(prepared.text, body, text);
+          assert.deepEqual(prepared.words, spoken.words.slice(wake.split(' ').length));
+          const expected = parseCommandResult({ text: body }, defaultExerciseCatalogue, 'kg', prior);
+          assert.equal(expected.intent.kind, 'log', body);
+          assert.deepEqual(parseCommandResult(prepared, defaultExerciseCatalogue, 'kg', prior).intent, expected.intent, text);
+        }
+      }
+    }
+  }
+});
+
 test('a metric wake phrase cannot turn a rejected multi-set into a single set', () => {
   const spoken = { text: 'eight reps, ten reps' };
   assert.deepEqual(parseCommandResult(spoken, defaultExerciseCatalogue), { multipleSets: true });
