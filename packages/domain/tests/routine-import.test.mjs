@@ -34,6 +34,24 @@ test('converts the latest Strong session of each name into a template with the s
   assert.ok(Math.abs(cardio.sets[0].distance - 804.672) < 1e-6);
 });
 
+test('keeps only the higher-numbered Strong workout when the title and date match', () => {
+  const routines = parseWorkoutCsv([
+    'Workout #,Date,Workout Name,Exercise Name,Set Order,Weight,Reps,Workout Notes',
+    '4,2026-12-01,Upper,Squat,1,100,5,Workout four',
+    '5,2026-12-01,Upper,Squat,1,120,5,Workout five',
+    '5,2026-12-01,Upper,Squat,2,115,5,Workout five',
+  ].join('\n'), 'kg');
+  assert.deepEqual(routines.map(routine => ({
+    name: routine.name, notes: routine.notes,
+    exercises: routine.exercises.map(exercise => ({
+      name: exercise.name, weights: exercise.sets.map(set => set.weight),
+    })),
+  })), [{
+    name: 'Upper', notes: 'Workout five',
+    exercises: [{ name: 'Squat', weights: [{ value: 120, unit: 'kg' }, { value: 115, unit: 'kg' }] }],
+  }]);
+});
+
 test('converts Hevy workout exports without substituting Strong units', async () => {
   const [routine] = parseWorkoutCsv(await fixture('hevy-workouts.csv'), 'lb');
   assert.equal(routine.notes, 'Take it easy');
