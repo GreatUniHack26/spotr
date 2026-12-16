@@ -54,10 +54,3 @@ export function siriStatusReply(state: Projection | null, unit: WeightUnit, targ
   if (activity.nextExercise) parts.push(`Next up: ${activity.nextExercise}.`);
   return parts.join(' ');
 }
-
-export function siriReply(status: string) {
-  if (status.startsWith('Command not recognized')) return 'I couldn’t log that. Open Spotr to check it.';
-  if (status === 'Check the command before it is saved.') return 'Open Spotr to confirm that set before it’s saved.';
-  if (status === 'Saved on this device.') return 'Saved.';
-  return status;
-}

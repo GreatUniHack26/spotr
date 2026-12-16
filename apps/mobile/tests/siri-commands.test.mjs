@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseSiriCommand, siriReply, siriSetReply, siriSetText, siriStatusReply } from '../src/native/siriCommands.ts';
+import { parseSiriCommand, siriSetReply, siriSetText, siriStatusReply } from '../src/native/siriCommands.ts';
 
 const now = Date.now();
 const bench = { id: 'bench', exercise_name: 'Bench Press' };
@@ -45,11 +45,4 @@ test('status covers exercise, sets, rest and next exercise', () => {
     'Bench Press: 1 set done, last 5 × 100 kg. Rest 90 more seconds. Aim for 100 kg × 5 reps. Next up: Squat.');
   assert.match(siriStatusReply(null, 'kg', '', now), /No workout is running/);
   assert.match(siriStatusReply({ ...workout, activeBlock: undefined, nextExercise: undefined }, 'kg', '', now), /Switch exercise in Spotr/);
-});
-
-test('maps in-app statuses to Siri wording', () => {
-  assert.equal(siriReply('Saved on this device.'), 'Saved.');
-  assert.match(siriReply('Command not recognized. Try …'), /Open Spotr/);
-  assert.match(siriReply('Check the command before it is saved.'), /confirm/);
-  assert.equal(siriReply('Workout finished.'), 'Workout finished.');
 });

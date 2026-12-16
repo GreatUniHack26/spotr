@@ -21,6 +21,7 @@ export type WorkoutNativeOptions = {
     prepare: (activity: ActivityData) => Promise<boolean>,
     complete: (recording: boolean) => Promise<boolean>,
   ): Promise<void>;
+  siriReady?: boolean;
   onSiriCommand?(command: SiriCommand): Promise<string>;
   stopListening(): void | Promise<void>;
   stopFeedback(): void;
@@ -112,29 +113,43 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
     return () => listener.remove();
   }, [options.shortcutReady]);
   useEffect(() => {
-    if (!native?.takeSiriCommand || !options.shortcutReady) return;
+    if (!native?.takeSiriCommand || !options.siriReady) return;
     const bridge = native;
     let draining = false;
+    let again = false;
     async function drain() {
-      if (draining) return;
+      if (draining) { again = true; return; }
       draining = true;
       try {
-        for (let payload = await bridge.takeSiriCommand?.(); payload; payload = await bridge.takeSiriCommand?.()) {
-          const command = parseSiriCommand(payload);
-          if (!command) continue;
-          let reply: string;
-          try {
-            reply = await current.current.onSiriCommand?.(command) ?? 'Open Spotr and try again.';
-          } catch (error) {
-            reply = error instanceof Error ? error.message : 'Something went wrong.';
+        do {
+          again = false;
+          for (let payload = await bridge.takeSiriCommand?.(); payload; payload = await bridge.takeSiriCommand?.()) {
+            const command = parseSiriCommand(payload);
+            const id = command?.id ?? siriCommandId(payload);
+            if (!id) continue;
+            let reply: string;
+            try {
+              reply = command ? await current.current.onSiriCommand?.(command) ?? 'Open Spotr and try again.'
+                : 'Spotr couldn’t read that request.';
+            } catch (error) {
+              reply = error instanceof Error ? error.message : 'Something went wrong.';
+            }
+            await bridge.completeSiriCommand?.(id, reply);
           }
-          await bridge.completeSiriCommand?.(command.id, reply);
-        }
+        } while (again);
       } finally { draining = false; }
     }
     const notify = () => { void drain().catch(() => {}); };
     const listener = bridge.addListener('onSiriCommand', notify);
     notify();
     return () => listener.remove();
-  }, [options.shortcutReady]);
+  }, [options.siriReady]);
+}
+
+function siriCommandId(payload: string) {
+  try {
+    const value: unknown = JSON.parse(payload);
+    return value && typeof value === 'object' && typeof (value as { id?: unknown }).id === 'string'
+      ? (value as { id: string }).id : null;
+  } catch { return null; }
 }

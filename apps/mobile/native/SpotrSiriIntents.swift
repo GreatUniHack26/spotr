@@ -46,6 +46,7 @@ struct LogSetIntent: AppIntent {
 
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog {
+    guard weight.isFinite else { return .result(dialog: "That weight doesn't look right.") }
     let reply = await askSpotr(["kind": "log", "weight": weight, "reps": reps])
     return .result(dialog: "\(reply)")
   }

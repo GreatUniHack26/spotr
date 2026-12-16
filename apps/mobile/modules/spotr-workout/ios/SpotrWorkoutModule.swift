@@ -144,7 +144,8 @@ public enum SpotrSiri {
     let command = Command()
     var body = fields
     body["id"] = command.id
-    guard let data = try? JSONSerialization.data(withJSONObject: body),
+    guard JSONSerialization.isValidJSONObject(body),
+      let data = try? JSONSerialization.data(withJSONObject: body),
       let payload = String(data: data, encoding: .utf8) else { return "Spotr couldn't read that request." }
     command.payload = payload
     queue.append(command)
@@ -153,7 +154,7 @@ public enum SpotrSiri {
     NotificationCenter.default.post(name: notification, object: nil)
     let deadline = ContinuousClock.now + .seconds(12)
     while command.reply == nil && ContinuousClock.now < deadline {
-      try? await Task.sleep(for: .milliseconds(50))
+      do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
     }
     if let reply = command.reply { return reply }
     return command.delivered ? "Spotr is still saving that. Open Spotr to check it." : "Spotr isn't ready yet. Open Spotr, then try again."
