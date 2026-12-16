@@ -960,7 +960,8 @@ export function useWorkoutController(openVoice?: () => void) {
     const active = projection?.workout.status === 'active' && !projection.archived ? projection : null;
     const weight = workingWeightFor(savedWorkingWeights, active?.activeBlock?.id, active?.blocks) ?? undefined;
     const history = buildCoachHistory(saved, weight ? undefined : active?.streamId);
-    return { active, history, target: targetText(active, history, weight) };
+    const target = targetText(active, history, weight);
+    return { active, history, target: active && lastSet(active) && target.startsWith('No previous sets') ? '' : target };
   }
 
   function siriSetSummary(projection: Projection | null | undefined, target: string) {
