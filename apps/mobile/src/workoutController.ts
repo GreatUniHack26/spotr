@@ -24,6 +24,7 @@ import { openStore } from './data';
 import { commitCommand, setActiveExerciseRest } from './data/commands';
 import { useWorkoutNative } from './native/useWorkoutNative';
 import { startBackgroundWorkout } from './native/backgroundWorkoutStart';
+import { siriReply, siriSetReply, siriSetText, siriStatusReply, type SiriCommand } from './native/siriCommands';
 import { duckAudio, mixAudio } from './voice/audioMode';
 import { decideTranscript } from './voice/confidence';
 import { deleteAudio, getProxyStatus, transcribeAudio, type CloudSettings } from './voice/elevenlabs';
@@ -78,7 +79,12 @@ export function useWorkoutController(openVoice?: () => void) {
   const commands = workout?.commands;
   const [events, setEvents] = useState<WorkoutEvent[]>([]);
   const [historyError, setHistoryError] = useState('');
-  const [status, setStatus] = useState('Getting your workout ready…');
+  const [status, setStatusState] = useState('Getting your workout ready…');
+  const latestStatus = useRef(status);
+  const setStatus = useCallback((value: string | ((current: string) => string)) => {
+    latestStatus.current = typeof value === 'function' ? value(latestStatus.current) : value;
+    setStatusState(latestStatus.current);
+  }, []);
   const [savedWorkingWeights, setSavedWorkingWeights] = useState<SavedWorkingWeights>([]);
   const [input, setInput] = useState('');
   const [transcript, setTranscript] = useState('');
@@ -302,7 +308,7 @@ export function useWorkoutController(openVoice?: () => void) {
       cancelQueuedFeedback();
       void feedback.stop();
     };
-  }, [cancelQueuedFeedback, feedback, restoreRest]);
+  }, [cancelQueuedFeedback, feedback, restoreRest, setStatus]);
 
   function stopFeedback() {
     cancelQueuedFeedback();
@@ -952,6 +958,75 @@ export function useWorkoutController(openVoice?: () => void) {
     }
   }
 
+  async function latestProjection() {
+    if (!workout) return null;
+    return workout.commands.project(await workout.store.listEvents());
+  }
+
+  async function runSiriText(text: string) {
+    if (!workout) return { saved: false, reply: 'Workout history is not ready.' };
+    const before = (await workout.store.listEvents()).length;
+    latestStatus.current = '';
+    await handle({ text }, 'manual');
+    const saved = (await workout.store.listEvents()).length > before;
+    return { saved, reply: siriReply(latestStatus.current) };
+  }
+
+  async function runSiriCommand(command: SiriCommand): Promise<string> {
+    if (command.kind === 'status') {
+      const projection = await latestProjection();
+      return siriStatusReply(projection, weightUnit, targetText(projection));
+    }
+    if (command.kind === 'finish') {
+      const projection = await latestProjection();
+      if (projection?.workout.status !== 'active' || projection.archived) return 'No workout is running.';
+      return await completeWorkout('manual', projection.streamId);
+    }
+    if (command.kind === 'coach') {
+      const question = command.question.trim();
+      if (!question) return 'What do you want to ask your coach?';
+      const answer = workoutConversation(question, null, state?.activeBlock, coachFocus.current, coachHistory, weightUnit);
+      if (answer && ('recommendation' in answer || 'questionReply' in answer)) return (await runSiriText(question)).reply;
+      const target = targetText(await latestProjection());
+      return target
+        ? `${target} You can also ask me for an alternative, like “the bench is taken, what else can I do?”`
+        : 'I can help once you’ve started an exercise. Ask me for an alternative, like “the bench is taken, what else can I do?”';
+    }
+    const active = (await latestProjection())?.workout.status === 'active';
+    const projection = await startWorkoutIfNeeded();
+    if (!projection) return 'Workout history is not ready.';
+    if (command.kind === 'start') {
+      if (active) return siriStatusReply(projection, weightUnit, targetText(projection));
+      return 'Workout started. Say “Switch exercise in Spotr” to pick an exercise, then “Log a set in Spotr” after each set.';
+    }
+    if (command.kind === 'exercise') {
+      const name = command.name.trim();
+      if (!name) return 'Which exercise?';
+      const { saved, reply } = await runSiriText(`start ${name}`);
+      if (!saved) return reply;
+      const latest = await latestProjection();
+      const target = targetText(latest);
+      return [`Switched to ${latest?.activeBlock?.exercise_name ?? name}.`, target].filter(Boolean).join(' ');
+    }
+    if (command.kind === 'log') {
+      const text = siriSetText(command.weight, command.reps, weightUnit);
+      if (!text) return 'That set doesn’t look right. Say a weight up to 1000 and 1 to 100 reps.';
+      const { saved, reply } = await runSiriText(text);
+      if (!saved) return reply;
+      const latest = await latestProjection();
+      return siriSetReply(command.weight, command.reps, weightUnit, latest?.activeBlock?.exercise_name, targetText(latest));
+    }
+    const { saved, reply } = await runSiriText(command.kind === 'same' ? 'same again' : 'undo');
+    if (!saved) return reply;
+    if (command.kind === 'undo') return 'Last set removed.';
+    const latest = await latestProjection();
+    const last = latest && lastSet(latest);
+    const metrics = last ? commandMetricContext(last.record, weightUnit).preferred : undefined;
+    return metrics?.reps
+      ? siriSetReply(metrics.weight?.value ?? 0, metrics.reps, weightUnit, latest?.activeBlock?.exercise_name, targetText(latest))
+      : reply || 'Logged the same set again.';
+  }
+
   const activationRequired = shouldRequireActivation(Platform.OS, process.env.EXPO_PUBLIC_ACTIVATION_API_URL);
   const workoutAccess = canOpenWorkout(preferences, activationRequired);
   useWorkoutNative({
@@ -968,6 +1043,15 @@ export function useWorkoutController(openVoice?: () => void) {
       setHandsFree(true);
       openVoice?.();
       await startVoice(true);
+    },
+    async onSiriCommand(command) {
+      if (!workout || !workoutAccess) return 'Open Spotr to finish setting up first.';
+      if (busy.current || pending || capture.current) return 'Spotr is busy. Try again in a moment.';
+      busy.current = true;
+      void stopFeedback();
+      try { return await runSiriCommand(command); }
+      catch (error) { return message(error); }
+      finally { busy.current = false; }
     },
     async onBackgroundWorkoutIntent(prepare, complete) {
       if (!workout || !workoutAccess || busy.current || pending || capture.current) { await complete(false); return; }

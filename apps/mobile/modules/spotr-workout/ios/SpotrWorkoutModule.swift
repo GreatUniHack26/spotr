@@ -61,7 +61,7 @@ public enum SpotrBackgroundStart {
     let request = Request()
     current = request
     defer { if current === request { current = nil } }
-    if headlessRoot == nil { headlessRoot = makeRoot() }
+    ensureRoot(makeRoot)
     NotificationCenter.default.post(name: notification, object: nil)
 
     let deadline = ContinuousClock.now + .seconds(12)
@@ -85,6 +85,10 @@ public enum SpotrBackgroundStart {
       await created?.end(nil, dismissalPolicy: .immediate)
       throw error
     }
+  }
+
+  static func ensureRoot(_ makeRoot: () -> UIView?) {
+    if headlessRoot == nil { headlessRoot = makeRoot() }
   }
 
   static var hasHeadlessRoot: Bool { headlessRoot != nil }
@@ -124,15 +128,60 @@ public enum SpotrBackgroundStart {
   }
 }
 
+@MainActor
+public enum SpotrSiri {
+  static let notification = Notification.Name("SpotrSiriCommand")
+  private static var queue: [Command] = []
+
+  private final class Command {
+    let id = UUID().uuidString
+    var payload = ""
+    var delivered = false
+    var reply: String?
+  }
+
+  public static func run(_ fields: [String: Any], makeRoot: () -> UIView?) async -> String {
+    let command = Command()
+    var body = fields
+    body["id"] = command.id
+    guard let data = try? JSONSerialization.data(withJSONObject: body),
+      let payload = String(data: data, encoding: .utf8) else { return "Spotr couldn't read that request." }
+    command.payload = payload
+    queue.append(command)
+    defer { queue.removeAll { $0 === command } }
+    SpotrBackgroundStart.ensureRoot(makeRoot)
+    NotificationCenter.default.post(name: notification, object: nil)
+    let deadline = ContinuousClock.now + .seconds(12)
+    while command.reply == nil && ContinuousClock.now < deadline {
+      try? await Task.sleep(for: .milliseconds(50))
+    }
+    if let reply = command.reply { return reply }
+    return command.delivered ? "Spotr is still saving that. Open Spotr to check it." : "Spotr isn't ready yet. Open Spotr, then try again."
+  }
+
+  static func take() -> String? {
+    guard let command = queue.first(where: { !$0.delivered }) else { return nil }
+    command.delivered = true
+    return command.payload
+  }
+
+  static func complete(id: String, reply: String) -> Bool {
+    guard let command = queue.first(where: { $0.id == id }) else { return false }
+    command.reply = reply
+    return true
+  }
+}
+
 public final class SpotrWorkoutModule: Module {
   private var shortcutObserver: NSObjectProtocol?
   private var backgroundObserver: NSObjectProtocol?
+  private var siriObserver: NSObjectProtocol?
   private var audioObservers: [NSObjectProtocol] = []
   private var activityUpdate: Task<Void, Never>?
 
   public func definition() -> ModuleDefinition {
     Name("SpotrWorkout")
-    Events("onStartWorkoutIntent", "onBackgroundWorkoutIntent", "onAudioPlaybackInterrupted")
+    Events("onStartWorkoutIntent", "onBackgroundWorkoutIntent", "onAudioPlaybackInterrupted", "onSiriCommand")
 
     OnStartObserving {
       self.shortcutObserver = NotificationCenter.default.addObserver(forName: SpotrWorkoutRequest.notification,
@@ -142,6 +191,10 @@ public final class SpotrWorkoutModule: Module {
       self.backgroundObserver = NotificationCenter.default.addObserver(forName: SpotrBackgroundStart.notification,
         object: nil, queue: .main) { [weak self] _ in
         self?.sendEvent("onBackgroundWorkoutIntent")
+      }
+      self.siriObserver = NotificationCenter.default.addObserver(forName: SpotrSiri.notification,
+        object: nil, queue: .main) { [weak self] _ in
+        self?.sendEvent("onSiriCommand")
       }
       let center = NotificationCenter.default
       let session = AVAudioSession.sharedInstance()
@@ -169,6 +222,8 @@ public final class SpotrWorkoutModule: Module {
       self.shortcutObserver = nil
       if let observer = self.backgroundObserver { NotificationCenter.default.removeObserver(observer) }
       self.backgroundObserver = nil
+      if let observer = self.siriObserver { NotificationCenter.default.removeObserver(observer) }
+      self.siriObserver = nil
       for observer in self.audioObservers { NotificationCenter.default.removeObserver(observer) }
       self.audioObservers.removeAll()
     }
@@ -190,6 +245,13 @@ public final class SpotrWorkoutModule: Module {
     AsyncFunction("completeBackgroundWorkout") { (id: String, succeeded: Bool) async -> Bool in
       await SpotrBackgroundStart.complete(id: id, succeeded: succeeded)
     }
+
+    AsyncFunction("takeSiriCommand") { @MainActor in
+      SpotrSiri.take()
+    }.runOnQueue(.main)
+    AsyncFunction("completeSiriCommand") { @MainActor (id: String, reply: String) -> Bool in
+      SpotrSiri.complete(id: id, reply: reply)
+    }.runOnQueue(.main)
 
     AsyncFunction("syncLiveActivity") { (data: WorkoutActivityData?) in
       guard #available(iOS 16.2, *),

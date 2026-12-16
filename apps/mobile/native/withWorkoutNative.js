@@ -34,15 +34,16 @@ module.exports = config => {
   return withXcodeProject(config, mod => {
     const project = mod.modResults;
     const projectName = mod.modRequest.projectName;
-    const name = 'StartWorkoutIntent.swift';
     const appTarget = IOSConfig.XcodeUtils.getApplicationNativeTarget({ project, projectName });
-    fs.copyFileSync(path.join(__dirname, name), path.join(mod.modRequest.platformProjectRoot, projectName, name));
-    IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
-      filepath: `${projectName}/${name}`,
-      groupName: projectName,
-      project,
-      targetUuid: appTarget.uuid,
-    });
+    for (const name of ['StartWorkoutIntent.swift', 'SpotrSiriIntents.swift']) {
+      fs.copyFileSync(path.join(__dirname, name), path.join(mod.modRequest.platformProjectRoot, projectName, name));
+      IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
+        filepath: `${projectName}/${name}`,
+        groupName: projectName,
+        project,
+        targetUuid: appTarget.uuid,
+      });
+    }
     if (enabled) {
       const list = project.pbxXCConfigurationList()[appTarget.target.buildConfigurationList];
       for (const { value } of list.buildConfigurations) {

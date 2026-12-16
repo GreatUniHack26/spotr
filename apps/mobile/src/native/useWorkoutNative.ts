@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import type { Projection } from '@spotr/domain';
 import { observeForegroundWorkoutShortcut } from './foregroundWorkoutShortcut';
+import { parseSiriCommand, type SiriCommand } from './siriCommands';
 import { workoutActivity } from './workoutActivity';
 import type { WeightUnit } from '../workoutPresentation';
 
@@ -20,17 +21,20 @@ export type WorkoutNativeOptions = {
     prepare: (activity: ActivityData) => Promise<boolean>,
     complete: (recording: boolean) => Promise<boolean>,
   ): Promise<void>;
+  onSiriCommand?(command: SiriCommand): Promise<string>;
   stopListening(): void | Promise<void>;
   stopFeedback(): void;
 };
 
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<{
-  addListener(name: 'onStartWorkoutIntent' | 'onBackgroundWorkoutIntent' | 'onAudioPlaybackInterrupted', notify: () => void): { remove(): void };
+  addListener(name: 'onStartWorkoutIntent' | 'onBackgroundWorkoutIntent' | 'onAudioPlaybackInterrupted' | 'onSiriCommand', notify: () => void): { remove(): void };
   consumeStartWorkoutIntent(): Promise<boolean>;
   hasHeadlessWorkoutRoot?(): Promise<boolean>;
   consumeBackgroundWorkoutIntent?(): Promise<string | null>;
   prepareBackgroundWorkout?(id: string, activity: ActivityData): Promise<boolean>;
   completeBackgroundWorkout?(id: string, recording: boolean): Promise<boolean>;
+  takeSiriCommand?(): Promise<string | null>;
+  completeSiriCommand?(id: string, reply: string): Promise<boolean>;
   syncLiveActivity(data: ReturnType<typeof workoutActivity>): Promise<void>;
 }>('SpotrWorkout') : null;
 
@@ -104,6 +108,32 @@ export function useWorkoutNative(options: WorkoutNativeOptions) {
     }
     const notify = () => { void consume().catch(() => {}); };
     const listener = bridge.addListener('onBackgroundWorkoutIntent', notify);
+    notify();
+    return () => listener.remove();
+  }, [options.shortcutReady]);
+  useEffect(() => {
+    if (!native?.takeSiriCommand || !options.shortcutReady) return;
+    const bridge = native;
+    let draining = false;
+    async function drain() {
+      if (draining) return;
+      draining = true;
+      try {
+        for (let payload = await bridge.takeSiriCommand?.(); payload; payload = await bridge.takeSiriCommand?.()) {
+          const command = parseSiriCommand(payload);
+          if (!command) continue;
+          let reply: string;
+          try {
+            reply = await current.current.onSiriCommand?.(command) ?? 'Open Spotr and try again.';
+          } catch (error) {
+            reply = error instanceof Error ? error.message : 'Something went wrong.';
+          }
+          await bridge.completeSiriCommand?.(command.id, reply);
+        }
+      } finally { draining = false; }
+    }
+    const notify = () => { void drain().catch(() => {}); };
+    const listener = bridge.addListener('onSiriCommand', notify);
     notify();
     return () => listener.remove();
   }, [options.shortcutReady]);
