@@ -1006,7 +1006,6 @@ export function useWorkoutController(openVoice?: () => void) {
       if (outcome && 'exerciseNeedsConfirmation' in outcome && outcome.exerciseNeedsConfirmation) {
         return `Did you mean ${intent.exercise.name}? Say “Switch exercise in Spotr” again with its full name.`;
       }
-      if (!active) await saveIntent({ kind: 'start' }, 'manual', 'unreviewed');
       await saveIntent(intent, 'manual', 'confirmed');
       coachFocus.current = undefined;
       const next = await siriContext();
@@ -1025,11 +1024,12 @@ export function useWorkoutController(openVoice?: () => void) {
       const saved = await saveIntent({ kind: 'log', metrics }, 'manual', 'confirmed');
       return siriSetSummary(saved?.projection, (await siriContext()).target);
     }
-    if (!lastSet(active)) return 'You haven’t logged a set yet.';
     if (command.kind === 'undo') {
+      if (!active.lastSetEventId && !active.lastSetRemovalId) return 'You haven’t logged a set yet.';
       await saveIntent({ kind: 'undo', target: 'set' }, 'manual', 'confirmed');
       return 'Last set removed.';
     }
+    if (!lastSet(active)) return 'You haven’t logged a set yet.';
     const saved = await saveIntent({ kind: 'same' }, 'manual', 'confirmed');
     return siriSetSummary(saved?.projection, (await siriContext()).target);
   }
